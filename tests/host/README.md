@@ -123,7 +123,7 @@ for each page, and that a failed save shows the board's own explanation.
   modified copy of web_monitor.cpp.
 - `test_integration.cpp`: end to end. The real simulator feeds the real config code (defaults,
   2-second staleness) which feeds the real display code, for simulated minutes, with the
-  default page layout: demo shows a rev cycle and never alarms, manual oil pressure 20 raises
+  default page layout: demo shows a rev cycle and never alarms, manual oil pressure 5 (below the default 10) raises
   the full-screen alert under the SIMULATED banner, and a real CAN frame returns everything to
   "no data". Link `gauge_app.o`, `gauge_config.o`, `simulator.o`, the font objects (`font_digits_*.c`), the test and the LVGL objects.
 

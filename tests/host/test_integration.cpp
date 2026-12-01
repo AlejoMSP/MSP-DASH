@@ -63,7 +63,7 @@ int main() {
   g_fake_millis = 100000;
   gauge_config_init();
   PageConfig *p = gauge_config_get_pages();
-  p[3].cells[0].alert_fullscreen = true;                                      // OIL PRESS: warn below 40, now also full-screen
+  p[3].cells[0].alert_fullscreen = true;                                      // OIL PRESS: warn below 10 (the default), now also full-screen
   p[7].enabled = true; p[7].layout = LAYOUT_2UP;                              // an 8th page: RPM trend + coolant number
   p[7].cells[0] = p[0].cells[0]; p[7].cells[0].signal = SIG_RPM; p[7].cells[0].gauge_type = GAUGE_TYPE_HISTOGRAM;
   strcpy(p[7].cells[0].caption, "RPM"); p[7].cells[0].min_val = 0; p[7].cells[0].max_val = 7000; p[7].cells[0].history_sec = 30; p[7].cells[0].has_warning = false;
@@ -88,8 +88,13 @@ int main() {
   printf("E2 start the demo: data flows into the real gauge pipeline\n");
   sim_start(false); run_ms(1000);
   CHECK(sim_is_active() && visible(sys_label("SIMULATED")), "simulator on, SIMULATED banner visible on the round screen");
-  bool all = true; for (int s = 1; s < SIG_COUNT; s++) if (!gauge_config_signal_has_data((SignalId)s)) all = false;
-  CHECK(all, "all ten signals have live data through the real staleness check");
+  bool all = true;
+  for (int s = 1; s < SIG_COUNT; s++) {
+    if (s == SIG_CLOCK) continue;                                               // the GPS time is never simulated (simulator.cpp)
+    if (!gauge_config_signal_has_data((SignalId)s)) { all = false; printf("   no data: signal %d\n", s); }
+  }
+  CHECK(all, "every simulated signal (all but the clock) has live data through the real staleness check");
+  CHECK(!gauge_config_signal_has_data(SIG_CLOCK), "and the clock stays unknown: the simulator never fakes the time");
   g_page_nav_delta = pages - 1; run_ms(200);                                   // jump to the extra page
   float rpmMin = 1e9, rpmMax = -1e9; bool alertEver = false;
   for (int i = 0; i < 1200; i++) {                                              // 60 simulated seconds, sampled every 50ms
@@ -119,8 +124,8 @@ int main() {
   sim_stop("test"); sim_start(true); run_ms(500);
   sim_set_manual(SIG_RPM, 3000); sim_set_manual(SIG_OILP, 90); run_ms(500);
   CHECK(!visible(overlay()), "oil pressure 90: no alert");
-  sim_set_manual(SIG_OILP, 20); run_ms(600);
-  CHECK(visible(overlay()), "oil pressure 20 with the engine running: ALERT");
+  sim_set_manual(SIG_OILP, 5); run_ms(600);
+  CHECK(visible(overlay()), "oil pressure 5 (below the default 10) with the engine running: ALERT");
   CHECK(strcmp(lv_label_get_text(lv_obj_get_child(overlay(), 0)), "OIL PRESS LOW") == 0, "it says OIL PRESS LOW");
   CHECK(visible(sys_label("SIMULATED")), "and the SIMULATED banner is still visible above it");
   save("e3_alert_simulated.rgb");
