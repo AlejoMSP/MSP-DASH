@@ -27,3 +27,32 @@ jobs:
           ARDUINOJSON: ${{ runner.temp }}/ArduinoJson/src
           LVGL: ${{ runner.temp }}/lvgl
         run: bash tests/host/run_all.sh
+
+  # Every web page in a real browser (tests/host/layout_check.mjs) as a desktop and an iPhone, upright and sideways,
+  # against the mock board: no sideways scrolling, 16px form fields, the shared menu, no script errors, live data drawn.
+  browser-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Browser driver (the runner's own Google Chrome is used)
+        working-directory: tests/host
+        run: npm install --no-save --no-package-lock --omit=optional puppeteer-core@24 ws@8
+
+      - name: Layout checks
+        working-directory: tests/host
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node layout_check.mjs "$RUNNER_TEMP/layout_shots"
+
+      - name: Screenshots (when a check fails)
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: layout-screenshots
+          path: ${{ runner.temp }}/layout_shots
