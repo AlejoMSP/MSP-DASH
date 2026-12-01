@@ -11,7 +11,14 @@ Board 120 x 95 mm, 2 layers, THT only (hand soldering).
 import os, sys, math
 import pcbnew
 
-FPDIR = "/usr/share/kicad/footprints"
+def _fpdir():   # KiCad's footprint libraries: KICAD8/7_FOOTPRINT_DIR, else the usual install folders
+    for v in ("KICAD8_FOOTPRINT_DIR", "KICAD7_FOOTPRINT_DIR", "KICAD_FOOTPRINT_DIR"):
+        if os.environ.get(v) and os.path.isdir(os.environ[v]): return os.environ[v]
+    for d in ("/usr/share/kicad/footprints", r"C:\Program Files\KiCad\8.0\share\kicad\footprints",
+              r"C:\Program Files\KiCad\7.0\share\kicad\footprints", "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"):
+        if os.path.isdir(d): return d
+    raise SystemExit("KiCad footprints not found: set KICAD8_FOOTPRINT_DIR")
+FPDIR = _fpdir()
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hardware", "hub-board")
 OX, OY = 50.0, 50.0          # board's top-left corner on the KiCad page, mm
 W, H = 148.0, 112.0

@@ -1,3 +1,4 @@
+import os from 'os';
 // Looks at every web page in a real browser the way a desktop and an iPhone would, and fails if the layout rules are broken.
 //   NODE_PATH=<folder with 'ws' and puppeteer-core> node layout_check.mjs [screenshot-folder]
 // Chrome: set CHROME_PATH, or install @sparticuz/chromium (it ships a headless Chromium inside the npm package).
@@ -18,7 +19,7 @@ async function chromePath() {
   const mod = (await import('@sparticuz/chromium')).default;
   return { exe: await mod.executablePath(), args: mod.args };
 }
-const outDir = process.argv[2] || '/tmp/layout_shots'; fs.mkdirSync(outDir, { recursive: true });
+const outDir = process.argv[2] || path.join(os.tmpdir(), 'layout_shots'); fs.mkdirSync(outDir, { recursive: true });
 const PAGES = [['/', 'front'], ['/gauges', 'gauges'], ['/sd', 'sd'], ['/update', 'update'], ['/log-channels', 'logchans']];
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const PROFILES = [

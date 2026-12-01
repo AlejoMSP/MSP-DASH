@@ -117,9 +117,8 @@ into it. Close the serial monitor first (only one program can have the port).
 
 ```powershell
 cls
-cd C:\Users\alejo\OneDrive\GIT\MSP-DASH\aircore
-powershell -ExecutionPolicy Bypass -File configure.ps1 -Port COM6 -Save    # board -> calibration.txt
-powershell -ExecutionPolicy Bypass -File configure.ps1 -Port COM6          # calibration.txt -> board
+powershell -ExecutionPolicy Bypass -File aircore\configure.ps1 -Port COM6 -Save    # board -> calibration.txt
+powershell -ExecutionPolicy Bypass -File aircore\configure.ps1 -Port COM6          # calibration.txt -> board
 ```
 
 Each line's answer is printed (refused ones in red), then the board's `show`. After calibrating on the page, run

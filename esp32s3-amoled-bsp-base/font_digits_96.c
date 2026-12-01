@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 96 px
  * Bpp: 4
- * Opts: --font /home/claude/lvgl/scripts/built_in_font/Montserrat-Medium.ttf -r 0x20,0x2B,0x2D,0x2E,0x30-0x3A --size 96 --bpp 4 --no-compress --format lvgl --lv-include lvgl.h -o font_digits_96.c
+ * Opts: --font lvgl/scripts/built_in_font/Montserrat-Medium.ttf -r 0x20,0x2B,0x2D,0x2E,0x30-0x3A --size 96 --bpp 4 --no-compress --format lvgl --lv-include lvgl.h -o font_digits_96.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

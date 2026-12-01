@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Makes esp32-input/oled_icons.h: the gauge icons as 32x32 1-bit bitmaps for the hub's SSD1306 OLED, from the same
 icon font the screens use (run make_icons.py first). Needs gcc and LVGL's source.
-    LVGL=/home/claude/lvgl LV_CONF_DIR=/home/claude python3 tools/icons/make_oled_icons.py
+    LVGL=<lvgl 8.4 folder> LV_CONF_DIR=<folder with lv_conf.h> python3 tools/icons/make_oled_icons.py
 """
-import os, re, subprocess
+import os, re, subprocess, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..')
 SK = os.path.join(ROOT, 'esp32s3-amoled-bsp-base'); L = os.environ['LVGL']; C = os.environ['LV_CONF_DIR']
 src = [os.path.join(HERE, 'oled_dump.c'), os.path.join(SK, 'font_icons_36.c')] + [os.path.join(L, 'src', p) for p in
        ['font/lv_font.c', 'font/lv_font_fmt_txt.c', 'misc/lv_utils.c', 'misc/lv_mem.c', 'misc/lv_log.c', 'misc/lv_tlsf.c', 'misc/lv_gc.c']]
-subprocess.check_call(['gcc', '-O1', '-DLV_CONF_INCLUDE_SIMPLE', '-I' + C, '-I' + L, '-I' + SK] + src + ['-o', '/tmp/oled_dump'])
-out = subprocess.check_output(['/tmp/oled_dump']).decode()
+subprocess.check_call(['gcc', '-O1', '-DLV_CONF_INCLUDE_SIMPLE', '-I' + C, '-I' + L, '-I' + SK] + src + ['-o', os.path.join(tempfile.gettempdir(), 'oled_dump')])
+out = subprocess.check_output([os.path.join(tempfile.gettempdir(), 'oled_dump')]).decode()
 icons = {}
 for blk in out.split('ICON ')[1:]:
     lines = blk.strip().split('\n'); n = int(lines[0]); rows = lines[1:33]

@@ -1,5 +1,7 @@
 // The hub's OLED warning panel (esp32-input/oled_panel.h): warning / danger states, inputs, the grid, the idle screen,
-// the defaults. Build: g++ -std=c++17 -I../../esp32-input test_oled_panel.cpp  (run from tests/host; writes /tmp/oled_*.pbm)
+// the defaults. Build: g++ -std=c++17 -I../../esp32-input test_oled_panel.cpp  (run from tests/host; writes oled_*.pbm to the temp folder)
+#include <filesystem>
+#include <string>
 #include "oled_panel.h"
 uint8_t g_pins[PR_COUNT];
 #include <stdio.h>
@@ -10,6 +12,7 @@ static int pass = 0, fail = 0;
 #define CHECK(c, m) do { if (c) pass++; else { fail++; printf("  FAIL: %s (line %d)\n", m, __LINE__); } } while (0)
 static bool px(const uint8_t *b, int x, int y) { return b[(y / 8) * 128 + x] >> (y % 8) & 1; }
 static int count(const uint8_t *b, int x0, int y0, int w, int h) { int n = 0; for (int y = y0; y < y0 + h; y++) for (int x = x0; x < x0 + w; x++) n += px(b, x, y); return n; }
+static std::string tmp_path(const char *f) { return (std::filesystem::temp_directory_path() / f).string(); }
 static void pbm(const uint8_t *b, const char *fn) { FILE *f = fopen(fn, "w"); fprintf(f, "P1\n128 64\n"); for (int y = 0; y < 64; y++) { for (int x = 0; x < 128; x++) fprintf(f, "%d ", px(b, x, y)); fprintf(f, "\n"); } fclose(f); }
 static OledLamp L(uint8_t icon, uint8_t op, float warn, float danger, bool hasD, uint8_t in = 0, bool low = true) { OledLamp l = {}; l.icon = icon; l.sig = 1; l.op = op; l.level = warn; l.danger = danger; l.has_danger = hasD; l.input = in; l.input_low = low; return l; }
 int main() {
@@ -36,7 +39,7 @@ int main() {
     int plain = count(b2, 32, 0, 32, 32);
     CHECK(warnPx > 80 && plain > 80 && dangerPx == 1024 - plain, "warning: the icon; danger: the same cell inverted (white box, icon cut out)"); }
   CHECK(count(buf, 64, 0, 64, 64) == 0 && count(buf, 0, 32, 64, 32) == 0, "everything else dark");
-  pbm(buf, "/tmp/oled_warn_danger.pbm");
+  pbm(buf, tmp_path("oled_warn_danger.pbm").c_str());
   oled_render(buf, &c, st, false, "", "");
   CHECK(count(buf, 0, 0, 32, 32) == warnPx && count(buf, 32, 0, 32, 32) == 1024 - dangerPx, "off phase: danger shows the plain icon (never dark), a steady warning stays");
   c.lamp[0].blink = 1; oled_render(buf, &c, st, false, "", ""); c.lamp[0].blink = 0;

@@ -8,10 +8,11 @@
 param(
   [switch]$Upload,
   [string]$Ip = "192.168.55.204",
-  [string]$BuildPath = "C:\esp32build-input"
+  [string]$BuildPath = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
+if (-not $BuildPath) { $BuildPath = Join-Path $root "build\hub" }   # inside the repo (git-ignored), wherever it is cloned
 $screens = Join-Path $root "esp32s3-amoled-bsp-base"
 $hub = Join-Path $root "esp32-input"
 

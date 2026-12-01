@@ -642,10 +642,10 @@ progress{width:100%;height:14px}
 <p class="note">OTA_PASSWORD from wifi_config.h (the same on the hub and the screens). Leave empty if none is set.</p>
 <input type="password" id="otapw" autocomplete="current-password"></div>
 <div class="card"><h3>Update the screens</h3>
-<p class="note">Pick the screens' .bin once (C:\esp32build\esp32s3-amoled-bsp-base.ino.bin); it goes to every ticked screen, one after another. Each restarts and comes back with its new build.</p>
+<p class="note">Pick the screens' .bin once (build\screens\esp32s3-amoled-bsp-base.ino.bin in the repo folder); it goes to every ticked screen, one after another. Each restarts and comes back with its new build.</p>
 <input type="file" id="sbin" accept=".bin"> <button id="sgo" onclick="updScreens()">Update ticked screens</button></div>
 <div class="card"><h3>Update the hub</h3>
-<p class="note">C:\esp32build-input\esp32-input.ino.bin. The hub restarts at the end; this page comes back by itself.</p>
+<p class="note">build\hub\esp32-input.ino.bin in the repo folder. The hub restarts at the end; this page comes back by itself.</p>
 <input type="file" id="hbin" accept=".bin"> <button id="hgo" onclick="updHub()">Upload</button><progress id="hp" max="100" value="0" style="display:none"></progress></div>
 <p class="note">The PowerShell flash commands still work and also build the firmware. Keep the boards powered during an update.</p>
 <script>

@@ -72,7 +72,8 @@ if ($Tests) {
     wsl --install -d Ubuntu
   } else {
     wsl -d Ubuntu -- bash -c "sudo apt-get update -qq && sudo apt-get install -y -qq g++ gcc nodejs git unzip"
-    Write-Host "Run the tests:  wsl -d Ubuntu -- bash -c 'cd /mnt/c/Users/$env:USERNAME/OneDrive/GIT/MSP-DASH/tests/host && ARDUINOJSON=/mnt/c/Users/$env:USERNAME/OneDrive/Documents/Arduino/libraries/ArduinoJson/src bash run_all.sh'"
+    $wslRepo = (wsl -d Ubuntu -- wslpath -a ($repo -replace '\\', '/')).Trim()
+    Write-Host "Run the tests:  wsl -d Ubuntu -- bash -c 'cd $wslRepo/tests/host && bash run_all.sh'   (run_all.sh finds ArduinoJson in your Arduino libraries)"
   }
 }
 

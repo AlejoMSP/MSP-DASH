@@ -11,9 +11,10 @@ libraries (lvgl 8.4.0, ArduinoJson 7.2.0, GFX Library for Arduino 1.6.9, ESP Asy
 `lv_conf.h`, moves a second LVGL copy out of the libraries folder, and sets the repo's OneDrive git settings.
 `-Hardware` adds KiCad, Python and Java; `-Tests` adds WSL Ubuntu with g++ and Node; `-Esp8266` the ESP8266 core.
 
+From the repo folder:
+
 ```powershell
 cls
-cd C:\Users\alejo\OneDrive\GIT\MSP-DASH
 git pull origin main
 powershell -ExecutionPolicy Bypass -File tools\setup-pc.ps1 -Hardware -Tests
 ```
@@ -54,9 +55,9 @@ arduino-cli lib install "ArduinoJson@7.2.0"
 arduino-cli lib install "ESP Async WebServer@3.12.1"
 
 # --- 5. lv_conf.h: the project's own copy (Waveshare's settings for this display + the big Montserrat fonts) ---
-# (checks for OneDrive-redirected Documents first - common on machines where OneDrive Known Folder Move is active)
-$libPath = if (Test-Path "$env:USERPROFILE\OneDrive\Documents\Arduino\libraries\lvgl") { "$env:USERPROFILE\OneDrive\Documents\Arduino\libraries" } else { "$env:USERPROFILE\Documents\Arduino\libraries" }
-Copy-Item "C:\Users\alejo\OneDrive\GIT\MSP-DASH\lvgl-config\lv_conf.h" "$libPath\lv_conf.h" -Force   # never the template: it compiles but the colours come out wrong
+# (run from the repo folder; arduino-cli says where its libraries folder is, OneDrive-redirected or not)
+$libPath = Join-Path (arduino-cli config get directories.user) "libraries"
+Copy-Item "lvgl-config\lv_conf.h" "$libPath\lv_conf.h" -Force   # never the template: it compiles but the colours come out wrong
 
 Write-Host "Setup complete. Library path used: $libPath"
 ```
@@ -87,26 +88,19 @@ options beyond the default profile - its default has PSRAM disabled and
 flash set to 4MB, both wrong for this board's actual ESP32-S3R8 chip
 (8MB PSRAM) and 16MB flash:
 
-The full commands used for every build (COM port changes per PC/cable; check Device Manager):
-
-```powershell
-cd C:\Users\alejo\OneDrive\GIT\MSP-DASH
-git pull origin main
-arduino-cli compile --clean --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB --build-path C:\esp32build esp32s3-amoled-bsp-base
-arduino-cli upload -p COM4 --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB --input-dir C:\esp32build esp32s3-amoled-bsp-base
-```
-
-Normal way to flash: over WiFi to each board's `/update` page, no USB cable (replace the upload line above).
-Boards: Main 192.168.55.231, Remote 1 192.168.55.232, Remote 2 192.168.55.233.
+Every build goes through the scripts in `tools\`, run from the repo folder. They find the sketches relative to
+themselves and build into `build\` inside the repo (git-ignored), so the repo can live anywhere:
 
 ```powershell
 cls
-foreach ($ip in "192.168.55.231","192.168.55.232","192.168.55.233") { $r = curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@C:\esp32build\esp32s3-amoled-bsp-base.ino.bin" http://$ip/update; Write-Host "$ip -> $r" }
+git pull origin main
+.\tools\build-screens.ps1 -Upload        # screens over Wi-Fi (.201, .202, .203); -Port COM4 for USB
+.\tools\build-hub.ps1 -Upload            # hub over Wi-Fi (.204)
+.\tools\build-aircore.ps1 -Port COM6     # gauge board over USB
 ```
 
-Each line should end in `HTTP 200`; the board then reboots (the build number shows on its web page). A reset or
-`HTTP 100` usually still means the update worked: check the build line. Use `curl.exe`, not `curl`: in Windows
-PowerShell `curl` is a different command. The USB upload line is the fallback for a board that is off WiFi or won't boot.
+Each Wi-Fi upload line should end in `HTTP 200`; the board then reboots (the build number shows on its web page).
+Use `curl.exe`, not `curl`, if you type an upload by hand: in Windows PowerShell `curl` is a different command.
 
 ### USB serial commands
 

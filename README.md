@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 8; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 247**, **hub 72**.
+Current builds: **screens 247**, **hub 73**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -63,9 +63,11 @@ Copy `esp32-input/wifi_config.h.example` to `wifi_config.h` (and the same for th
 Hub (it builds with a few files from the screen folder, listed in `esp32-input/shared_files.txt`; the script copies
 them in, builds, and with `-Upload` sends the result to the hub):
 
+Run these from the repo folder (wherever it is cloned); the scripts find everything relative to themselves and build
+into `build\` inside the repo.
+
 ```powershell
 cls
-cd C:\Users\alejo\OneDrive\GIT\MSP-DASH
 git pull origin main
 .\tools\build-hub.ps1 -Upload
 ```
@@ -73,7 +75,7 @@ git pull origin main
 Updates over WiFi are refused while the engine runs or the car moves (`ota_guard.h`, hub 71 / screens 246 on); the
 simulator's bench data does not count. From hub 72 / screens 247 they also need the update password: `OTA_PASSWORD` in
 each board's `wifi_config.h` (the same on all of them; `""` = no password). `build-hub.ps1` reads it from the hub's
-file; set `$pw` below to the same one for the screens, and type it on the hub's Firmware page.
+file and `build-screens.ps1` from the screens' file; type it on the hub's Firmware page.
 
 Screens (all three):
 
@@ -89,7 +91,7 @@ Each screen listens to one hub only (screens 247 on): the first hub it hears aft
 on its Settings page. After swapping the hub board, press Unpair on each screen.
 
 Or build with the commands above and upload from the hub's Firmware page: the hub, and all screens from one file.
-If a board stops answering over WiFi, flash it over USB with `arduino-cli upload -p COMx --fqbn <same fqbn> --input-dir <build path> <sketch folder>`.
+If a board stops answering over WiFi, flash it over USB (`build-screens.ps1 -Port COMx`; the hub: `arduino-cli upload -p COMx --fqbn <the fqbn in build-hub.ps1> --input-dir build\hub esp32-input`).
 
 ## Tests
 
