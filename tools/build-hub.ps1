@@ -1,0 +1,31 @@
+# Builds the hub firmware (esp32-input) and, with -Upload, sends it over WiFi.
+# Copies the files it shares with the screens into the hub folder first (the list is esp32-input/shared_files.txt, also
+# used by tests/host/hub_typecheck.sh; the copies are git-ignored), so the build can never pick up a stale copy.
+#
+#   .\tools\build-hub.ps1                 build only
+#   .\tools\build-hub.ps1 -Upload         build and upload to 192.168.55.204
+#   .\tools\build-hub.ps1 -Upload -Ip 192.168.4.1
+param(
+  [switch]$Upload,
+  [string]$Ip = "192.168.55.204",
+  [string]$BuildPath = "C:\esp32build-input"
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$screens = Join-Path $root "esp32s3-amoled-bsp-base"
+$hub = Join-Path $root "esp32-input"
+
+$shared = Get-Content (Join-Path $hub "shared_files.txt") | Where-Object { $_.Trim() -and -not $_.StartsWith("#") } | ForEach-Object { $_.Trim() }
+foreach ($f in $shared) { Copy-Item (Join-Path $screens $f) $hub -Force }
+Write-Host "Copied $($shared.Count) shared files into esp32-input"
+
+$fqbn = "esp32:esp32:esp32:FlashFreq=40,FlashMode=dio,PartitionScheme=min_spiffs"
+& arduino-cli compile --clean --fqbn $fqbn --build-path $BuildPath $hub
+if ($LASTEXITCODE -ne 0) { Write-Host "Build FAILED" -ForegroundColor Red; exit 1 }
+
+if ($Upload) {
+  $bin = Join-Path $BuildPath "esp32-input.ino.bin"
+  $r = & curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@$bin" "http://$Ip/update"
+  Write-Host "$Ip -> $r"
+  if ($r -notmatch "OK HTTP 200") { exit 1 }
+}

@@ -673,7 +673,7 @@ async function updScreens(){
    if(!n.online)wentQuiet=true;
    const restarted=(upBefore&&n.up&&n.up<upBefore+(Date.now()-t0)/1000-5)||(wentQuiet&&n.online)||n.build!==before;
    if(n.online&&restarted){back=true;stat[s.ip]='<span class="chip ok">done, build '+n.build+(n.build===before?' (same build)':'')+'</span>';}}
-  if(!back)stat[s.ip]='<span class="chip warn">no restart seen: try the curl command</span>';render();
+  if(!back)stat[s.ip]='<span class="chip warn">no restart seen (refused while the engine runs or the car moves), or try the curl command</span>';render();
  }
  busy=false;$("sgo").disabled=false;}
 function updHub(){

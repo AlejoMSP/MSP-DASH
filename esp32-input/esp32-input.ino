@@ -54,8 +54,9 @@
 #include "ads1115.h"          // ADS1115 analog channels on the same wires (pins 140..155)
 #include "hub_pages.h"     // the web pages (kept out of the .ino on purpose, see the file)
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
+#include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 70
+#define INPUT_BUILD 71
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -1704,14 +1705,26 @@ static void setupWeb() {
   server.on("/update", HTTP_GET, []() {
     server.send(200, "text/html", "<form method='POST' action='/update' enctype='multipart/form-data'><input type='file' name='firmware'><input type='submit' value='Update'></form>");
   });
+  // OTA: refused while the engine runs or the car moves (ota_guard.h); restarts only after a good image
+  static const char *s_otaRefused = nullptr;
+  static bool s_otaStarted = false;
   server.on("/update", HTTP_POST, []() {
-    server.send(200, "text/plain", Update.hasError() ? "FAIL" : "OK");
-    delay(300); ESP.restart();
+    if (s_otaRefused) { server.send(409, "text/plain", s_otaRefused); return; }
+    bool ok = s_otaStarted && !Update.hasError() && Update.isFinished();
+    server.send(ok ? 200 : 500, "text/plain", ok ? "OK" : "FAIL");
+    if (ok) { delay(300); ESP.restart(); }
   }, []() {
     HTTPUpload &u = server.upload();
-    if (u.status == UPLOAD_FILE_START) Update.begin(UPDATE_SIZE_UNKNOWN);
-    else if (u.status == UPLOAD_FILE_WRITE) Update.write(u.buf, u.currentSize);
-    else if (u.status == UPLOAD_FILE_END) Update.end(true);
+    if (u.status == UPLOAD_FILE_START) {
+      s_otaRefused = ota_refusal();
+      s_otaStarted = !s_otaRefused && Update.begin(UPDATE_SIZE_UNKNOWN);
+      if (s_otaRefused) Serial.printf("OTA %s\n", s_otaRefused);
+      else if (!s_otaStarted) Update.printError(Serial);
+    }
+    else if (!s_otaStarted) return;
+    else if (u.status == UPLOAD_FILE_WRITE) { if (Update.write(u.buf, u.currentSize) != u.currentSize) Update.printError(Serial); }
+    else if (u.status == UPLOAD_FILE_END) { if (!Update.end(true)) Update.printError(Serial); }
+    else if (u.status == UPLOAD_FILE_ABORTED) Update.abort();
   });
   server.begin();
 }

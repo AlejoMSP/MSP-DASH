@@ -4,6 +4,8 @@
 //   node extract_page.js INDEX_HTML > index.html
 const fs = require('fs');
 const path = require('path');
+// sources are read with CRLF turned into LF, as the compiler does (a Windows checkout with core.autocrlf has CRLF)
+const readSrc = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const SKETCH = process.env.SKETCH_DIR || path.join(__dirname, '..', '..', 'esp32s3-amoled-bsp-base');   // SKETCH_DIR: test a modified copy
 
 function tokenize(src) {            // -> [{t:'str', v}, {t:'id', v}, {t:'nl'}]  (comments and whitespace dropped)
@@ -38,7 +40,7 @@ function tokenize(src) {            // -> [{t:'str', v}, {t:'id', v}, {t:'nl'}] 
 function loadMacros() {
   const macros = {};
   for (const f of fs.readdirSync(SKETCH).filter(f => f.endsWith('.h') || f.endsWith('.cpp'))) {
-    const text = fs.readFileSync(path.join(SKETCH, f), 'utf8');
+    const text = readSrc(path.join(SKETCH, f));
     const re = /^[ \t]*#define[ \t]+(PH_\w+|GAUGE_ICONS_JS)[ \t]*((?:[^\n\\]|\\\n|\\(?!\n))*)/gm;   // up to the first newline that is not escaped
     let m; while ((m = re.exec(text))) macros[m[1]] = tokenize(m[2]);
   }
@@ -47,7 +49,7 @@ function loadMacros() {
 
 function pageHtml(name) {
   const macros = loadMacros();
-  const cpp = fs.readFileSync(path.join(SKETCH, 'web_monitor.cpp'), 'utf8');
+  const cpp = readSrc(path.join(SKETCH, 'web_monitor.cpp'));
   const start = cpp.indexOf('static const char ' + name + '[] PROGMEM =');
   if (start < 0) throw new Error('no such page: ' + name);
   const exprStart = cpp.indexOf('=', start) + 1;
@@ -57,7 +59,7 @@ function pageHtml(name) {
   // file's text, the way the compiler does it, before the expression is read.
   const rest = cpp.slice(exprStart).replace(/^[ \t]*#include[ \t]+"([^"]+)"[ \t]*$/gm, (line, file) => {
     const f = path.join(SKETCH, file);
-    return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : line;
+    return fs.existsSync(f) ? readSrc(f) : line;
   });
   const all = tokenize(rest);
   for (const t of all) { if (t.t === 'other' && t.v === ';') break; toks.push(t); }
@@ -76,7 +78,7 @@ function pageHtml(name) {
 }
 
 function pageScript(name) { const m = pageHtml(name).match(/<script>([\s\S]*?)<\/script>/); return m ? m[1] : null; }
-function pageNames() { return [...fs.readFileSync(path.join(SKETCH, 'web_monitor.cpp'), 'utf8').matchAll(/static const char (\w+_HTML)\[\] PROGMEM =/g)].map(m => m[1]); }
+function pageNames() { return [...readSrc(path.join(SKETCH, 'web_monitor.cpp')).matchAll(/static const char (\w+_HTML)\[\] PROGMEM =/g)].map(m => m[1]); }
 
 module.exports = { pageHtml, pageScript, pageNames };
 if (require.main === module) process.stdout.write(pageHtml(process.argv[2]));

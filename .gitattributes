@@ -1,0 +1,2 @@
+# Shell scripts keep LF line endings even on a Windows checkout (core.autocrlf), or bash fails on the CR
+*.sh text eol=lf

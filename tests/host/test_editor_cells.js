@@ -12,7 +12,7 @@ const ENUM = (() => {
   const body = h.match(/typedef enum \{\s*SIG_NONE = 0,([\s\S]*?)SIG_COUNT\s*\} SignalId;/)[1];
   return ['SIG_NONE', ...[...body.matchAll(/\b(SIG_[A-Z0-9_]+)\b/g)].map(m => m[1])];
 })();
-const STYLE = fs.readFileSync(path.join(SK, 'gauge_style.h'), 'utf8');
+const STYLE = fs.readFileSync(path.join(SK, 'gauge_style.h'), 'utf8').replace(/\r\n/g, '\n');   // CRLF on a Windows checkout
 const NAMES = ["None", "RPM", "Coolant Temp", "MAP/Boost", "AFR", "Oil Pressure", "Oil Temp", "Fuel Pressure", "Ethanol %", "Throttle Position", "Battery Voltage",
   "Rev Limiter Active", "Main Relay", "Fuel Pump", "Check Engine Light", "O2 Heater", "Lambda Protection", "Fan 1", "Fan 2", "Brake Pedal"];
 

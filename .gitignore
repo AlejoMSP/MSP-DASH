@@ -34,6 +34,7 @@ esp32-input/custom_slots.h
 esp32-input/color_presets.h
 esp32-input/button_actions.h
 esp32-input/gps_time.h
+esp32-input/ota_guard.h
 # KiCad backups and local copies
 **/.history/
 hardware/kicad/hub-board/
@@ -43,3 +44,4 @@ tools/__pycache__/
 hardware/*/logs/
 *.kicad_prl
 hardware/*/*-backups/
+*.lck

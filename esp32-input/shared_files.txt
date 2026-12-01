@@ -1,0 +1,13 @@
+# Files the hub builds with that live in the screen folder (esp32s3-amoled-bsp-base). tools/build-hub.ps1 and
+# tests/host/hub_typecheck.sh copy each one into esp32-input before compiling; the copies are git-ignored.
+can_parsing.h
+can_flags.h
+gauge_config.h
+link_packets.h
+simulator.h
+simulator.cpp
+custom_slots.h
+color_presets.h
+button_actions.h
+gps_time.h
+ota_guard.h

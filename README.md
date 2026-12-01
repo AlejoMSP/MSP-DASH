@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 8; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 245**, **hub 70**.
+Current builds: **screens 246**, **hub 71**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -60,16 +60,18 @@ Copy `esp32-input/wifi_config.h.example` to `wifi_config.h` (and the same for th
 
 ### Flashing (PowerShell)
 
-Hub (it builds with a few shared headers from the screen folder, copied in first):
+Hub (it builds with a few files from the screen folder, listed in `esp32-input/shared_files.txt`; the script copies
+them in, builds, and with `-Upload` sends the result to the hub):
 
 ```powershell
 cls
 cd C:\Users\alejo\OneDrive\GIT\MSP-DASH
 git pull origin main
-copy C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\can_parsing.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\can_flags.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\gauge_config.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\link_packets.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\simulator.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\simulator.cpp,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\custom_slots.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\color_presets.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\button_actions.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\gps_time.h C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32-input\
-arduino-cli compile --clean --fqbn esp32:esp32:esp32:FlashFreq=40,FlashMode=dio,PartitionScheme=min_spiffs --build-path C:\esp32build-input C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32-input
-curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@C:\esp32build-input\esp32-input.ino.bin" http://192.168.55.204/update
+.\tools\build-hub.ps1 -Upload
 ```
+
+Updates over WiFi are refused while the engine runs or the car moves (`ota_guard.h`, hub 71 / screens 246 on); the
+simulator's bench data does not count.
 
 Screens (all three):
 
@@ -89,6 +91,10 @@ Host tests run on a PC, no boards needed: [tests/host/README.md](tests/host/READ
 logging, simulator, button logic, GPS time, OLED panel and pages, accelerometer math, the CAN decoder, every web page's
 script (in Node), a compile check of the whole hub sketch (`hub_typecheck.sh`) and of the screen sources
 (`typecheck.sh`).
+
+All of them in one go (Linux or WSL; ArduinoJson and LVGL are found in the Arduino libraries folder, or set
+`ARDUINOJSON` / `LVGL`): `bash tests/host/run_all.sh`. GitHub Actions runs the same script on every push
+(`.github/workflows/host-tests.yml`).
 
 ## Repository
 

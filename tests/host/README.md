@@ -29,6 +29,18 @@ Build lines used (AddressSanitizer + UBSan on):
     # failure paths: build again with -DGAUGE_CFG_DIR='"/nonexistent/dir"' and run
     #   ./t2_bad mountfail   and   ./t2_bad baddir
 
+## All tests in one command
+
+    bash tests/host/run_all.sh        # from the repo root, on Linux or WSL
+
+Builds and runs every test above, prints PASS / FAIL per test and a summary, and exits non-zero on any failure.
+ArduinoJson and LVGL 8.4 are found in the Arduino libraries folder (WSL looks under /mnt/c/Users/*/...), or set
+`ARDUINOJSON=<ArduinoJson>/src` and `LVGL=<lvgl folder>`; a group whose library is missing is reported as SKIPPED.
+The display tests link `stubs/screen_clock_stub.c` (the C tests have no millis(); the clock never knows the time),
+the C++ tests the real `screen_clock.cpp` and `custom_slots_screen.cpp`. GitHub Actions runs the same script on every push.
+
+- `test_ota_guard.cpp`: no firmware update over WiFi while the engine runs or the car moves (ECU or GPS speed); the simulator never blocks one. Build: `g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_ota_guard.cpp`
+
 ## Seeing what LVGL draws
 
 `screenshot.c` renders the real `gauge_app.c` into a framebuffer and saves raw

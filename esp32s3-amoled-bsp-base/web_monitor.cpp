@@ -46,6 +46,7 @@
 #include "build_info.h"
 #include "gauge_config_json.h"
 #include "simulator.h"
+#include "ota_guard.h"   // no OTA while the engine runs or the car moves
 #include "sd_logging.h"
 #include "custom_slots.h"
 #include "espnow_link.h"
@@ -2183,9 +2184,13 @@ void web_monitor_init(void) {
     request->send_P(200, "text/html", SETTINGS_HTML);
   });
 
+  // OTA: refused while the engine runs or the car moves (ota_guard.h); restarts only after a good image
+  static const char *s_otaRefused = nullptr;
+  static bool s_otaStarted = false;
   server.on("/update", HTTP_POST,
     [](AsyncWebServerRequest *request) {
-      bool ok = !Update.hasError();
+      if (s_otaRefused) { request->send(409, "text/plain", s_otaRefused); return; }
+      bool ok = s_otaStarted && !Update.hasError() && Update.isFinished();
       AsyncWebServerResponse *response = request->beginResponse(ok ? 200 : 500, "text/plain", ok ? "OK" : "Update failed");
       response->addHeader("Connection", "close");
       request->send(response);
@@ -2196,14 +2201,19 @@ void web_monitor_init(void) {
     },
     [](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
       if (index == 0) {
+        s_otaRefused = ota_refusal();
+        s_otaStarted = false;
+        if (s_otaRefused) { RT_LOG("OTA %s\n", s_otaRefused); return; }
         RT_LOG("OTA update starting: %s\n", filename.c_str());
         // UPDATE_SIZE_UNKNOWN since AsyncWebServer doesn't give us the
         // total content-length at this callback point - Update.h
         // handles this fine, sizing itself from the actual data written.
-        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+        s_otaStarted = Update.begin(UPDATE_SIZE_UNKNOWN);
+        if (!s_otaStarted) {
           Update.printError(Serial);
         }
       }
+      if (!s_otaStarted) return;   // refused, or Update.begin failed: drop the rest of the file
       if (Update.write(data, len) != len) {
         Update.printError(Serial);
       }
