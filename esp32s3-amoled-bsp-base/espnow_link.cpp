@@ -154,6 +154,7 @@ static void onHello(const esp_now_recv_info_t *info, const uint8_t *data, int le
 static HubNetPacket s_hubNetRx;
 static volatile bool s_hubNetNew = false;
 static char s_hubSsid[33] = "", s_hubPass[65] = "";
+static uint8_t s_hubApIp[4] = { 0 }, s_hubApMask[4] = { 0 };   // the hub's network (0 = older hub: 192.168.4.1/24)
 static uint32_t s_hubJoinMs = 0;
 #define HUBNET_RETRY_MS 20000
 static void hubNetLoad() {
@@ -161,15 +162,17 @@ static void hubNetLoad() {
   String a = p.getString("ssid", ""), b = p.getString("pass", "");
   p.end();
   strncpy(s_hubSsid, a.c_str(), sizeof s_hubSsid - 1); strncpy(s_hubPass, b.c_str(), sizeof s_hubPass - 1);
+  p.begin("hubnet", true); p.getBytes("apip", s_hubApIp, 4); p.getBytes("apmask", s_hubApMask, 4); p.end();
 }
 // Not on any network, and the hub has told us its own: try to join it (on its channel only, so ESP-NOW keeps working).
 static void hubNetStep(uint32_t now) {
   if (s_hubNetNew) {   // from the receive callback: save it here (no flash writes in the callback)
     HubNetPacket h; portENTER_CRITICAL(&s_mux); h = s_hubNetRx; s_hubNetNew = false; portEXIT_CRITICAL(&s_mux);
     h.ssid[32] = 0; h.pass[64] = 0;
-    if (strcmp(h.ssid, s_hubSsid) || strcmp(h.pass, s_hubPass)) {
-      strcpy(s_hubSsid, h.ssid); strcpy(s_hubPass, h.pass);
-      Preferences p; p.begin("hubnet", false); p.putString("ssid", s_hubSsid); p.putString("pass", s_hubPass); p.end();
+    if (strcmp(h.ssid, s_hubSsid) || strcmp(h.pass, s_hubPass) || memcmp(h.apIp, s_hubApIp, 4) || memcmp(h.apMask, s_hubApMask, 4)) {
+      strcpy(s_hubSsid, h.ssid); strcpy(s_hubPass, h.pass); memcpy(s_hubApIp, h.apIp, 4); memcpy(s_hubApMask, h.apMask, 4);
+      Preferences p; p.begin("hubnet", false); p.putString("ssid", s_hubSsid); p.putString("pass", s_hubPass);
+      p.putBytes("apip", s_hubApIp, 4); p.putBytes("apmask", s_hubApMask, 4); p.end();
       s_hubJoinMs = 0;   // new details: try now
       if (WiFi.status() == WL_CONNECTED && WiFi.SSID() != web_monitor_home_ssid()) WiFi.disconnect(false, false);   // on the hub's old one: rejoin
     }
@@ -178,11 +181,12 @@ static void hubNetStep(uint32_t now) {
   if (s_hubJoinMs && now - s_hubJoinMs < HUBNET_RETRY_MS) return;
   s_hubJoinMs = now ? now : 1;
   Preferences p; p.begin("net", true); String home = p.getString("ip", ""); p.end();
-  int host = hubnet_host(home.c_str());
-  if (host) WiFi.config(IPAddress(192, 168, 4, host), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0), IPAddress(192, 168, 4, 1));
+  uint8_t ip[4], gw[4], mask[4];
+  bool fixed = hubnet_addr(s_hubApIp, s_hubApMask, hubnet_host(home.c_str()), ip, gw, mask);   // the hub's network, not assumed
+  if (fixed) WiFi.config(IPAddress(ip[0], ip[1], ip[2], ip[3]), IPAddress(gw[0], gw[1], gw[2], gw[3]), IPAddress(mask[0], mask[1], mask[2], mask[3]), IPAddress(gw[0], gw[1], gw[2], gw[3]));
   else WiFi.config(IPAddress((uint32_t)0), IPAddress((uint32_t)0), IPAddress((uint32_t)0));   // DHCP from the hub
   WiFi.begin(s_hubSsid, s_hubPass, HUBNET_CHANNEL);
-  RT_LOG("Joining the hub's network \"%s\" as %s\n", s_hubSsid, host ? ("192.168.4." + String(host)).c_str() : "DHCP");
+  RT_LOG("Joining the hub's network \"%s\" as %s\n", s_hubSsid, fixed ? IPAddress(ip[0], ip[1], ip[2], ip[3]).toString().c_str() : "DHCP");
 }
 
 // ---- the one hub this screen listens to (link_pair.h) ----
@@ -202,8 +206,9 @@ static void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len
     if (!ok) return;   // not our hub (or not paired yet and not a data packet)
   }
   if (handleCmd(data, len)) return;
-  if (len >= (int)sizeof(HubNetPacket) && ((const HubNetPacket *)data)->magic == HUBNET_MAGIC) {   // the hub's own network
-    portENTER_CRITICAL(&s_mux); memcpy(&s_hubNetRx, data, sizeof s_hubNetRx); s_hubNetNew = true; portEXIT_CRITICAL(&s_mux);
+  if (len >= HUBNET_MIN_LEN && ((const HubNetPacket *)data)->magic == HUBNET_MAGIC) {   // the hub's own network
+    portENTER_CRITICAL(&s_mux); memset(&s_hubNetRx, 0, sizeof s_hubNetRx);   // an older hub sends no address: stays 0
+    memcpy(&s_hubNetRx, data, len < (int)sizeof s_hubNetRx ? len : sizeof s_hubNetRx); s_hubNetNew = true; portEXIT_CRITICAL(&s_mux);
     return;
   }
   if (custom_slots_on_packet(data, len)) return;   // custom sensor names from the hub

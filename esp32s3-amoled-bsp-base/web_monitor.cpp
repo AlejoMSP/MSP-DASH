@@ -1384,7 +1384,7 @@ R"rawliteral(<div class="pad">
   <div class="card"><h2>Network</h2>
     <label class="chk"><input type="checkbox" id="static" onchange="showNet()"> Static IP</label>
     <div id="netFields">
-      <label>IP address<input type="text" id="ip" placeholder="192.168.55.231"></label>
+      <label>IP address<input type="text" id="ip" placeholder="192.168.55.201"></label>
       <label>Gateway<input type="text" id="gw" placeholder="192.168.55.1"></label>
       <label>Subnet mask<input type="text" id="mask" placeholder="255.255.255.0"></label>
     </div>
@@ -1625,7 +1625,7 @@ static void recomputeCanHz() {
 
 
 // ---- static IP (per board, saved in NVS "net"; empty = DHCP) ----
-// Set: /net?ip=192.168.55.103&gw=192.168.55.1&mask=255.255.255.0 (&dns= optional, default = gw). Back to DHCP: /net?dhcp=1
+// Set: /net?ip=192.168.55.201&gw=192.168.55.1&mask=255.255.255.0 (&dns= optional, default = gw). Back to DHCP: /net?dhcp=1
 // Recovery if a board becomes unreachable: type "dhcp" + Enter in the USB serial monitor.
 static bool parseIp(const String &s, IPAddress &out) { return s.length() && out.fromString(s); }
 
@@ -1808,7 +1808,7 @@ void web_monitor_init(void) {
     String ip = P("ip"), gw = P("gw"), mask = P("mask"), dns = P("dns");
     IPAddress a, g, m, d;
     if (!parseIp(ip, a) || !parseIp(gw, g) || !parseIp(mask, m) || (dns.length() && !parseIp(dns, d))) {
-      request->send(400, "text/plain", "use /net?ip=192.168.55.103&gw=192.168.55.1&mask=255.255.255.0 (&dns= optional) or /net?dhcp=1");
+      request->send(400, "text/plain", "use /net?ip=192.168.55.201&gw=192.168.55.1&mask=255.255.255.0 (&dns= optional) or /net?dhcp=1");
       return;
     }
     if (((uint32_t)a & (uint32_t)m) != ((uint32_t)g & (uint32_t)m) || a == g) {

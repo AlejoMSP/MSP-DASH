@@ -45,3 +45,5 @@ hardware/*/logs/
 *.kicad_prl
 hardware/*/*-backups/
 *.lck
+# your board addresses (tools/boards.example.json is the template)
+tools/boards.json

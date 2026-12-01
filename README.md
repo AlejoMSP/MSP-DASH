@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 8; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 247**, **hub 73**.
+Current builds: **screens 247**, **hub 74**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -64,7 +64,8 @@ Hub (it builds with a few files from the screen folder, listed in `esp32-input/s
 them in, builds, and with `-Upload` sends the result to the hub):
 
 Run these from the repo folder (wherever it is cloned); the scripts find everything relative to themselves and build
-into `build\` inside the repo.
+into `build\` inside the repo. Board addresses come from `tools\boards.json` (yours, not in git): the first run makes it
+from `tools\boards.example.json`; edit it if your boards are on other addresses.
 
 ```powershell
 cls

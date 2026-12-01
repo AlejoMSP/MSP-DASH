@@ -13,10 +13,16 @@ int main() {
   CHECK(hubnet_host("192.168.55.201") == 201 && hubnet_host("192.168.55.203") == 203, "keeps the last number: .201 / .203");
   CHECK(hubnet_host("") == 0 && hubnet_host("garbage") == 0 && hubnet_host("10.0.0.") == 0, "no home address: 0 (DHCP from the hub)");
   CHECK(hubnet_host("192.168.55.1") == 0 && hubnet_host("192.168.55.255") == 0 && hubnet_host("192.168.55.300") == 0, ".1 (the hub), .255, out of range: 0");
-  CHECK(sizeof(HubNetPacket) == 102 && sizeof(HubNetPacket) <= 250, "packet fits one ESP-NOW frame");
+  CHECK(sizeof(HubNetPacket) == 110 && sizeof(HubNetPacket) <= 250, "packet fits one ESP-NOW frame (102 + the hub's address and mask)");
   int hub = defined(slurp("../../esp32-input/esp32-input.ino"), "CAR_CHANNEL"), scr = defined(slurp("../../esp32s3-amoled-bsp-base/espnow_link.h"), "ESPNOW_CAR_CHANNEL");
   CHECK(hub == HUBNET_CHANNEL && scr == HUBNET_CHANNEL, "hub, screens and the hub's network all on the same car channel");
   CHECK((SIG_COUNT & LINK_COUNT_FROM_HUB) == 0 && ((SIG_COUNT | LINK_COUNT_FROM_HUB) & LINK_COUNT_MASK) == SIG_COUNT, "the hub flag sits above any signal count and masks off cleanly");
-  printf("\n%d passed, %d failed\n", pass, fail);
+    { uint8_t ip[4], gw[4], mk[4]; const uint8_t z[4] = { 0 }, a[4] = { 10, 0, 7, 1 }, m24[4] = { 255, 255, 255, 0 }, m25[4] = { 255, 255, 255, 128 };
+    CHECK(hubnet_addr(z, z, 201, ip, gw, mk) && ip[0] == 192 && ip[2] == 4 && ip[3] == 201 && gw[3] == 1, "older hub (no address sent): 192.168.4.201, gateway .1");
+    CHECK(hubnet_addr(a, m24, 202, ip, gw, mk) && ip[0] == 10 && ip[1] == 0 && ip[2] == 7 && ip[3] == 202 && gw[2] == 7 && gw[3] == 1 && mk[3] == 0, "hub on 10.0.7.1/24: screen 10.0.7.202, gateway 10.0.7.1");
+    CHECK(!hubnet_addr(a, m25, 202, ip, gw, mk), "a network smaller than /24: DHCP");
+    CHECK(!hubnet_addr(a, m24, 1, ip, gw, mk) && !hubnet_addr(a, m24, 0, ip, gw, mk), "the hub's own number or none: DHCP");
+    CHECK(HUBNET_MIN_LEN == 4 + 33 + 65 && sizeof(HubNetPacket) == HUBNET_MIN_LEN + 8, "packet: older hubs' size accepted, 8 bytes of address added"); }
+printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }

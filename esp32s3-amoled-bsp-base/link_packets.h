@@ -71,7 +71,23 @@ typedef struct __attribute__((packed)) {
 #define HUBNET_MAGIC 0x4D535731u   // "MSW1"
 #define HUBNET_MS 10000
 #define HUBNET_CHANNEL 1           // the car channel: the hub's network always runs there away from home
-typedef struct __attribute__((packed)) { uint32_t magic; char ssid[33]; char pass[65]; } HubNetPacket;
+typedef struct __attribute__((packed)) {
+  uint32_t magic; char ssid[33]; char pass[65];
+  uint8_t apIp[4], apMask[4];   // the hub's own network address and mask (hub 74 on; older hubs send without: 192.168.4.1/24)
+} HubNetPacket;
+#define HUBNET_MIN_LEN (int)offsetof(HubNetPacket, apIp)   // what an older hub sends
+// The screen's address on the hub's network: the hub's network (apIp & apMask) with the last number of the screen's
+// home address. Fills ip / gw / mask; returns 0 when it cannot (no home address, network smaller than /24, or the
+// number is the hub's own): then the screen asks the hub (DHCP).
+static inline int hubnet_addr(const uint8_t apIp[4], const uint8_t apMask[4], int host, uint8_t ip[4], uint8_t gw[4], uint8_t mask[4]) {
+  static const uint8_t defIp[4] = { 192, 168, 4, 1 }, defMask[4] = { 255, 255, 255, 0 };
+  int none = !(apIp[0] | apIp[1] | apIp[2] | apIp[3]);
+  const uint8_t *a = none ? defIp : apIp, *m = none ? defMask : apMask;
+  if (host < 2 || host > 254 || m[3] != 0 || host == a[3]) return 0;
+  for (int i = 0; i < 4; i++) { gw[i] = a[i]; mask[i] = m[i]; ip[i] = a[i] & m[i]; }
+  ip[3] = (uint8_t)host;
+  return 1;
+}
 // The screen's address on the hub's network: 192.168.4.<the last number of its home address>, so Left / Center /
 // Right keep their numbers (.201 / .202 / .203). 0 = no home address set: ask the hub (DHCP).
 static inline int hubnet_host(const char *homeIp) {

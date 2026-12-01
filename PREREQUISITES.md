@@ -94,8 +94,8 @@ themselves and build into `build\` inside the repo (git-ignored), so the repo ca
 ```powershell
 cls
 git pull origin main
-.\tools\build-screens.ps1 -Upload        # screens over Wi-Fi (.201, .202, .203); -Port COM4 for USB
-.\tools\build-hub.ps1 -Upload            # hub over Wi-Fi (.204)
+.\tools\build-screens.ps1 -Upload        # screens over Wi-Fi (addresses in tools\boards.json); -Port COM4 for USB
+.\tools\build-hub.ps1 -Upload            # hub over Wi-Fi (tools\boards.json)
 .\tools\build-aircore.ps1 -Port COM6     # gauge board over USB
 ```
 

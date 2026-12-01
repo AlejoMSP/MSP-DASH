@@ -56,7 +56,7 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 73
+#define INPUT_BUILD 74
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -569,7 +569,7 @@ static void readKnob() {
   }
 }
 
-// ---- web: status page and WiFi updates (curl -F "firmware=@...bin" http://192.168.55.204/update) ----
+// ---- web: status page and WiFi updates (tools/build-hub.ps1 -Upload, or curl -F "firmware=@...bin" http://<hub>/update) ----
 static void oledNextPage();   // OLED panel: next page (defined with the panel, below)
 static void outputToggle(int n);   // outputs: toggle output n (1-based), for the "Toggle output" action (below)
 // LOW on a pin? Hub GPIOs are read directly, expander pins from the expander's last read (50 times a second).
@@ -1868,6 +1868,8 @@ void loop() {
       lastNet = millis();
       HubNetPacket h = {}; h.magic = HUBNET_MAGIC;
       strncpy(h.ssid, s_ap.ssid, sizeof h.ssid - 1); strncpy(h.pass, s_ap.pass, sizeof h.pass - 1);
+      IPAddress a = WiFi.softAPIP(), m = WiFi.softAPSubnetMask();   // the screens take their addresses from these
+      for (int i = 0; i < 4; i++) { h.apIp[i] = a[i]; h.apMask[i] = m[i]; }
       esp_now_send(BCAST, (const uint8_t *)&h, sizeof h);
     } }
   { static uint8_t told = 0;   // own network on: say so on the screens, once they are up

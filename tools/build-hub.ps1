@@ -3,15 +3,17 @@
 # used by tests/host/hub_typecheck.sh; the copies are git-ignored), so the build can never pick up a stale copy.
 #
 #   .\tools\build-hub.ps1                 build only
-#   .\tools\build-hub.ps1 -Upload         build and upload to 192.168.55.204
+#   .\tools\build-hub.ps1 -Upload         build and upload to the hub in tools\boards.json
 #   .\tools\build-hub.ps1 -Upload -Ip 192.168.4.1
 param(
   [switch]$Upload,
-  [string]$Ip = "192.168.55.204",
+  [string]$Ip = "",
   [string]$BuildPath = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "boards.ps1")
+if (-not $Ip) { $Ip = (Get-Boards).hub }
 if (-not $BuildPath) { $BuildPath = Join-Path $root "build\hub" }   # inside the repo (git-ignored), wherever it is cloned
 $screens = Join-Path $root "esp32s3-amoled-bsp-base"
 $hub = Join-Path $root "esp32-input"
