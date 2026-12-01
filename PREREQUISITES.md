@@ -8,7 +8,7 @@ arduino-cli.
 
 **One script does it all:** `tools\setup-pc.ps1` installs Git, Arduino CLI, the ESP32 core 3.3.11 and the pinned
 libraries (lvgl 8.4.0, ArduinoJson 7.2.0, GFX Library for Arduino 1.6.9, ESP Async WebServer 3.12.1), copies
-`lv_conf.h`, moves a second LVGL copy out of the libraries folder, and sets the repo's OneDrive git settings.
+`lv_conf.h`, moves a second LVGL copy out of the libraries folder, and sets git settings that keep a repo in a OneDrive (or other synced) folder working.
 `-Hardware` adds KiCad, Python and Java; `-Tests` adds WSL Ubuntu with g++ and Node; `-Esp8266` the ESP8266 core.
 
 From the repo folder:
@@ -137,15 +137,19 @@ arduino-cli upload -p COMx --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CD
 
 ## Input board (esp32-input)
 
-Bench board ESP32-D at 192.168.55.204. Copy `esp32-input/wifi_config.h.example` to `wifi_config.h` and fill in the same
+Hub (ESP32 DevKitC; its address is in `tools\boards.json`). Copy `esp32-input/wifi_config.h.example` to `wifi_config.h` and fill in the same
 network as the screens. First flash over USB, then over WiFi:
+
+From the repo folder:
 
 ```powershell
 cls
-copy C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\can_parsing.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\can_flags.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\gauge_config.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\link_packets.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\simulator.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\simulator.cpp,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\custom_slots.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\color_presets.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\button_actions.h,C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base\gps_time.h C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32-input\
-arduino-cli compile --clean --fqbn esp32:esp32:esp32:FlashFreq=40,FlashMode=dio,PartitionScheme=min_spiffs --build-path C:\esp32build-input C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32-input
-arduino-cli upload -p COM6 --fqbn esp32:esp32:esp32:FlashFreq=40,FlashMode=dio,PartitionScheme=min_spiffs --input-dir C:\esp32build-input C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32-input
-curl.exe -s -H "Expect:" -F "firmware=@C:\esp32build-input\esp32-input.ino.bin" http://192.168.55.204/update
+git pull origin main
+.\tools\build-hub.ps1 -Upload
 ```
+
+`build-hub.ps1` copies the shared files (`esp32-input/shared_files.txt`), builds into `build\hub` and uploads over Wi-Fi.
+First flash over USB: `.\tools\build-hub.ps1`, then
+`arduino-cli upload -p COM6 --fqbn esp32:esp32:esp32:FlashFreq=40,FlashMode=dio,PartitionScheme=min_spiffs --input-dir build\hub esp32-input`.
 
 The input board is also the hub: it reads CAN (SN65HVD230 on GPIO 21 TX, 22 RX) and sends the data to every screen, so all three screens are set to role remote. The copy line brings in the screens' CAN decoder, so there is one copy in the repo.

@@ -62,14 +62,12 @@ module) see docs/POWER.md. The whole system's wiring, gauge board included, is i
 
 USB, first time or after a change (check which COM port is the gauge board, not the hub):
 
+From the repo folder:
+
 ```powershell
 cls
-$repo = "C:\Users\alejo\OneDrive\GIT\MSP-DASH"
-cd $repo
 git pull origin main
-arduino-cli compile --clean --fqbn esp32:esp32:esp32 --build-path C:\esp32build-aircore32 $repo\aircore
-arduino-cli upload -p COM6 --fqbn esp32:esp32:esp32 --input-dir C:\esp32build-aircore32 $repo\aircore
-arduino-cli monitor -p COM6 -c baudrate=115200
+.\tools\build-aircore.ps1 -Port COM6 -Monitor
 ```
 
 Calibration and settings are kept across updates. A hub page update and a gauge board update that change the packets

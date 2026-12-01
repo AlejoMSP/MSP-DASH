@@ -50,7 +50,7 @@ arduino-cli lib install "ESP Async WebServer@3.12.1"  # pulls in Async TCP
 
 Step "lv_conf.h (the project's copy)"
 $user = (arduino-cli config get directories.user 2>$null)
-if (-not $user) { $user = if (Test-Path "$env:USERPROFILE\OneDrive\Documents\Arduino") { "$env:USERPROFILE\OneDrive\Documents\Arduino" } else { "$env:USERPROFILE\Documents\Arduino" } }
+if (-not $user) { $user = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Arduino" }   # Documents, wherever Windows keeps it
 $libs = Join-Path $user "libraries"
 Copy-Item (Join-Path $repo "lvgl-config\lv_conf.h") (Join-Path $libs "lv_conf.h") -Force
 Write-Host "copied to $libs\lv_conf.h"
@@ -60,7 +60,7 @@ if ($extra) {   # a second LVGL (old backup, v9) makes the compiler pick the wro
   foreach ($d in $extra) { Move-Item $d.FullName $dest -Force; Write-Host "moved $($d.Name) out of libraries (to $dest)" -ForegroundColor Yellow }
 }
 
-Step "Git settings for this repo (OneDrive)"
+Step "Git settings for this repo (safe in synced folders such as OneDrive)"
 git -C $repo config windows.appendAtomically false
 git -C $repo config gc.auto 0
 git -C $repo config core.autocrlf true

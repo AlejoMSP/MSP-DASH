@@ -82,11 +82,11 @@ Screens (all three):
 
 ```powershell
 cls
-cd C:\Users\alejo\OneDrive\GIT\MSP-DASH
-$pw = ""   # OTA_PASSWORD from wifi_config.h
-arduino-cli compile --clean --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB --build-path C:\esp32build C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base
-foreach ($ip in "192.168.55.201","192.168.55.202","192.168.55.203") { $r = curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@C:\esp32build\esp32s3-amoled-bsp-base.ino.bin" "http://$ip/update?pw=$([uri]::EscapeDataString($pw))"; Write-Host "$ip -> $r" }
+git pull origin main
+.\tools\build-screens.ps1 -Upload
 ```
+
+One screen: `.\tools\build-screens.ps1 -Upload -Ips 192.168.55.202`. Over USB: `.\tools\build-screens.ps1 -Port COM4`.
 
 Each screen listens to one hub only (screens 247 on): the first hub it hears after flashing, a factory reset, or Unpair
 on its Settings page. After swapping the hub board, press Unpair on each screen.
