@@ -43,10 +43,6 @@ Clamp for 12 V lines (load-dump spikes up to about 40 V): BAT54S dual Schottky, 
 and GND (or a 3.3 V zener from input to GND); the 47 k limits the current. Use 1 % resistors and check the multiplier
 once against a multimeter.
 
-## PDM (parked)
-
-- Power distribution module: notes in [pdm/README.md](../pdm/README.md). Pick the board approach (carrier first or fully integrated), then the CAN layout.
-
 ## Ideas from M-Gauge (hub 56 on)
 
 - Done: staged shift light across the screens.
