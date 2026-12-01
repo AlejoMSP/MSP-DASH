@@ -6,6 +6,20 @@ arduino-cli.
 
 ## One-time environment setup
 
+**One script does it all:** `tools\setup-pc.ps1` installs Git, Arduino CLI, the ESP32 core 3.3.11 and the pinned
+libraries (lvgl 8.4.0, ArduinoJson 7.2.0, GFX Library for Arduino 1.6.9, ESP Async WebServer 3.12.1), copies
+`lv_conf.h`, moves a second LVGL copy out of the libraries folder, and sets the repo's OneDrive git settings.
+`-Hardware` adds KiCad, Python and Java; `-Tests` adds WSL Ubuntu with g++ and Node; `-Esp8266` the ESP8266 core.
+
+```powershell
+cls
+cd C:\Users\alejo\OneDrive\GIT\MSP-DASH
+git pull origin main
+powershell -ExecutionPolicy Bypass -File tools\setup-pc.ps1 -Hardware -Tests
+```
+
+The manual steps below do the same for the boards only.
+
 Requires **winget** (built into modern Windows 10/11). If missing, the
 script below prints instructions to install it via Microsoft Store's
 "App Installer" rather than attempting an unverified direct download URL.
@@ -34,8 +48,10 @@ arduino-cli core update-index
 arduino-cli core install esp32:esp32@3.3.11
 
 # --- 4. Install required libraries ---
-arduino-cli lib install "GFX Library for Arduino"
+arduino-cli lib install "GFX Library for Arduino@1.6.9"
 arduino-cli lib install lvgl@8.4.0
+arduino-cli lib install "ArduinoJson@7.2.0"
+arduino-cli lib install "ESP Async WebServer@3.12.1"
 
 # --- 5. lv_conf.h: the project's own copy (Waveshare's settings for this display + the big Montserrat fonts) ---
 # (checks for OneDrive-redirected Documents first - common on machines where OneDrive Known Folder Move is active)
