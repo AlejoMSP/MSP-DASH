@@ -28,6 +28,17 @@ esp32-input/can_parsing.h
 esp32-input/can_flags.h
 esp32-input/gauge_config.h
 esp32-input/link_packets.h
+esp32-input/simulator.h
+esp32-input/simulator.cpp
+esp32-input/custom_slots.h
+esp32-input/color_presets.h
+esp32-input/button_actions.h
+esp32-input/gps_time.h
+# KiCad backups and local copies
+**/.history/
+hardware/kicad/hub-board/
+hardware/kicad/hub-board-kicad.zip
+msp-dash-backup-*.json
 tools/__pycache__/
 hardware/*/logs/
 *.kicad_prl
