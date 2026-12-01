@@ -7,3 +7,7 @@
 
 #define WIFI_SSID     "YOUR_SSID_HERE"
 #define WIFI_PASSWORD "YOUR_PASSWORD_HERE"
+
+// Password for firmware updates over WiFi (/update?pw=...). Use the SAME one on the hub and the screens: the hub's
+// Firmware page sends one password to all of them. Leave it "" for no password.
+#define OTA_PASSWORD  ""

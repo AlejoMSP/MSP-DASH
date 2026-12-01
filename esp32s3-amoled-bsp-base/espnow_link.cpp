@@ -21,6 +21,7 @@
 #include "lcd_perf.h"
 
 #include "link_packets.h"   // HelloPacket, HELLO_MAGIC, HELLO_MS
+#include "link_pair.h"      // listen to one hub only
 #include "cpu_load.h"       // busy % per core, for the hello's stats
 #include "lcd_perf.h"
 #include "sd_logging.h"
@@ -184,7 +185,22 @@ static void hubNetStep(uint32_t now) {
   RT_LOG("Joining the hub's network \"%s\" as %s\n", s_hubSsid, host ? ("192.168.4." + String(host)).c_str() : "DHCP");
 }
 
+// ---- the one hub this screen listens to (link_pair.h) ----
+static LinkPair s_pair;
+static volatile bool s_pairSave = false;   // paired in the radio callback: saved from espnow_link_loop (no flash writes there)
+static void pairLoad() {
+  Preferences p; p.begin("pair", true);
+  s_pair.paired = p.getBytes("hub", s_pair.mac, 6) == 6;
+  p.end();
+}
+
 static void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
+  {
+    bool isData = len >= (int)offsetof(LinkPacket, v) && ((const LinkPacket *)data)->magic == PKT_MAGIC, pairedNow, ok;
+    portENTER_CRITICAL(&s_mux); ok = link_pair_accept(&s_pair, info->src_addr, isData, &pairedNow); portEXIT_CRITICAL(&s_mux);
+    if (pairedNow) s_pairSave = true;
+    if (!ok) return;   // not our hub (or not paired yet and not a data packet)
+  }
   if (handleCmd(data, len)) return;
   if (len >= (int)sizeof(HubNetPacket) && ((const HubNetPacket *)data)->magic == HUBNET_MAGIC) {   // the hub's own network
     portENTER_CRITICAL(&s_mux); memcpy(&s_hubNetRx, data, sizeof s_hubNetRx); s_hubNetNew = true; portEXIT_CRITICAL(&s_mux);
@@ -261,6 +277,7 @@ void espnow_link_init(void) {
   espnow_link_is_remote();   // loads the role
   cpu_load_begin();          // idle counters per core (hello stats)
   hubNetLoad();              // the hub's own network, if it has told us
+  pairLoad();                // the hub this screen listens to, if paired
   if (WiFi.status() != WL_CONNECTED) {
     // No network (in the car): stop the WiFi search, which hops channels and would break ESP-NOW, and park on one channel.
     WiFi.setAutoReconnect(false);
@@ -289,6 +306,12 @@ void espnow_link_init(void) {
 }
 
 void espnow_link_loop(void) {
+  if (s_pairSave) {   // paired in the radio callback: save it here
+    s_pairSave = false;
+    uint8_t m[6]; portENTER_CRITICAL(&s_mux); memcpy(m, s_pair.mac, 6); portEXIT_CRITICAL(&s_mux);
+    Preferences p; p.begin("pair", false); p.putBytes("hub", m, 6); p.end();
+    Serial.printf("Paired with hub %02X:%02X:%02X:%02X:%02X:%02X\n", m[0], m[1], m[2], m[3], m[4], m[5]);
+  }
   if (s_colorSavePending && s_colorPreset >= 0) {   // outside the radio callback: write the new colours to the config
     s_colorSavePending = false;
     const ColorPreset *cp = &COLOR_PRESETS_C[s_colorPreset];
@@ -376,6 +399,19 @@ void espnow_link_become_main(void) {
 uint32_t espnow_link_pps(void) { return s_pps; }
 int32_t espnow_link_last_ms(void) { return s_everRx ? (int32_t)(millis() - s_lastRxMs) : -1; }
 uint8_t espnow_link_channel(void) { return s_channel; }
+bool espnow_link_paired_mac(char out[18]) {
+  LinkPair p; portENTER_CRITICAL(&s_mux); p = s_pair; portEXIT_CRITICAL(&s_mux);
+  if (!p.paired) { strcpy(out, "--"); return false; }
+  snprintf(out, 18, "%02X:%02X:%02X:%02X:%02X:%02X", p.mac[0], p.mac[1], p.mac[2], p.mac[3], p.mac[4], p.mac[5]);
+  return true;
+}
+
+void espnow_link_unpair(void) {
+  portENTER_CRITICAL(&s_mux); s_pair.paired = false; s_pairSave = false; portEXIT_CRITICAL(&s_mux);
+  Preferences p; p.begin("pair", false); p.remove("hub"); p.end();
+  Serial.println("Unpaired: the next hub heard becomes this screen's hub");
+}
+
 void espnow_link_peer_mac(char out[18]) {
   if (!s_everRx) { strcpy(out, "--"); return; }
   snprintf(out, 18, "%02X:%02X:%02X:%02X:%02X:%02X", s_peer[0], s_peer[1], s_peer[2], s_peer[3], s_peer[4], s_peer[5]);

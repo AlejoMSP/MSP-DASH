@@ -638,6 +638,9 @@ progress{width:100%;height:14px}
 )HTML" HUB_NAV_STYLE R"HTML(</style></head><body>)HTML" HUB_NAV R"HTML(
 <h2>Firmware</h2>
 <div class="card"><table><thead><tr><th></th><th>Board</th><th>Address</th><th>Build</th><th>Status</th><th>Update</th></tr></thead><tbody id="b"></tbody></table></div>
+<div class="card"><h3>Update password</h3>
+<p class="note">OTA_PASSWORD from wifi_config.h (the same on the hub and the screens). Leave empty if none is set.</p>
+<input type="password" id="otapw" autocomplete="current-password"></div>
 <div class="card"><h3>Update the screens</h3>
 <p class="note">Pick the screens' .bin once (C:\esp32build\esp32s3-amoled-bsp-base.ino.bin); it goes to every ticked screen, one after another. Each restarts and comes back with its new build.</p>
 <input type="file" id="sbin" accept=".bin"> <button id="sgo" onclick="updScreens()">Update ticked screens</button></div>
@@ -666,14 +669,14 @@ async function updScreens(){
   // The screen restarts as soon as it has the file, often before it answers, so a dropped connection is normal here.
   // Success is seen afterwards: its uptime starts again from 0 (screens from build 195 send it), or for older screens
   // it goes quiet and comes back.
-  try{await fetch("http://"+s.ip+"/update",{method:"POST",mode:"no-cors",body:fd});}catch(e){}
+  try{await fetch("http://"+s.ip+"/update?pw="+encodeURIComponent($("otapw").value),{method:"POST",mode:"no-cors",body:fd});}catch(e){}
   stat[s.ip]="sent, waiting for the restart...";render();
   let back=false,wentQuiet=false;
   for(let k=0;k<45&&!back;k++){await sleep(2000);await load();const n=scr.find(x=>x.ip===s.ip);if(!n)continue;
    if(!n.online)wentQuiet=true;
    const restarted=(upBefore&&n.up&&n.up<upBefore+(Date.now()-t0)/1000-5)||(wentQuiet&&n.online)||n.build!==before;
    if(n.online&&restarted){back=true;stat[s.ip]='<span class="chip ok">done, build '+n.build+(n.build===before?' (same build)':'')+'</span>';}}
-  if(!back)stat[s.ip]='<span class="chip warn">no restart seen (refused while the engine runs or the car moves), or try the curl command</span>';render();
+  if(!back)stat[s.ip]='<span class="chip warn">no restart seen (wrong update password, or refused while the engine runs or the car moves); or try the PowerShell command</span>';render();
  }
  busy=false;$("sgo").disabled=false;}
 function updHub(){
@@ -686,7 +689,7 @@ function updHub(){
   const before=st.build;for(let k=0;k<40;k++){await sleep(2000);try{const n=await (await fetch("/state")).json();st=n;stat.hub='<span class="chip ok">done, build '+n.build+'</span>';break;}catch(e){}}
   $("hgo").disabled=false;$("hp").style.display="none";load();};
  x.onerror=()=>{stat.hub='<span class="chip bad">upload failed</span>';render();$("hgo").disabled=false;};
- x.open("POST","/update");x.send(fd);}
+ x.open("POST","/update?pw="+encodeURIComponent($("otapw").value));x.send(fd);}
 load();setInterval(()=>{if(!busy)load();},3000);
 </script></body></html>)HTML";
 // /inputs: every GPIO (and MCP23017 pin) with what uses it; move a fixed function; set up configurable inputs

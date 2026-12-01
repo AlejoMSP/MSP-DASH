@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 8; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 246**, **hub 71**.
+Current builds: **screens 247**, **hub 72**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -71,16 +71,22 @@ git pull origin main
 ```
 
 Updates over WiFi are refused while the engine runs or the car moves (`ota_guard.h`, hub 71 / screens 246 on); the
-simulator's bench data does not count.
+simulator's bench data does not count. From hub 72 / screens 247 they also need the update password: `OTA_PASSWORD` in
+each board's `wifi_config.h` (the same on all of them; `""` = no password). `build-hub.ps1` reads it from the hub's
+file; set `$pw` below to the same one for the screens, and type it on the hub's Firmware page.
 
 Screens (all three):
 
 ```powershell
 cls
 cd C:\Users\alejo\OneDrive\GIT\MSP-DASH
+$pw = ""   # OTA_PASSWORD from wifi_config.h
 arduino-cli compile --clean --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB --build-path C:\esp32build C:\Users\alejo\OneDrive\GIT\MSP-DASH\esp32s3-amoled-bsp-base
-foreach ($ip in "192.168.55.201","192.168.55.202","192.168.55.203") { $r = curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@C:\esp32build\esp32s3-amoled-bsp-base.ino.bin" http://$ip/update; Write-Host "$ip -> $r" }
+foreach ($ip in "192.168.55.201","192.168.55.202","192.168.55.203") { $r = curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@C:\esp32build\esp32s3-amoled-bsp-base.ino.bin" "http://$ip/update?pw=$([uri]::EscapeDataString($pw))"; Write-Host "$ip -> $r" }
 ```
+
+Each screen listens to one hub only (screens 247 on): the first hub it hears after flashing, a factory reset, or Unpair
+on its Settings page. After swapping the hub board, press Unpair on each screen.
 
 Or build with the commands above and upload from the hub's Firmware page: the hub, and all screens from one file.
 If a board stops answering over WiFi, flash it over USB with `arduino-cli upload -p COMx --fqbn <same fqbn> --input-dir <build path> <sketch folder>`.

@@ -48,6 +48,7 @@ ctest test_hub_wifi        "" "${CXX[@]}" -I"$H" test_hub_wifi.cpp
 ctest test_hubnet          "" "${CXX[@]}" -I"$S" test_hubnet.cpp
 ctest test_imu_math        "" "${CXX[@]}" -I"$H" test_imu_math.cpp
 ctest test_ota_guard       "" "${CXX[@]}" -I"$S" test_ota_guard.cpp
+ctest test_link_pair       "" "${CXX[@]}" -I"$S" test_link_pair.cpp
 ctest test_oled_pages      "" "${CXX[@]}" -I"$H" test_oled_pages.cpp
 ctest test_oled_panel      "" "${CXX[@]}" -I"$H" test_oled_panel.cpp
 ctest test_rf_decode       "" "${CXX[@]}" -I"$H" test_rf_decode.cpp

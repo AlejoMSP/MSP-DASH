@@ -1,4 +1,4 @@
-# Builds the hub firmware (esp32-input) and, with -Upload, sends it over WiFi.
+# Builds the hub firmware (esp32-input) and, with -Upload, sends it over WiFi (with OTA_PASSWORD from its wifi_config.h).
 # Copies the files it shares with the screens into the hub folder first (the list is esp32-input/shared_files.txt, also
 # used by tests/host/hub_typecheck.sh; the copies are git-ignored), so the build can never pick up a stale copy.
 #
@@ -25,7 +25,15 @@ if ($LASTEXITCODE -ne 0) { Write-Host "Build FAILED" -ForegroundColor Red; exit 
 
 if ($Upload) {
   $bin = Join-Path $BuildPath "esp32-input.ino.bin"
-  $r = & curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@$bin" "http://$Ip/update"
+  # the update password: OTA_PASSWORD from the hub's wifi_config.h (empty if not set there)
+  $pw = ""
+  $cfg = Join-Path $hub "wifi_config.h"
+  if (Test-Path $cfg) {
+    $m = Select-String -Path $cfg -Pattern '^\s*#define\s+OTA_PASSWORD\s+"([^"]*)"' | Select-Object -First 1
+    if ($m) { $pw = $m.Matches[0].Groups[1].Value }
+  }
+  $url = "http://$Ip/update?pw=" + [uri]::EscapeDataString($pw)
+  $r = & curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@$bin" $url
   Write-Host "$Ip -> $r"
   if ($r -notmatch "OK HTTP 200") { exit 1 }
 }

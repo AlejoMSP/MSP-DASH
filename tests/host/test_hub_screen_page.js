@@ -49,8 +49,9 @@ function page(search) {
     check(el("t_192.168.55.202").checked !== undefined && /id="t_192.168.55.201" disabled/.test(el("b").innerHTML), "online screens can be ticked, an offline one cannot");
     el("sbin").files = [{ name: "esp32s3-amoled-bsp-base.ino.bin" }];
     el("t_192.168.55.202").checked = true; el("t_192.168.55.203").checked = true;
+    el("otapw").value = "s3cret &pw";   // the update password (OTA_PASSWORD), escaped in the address
     await vm.runInContext('updScreens()', ctx); await settle();
-    check(posts.length === 2 && posts[0][0] === "http://192.168.55.202/update" && posts[1][0] === "http://192.168.55.203/update", "uploads go to the ticked screens, one after another (Center, then Right)");
+    check(posts.length === 2 && posts[0][0] === "http://192.168.55.202/update?pw=s3cret%20%26pw" && posts[1][0] === "http://192.168.55.203/update?pw=s3cret%20%26pw", "uploads go to the ticked screens, one after another (Center, then Right), each with the update password");
     check(posts.every(p => p[1] === "no-cors" && p[2] === "firmware"), "sent as the 'firmware' form field, like the curl command");
     check(/done, build 195<\/span>/.test(el("b").innerHTML), "a new build: done with its build");
     check(/done, build 194 \(same build\)/.test(el("b").innerHTML) && !/failed/.test(el("b").innerHTML), "a dropped connection is not a failure: the uptime starting again shows it restarted (same build)"); }

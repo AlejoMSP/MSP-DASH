@@ -24,6 +24,8 @@ void espnow_link_set_remote(bool remote); // saved on the board; takes effect af
 uint32_t espnow_link_pps(void);          // packets per second, sent (main) or received (remote)
 int32_t espnow_link_last_ms(void);       // remote: ms since the last packet, -1 = never
 void espnow_link_peer_mac(char out[18]); // remote: the sender's MAC, "--" if none yet
+bool espnow_link_paired_mac(char out[18]); // the hub this screen listens to (link_pair.h); false and "--" if not paired
+void espnow_link_unpair(void);           // forget it: the next hub heard is taken
 uint8_t espnow_link_channel(void);
 
 // Main board: the remotes it has heard. Each remote broadcasts a small "hello" (its IP and build) every 2 s.

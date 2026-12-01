@@ -1405,8 +1405,15 @@ R"rawliteral(<div class="pad">
     <button type="button" onclick="restoreFile()">Restore</button>
     <div class="msg" id="mBk"></div></div>
 
+  <div class="card"><h2>Hub pairing</h2>
+    <p class="note">This screen listens to one hub only: the first one it heard. Packets from any other board are ignored.
+    After swapping the hub board, press Unpair; the next hub heard is taken.</p>
+    <p>Paired hub: <b id="pairMac">--</b></p>
+    <button type="button" onclick="unpair()">Unpair</button>
+    <div class="msg" id="mPair"></div></div>
+
   <div class="card"><h2>Factory reset</h2>
-    <p class="note">Erases every setting on this screen (name, role, network, pages, gauges, colours, logging channels) and restarts it into its first-boot setup. The firmware and the SD card's logs stay.
+    <p class="note">Erases every setting on this screen (name, role, network, pages, gauges, colours, logging channels, hub pairing) and restarts it into its first-boot setup. The firmware and the SD card's logs stay.
     Without the web page: hold BOOT while powering on, and press it again when the screen asks; or type <b>factory reset</b> in the USB serial monitor.</p>
     <button type="button" class="danger" onclick="factory()">Factory reset</button>
     <div class="msg" id="mFac"></div></div>
@@ -1438,6 +1445,13 @@ R"rawliteral(
       m.style.color = r.ok ? "#7fdf7f" : "#ff8080"; m.textContent = await r.text(); }
     catch (e) { m.style.color = "#ff8080"; m.textContent = "No answer from the board."; }
   }
+  async function unpair() {
+    if (!confirm("Unpair this screen from its hub? It takes the next hub it hears.")) return;
+    const m = document.getElementById("mPair");
+    try { const r = await fetch("/unpair", { method: "POST", headers: { "X-MSP": "1" } }); m.style.color = r.ok ? "#7fdf7f" : "#ff8080"; m.textContent = await r.text();
+      if (r.ok) document.getElementById("pairMac").textContent = "-- (waiting for a hub)"; }
+    catch (e) { m.style.color = "#ff8080"; m.textContent = "No answer from the board."; }
+  }
   async function factory() {
     if (!confirm("Factory reset this screen? Every setting is erased.")) return;
     if (!confirm("Really? This cannot be undone (export a backup first if unsure).")) return;
@@ -1459,6 +1473,7 @@ R"rawliteral(
     document.getElementById("who").textContent = (L.name || "") + " | build " + st.build + " | " + (st.ip || "");
     document.getElementById("name").value = L.name || "";
     document.getElementById("role").value = L.auto ? "auto" : (L.role === "remote" ? "remote" : "main");
+    document.getElementById("pairMac").textContent = L.paired || "-- (waiting for a hub)";
     document.getElementById("sweep").checked = st.startup_sweep !== false;
     document.getElementById("demo").checked = st.demo !== false;
     document.getElementById("perf").checked = !!st.perf_overlay;
@@ -1486,6 +1501,7 @@ R"rawliteral(<div class="pad">
   <p class="warn">Upload the .ino.bin file from your build output. The board reboots automatically on success - do not close this page or power off the board during upload.</p>
   <form id="updateForm">
     <input type="file" id="fileInput" accept=".bin">
+    <label>Update password (OTA_PASSWORD in wifi_config.h; empty if none is set) <input type="password" id="otaPw" autocomplete="current-password"></label>
     <button type="submit">Upload and Flash</button>
     <div id="bar"><div id="barFill"></div></div>
     <div id="status"></div>
@@ -1506,7 +1522,7 @@ R"rawliteral(
       status.textContent = "Uploading...";
 
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", "/update");
+      xhr.open("POST", "/update?pw=" + encodeURIComponent(document.getElementById("otaPw").value));
       xhr.upload.onprogress = (evt) => {
         if (evt.lengthComputable) {
           const pct = Math.round((evt.loaded / evt.total) * 100);
@@ -1765,6 +1781,11 @@ void web_monitor_init(void) {
       memcpy(b + index, data, len);
       if (index + len == total) b[total] = 0;
     });
+  server.on("/unpair", HTTP_POST, [](AsyncWebServerRequest *request) {    // forget the hub (link_pair.h); POST with X-MSP
+    if (!request->hasHeader("X-MSP")) { request->send(403, "text/plain", "Forbidden"); return; }
+    espnow_link_unpair();
+    request->send(200, "text/plain", "Unpaired. The next hub this screen hears becomes its hub.");
+  });
   server.on("/factory", HTTP_POST, [](AsyncWebServerRequest *request) {   // POST with the X-MSP header, like /reboot
     if (!request->hasHeader("X-MSP")) { request->send(403, "text/plain", "Forbidden"); return; }
     request->send(200, "text/plain", "Factory reset: every setting is erased and the screen restarts into its first-boot setup.");
@@ -1866,6 +1887,7 @@ void web_monitor_init(void) {
     link["pps"] = espnow_link_pps();
     link["last_ms"] = espnow_link_last_ms();
     link["from"] = mac;
+    { char pm[18]; if (espnow_link_paired_mac(pm)) link["paired"] = pm; }   // the one hub it listens to (link_pair.h)
     link["channel"] = espnow_link_channel();
     link["my_mac"] = WiFi.macAddress();
     { LinkBoard bs[ESPNOW_MAX_BOARDS]; int nb = espnow_link_boards(bs);
@@ -2184,12 +2206,14 @@ void web_monitor_init(void) {
     request->send_P(200, "text/html", SETTINGS_HTML);
   });
 
-  // OTA: refused while the engine runs or the car moves (ota_guard.h); restarts only after a good image
+  // OTA: needs the update password (/update?pw=, OTA_PASSWORD in wifi_config.h) and is refused while the engine runs
+  // or the car moves (ota_guard.h); restarts only after a good image
   static const char *s_otaRefused = nullptr;
+  static int s_otaCode = 409;
   static bool s_otaStarted = false;
   server.on("/update", HTTP_POST,
     [](AsyncWebServerRequest *request) {
-      if (s_otaRefused) { request->send(409, "text/plain", s_otaRefused); return; }
+      if (s_otaRefused) { request->send(s_otaCode, "text/plain", s_otaRefused); return; }
       bool ok = s_otaStarted && !Update.hasError() && Update.isFinished();
       AsyncWebServerResponse *response = request->beginResponse(ok ? 200 : 500, "text/plain", ok ? "OK" : "Update failed");
       response->addHeader("Connection", "close");
@@ -2201,7 +2225,9 @@ void web_monitor_init(void) {
     },
     [](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
       if (index == 0) {
-        s_otaRefused = ota_refusal();
+        bool pwOk = ota_password_ok(request->hasParam("pw") ? request->getParam("pw")->value().c_str() : "");
+        s_otaCode = pwOk ? 409 : 403;
+        s_otaRefused = pwOk ? ota_refusal() : OTA_WRONG_PASSWORD;
         s_otaStarted = false;
         if (s_otaRefused) { RT_LOG("OTA %s\n", s_otaRefused); return; }
         RT_LOG("OTA update starting: %s\n", filename.c_str());

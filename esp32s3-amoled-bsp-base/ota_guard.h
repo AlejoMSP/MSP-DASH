@@ -5,8 +5,19 @@
 #include "gauge_config.h"
 #include "simulator.h"
 #include <stddef.h>
+#include <string.h>
 
 #define OTA_MAX_SPEED_MPH 3.0f   // parked GPS speed wanders by a mph or two
+
+// The update password: OTA_PASSWORD in the board's git-ignored wifi_config.h (include that first). Sent as /update?pw=...
+// Empty or not defined: no password is asked, as before (so a board flashed before it is set can still be updated).
+#ifndef OTA_PASSWORD
+#define OTA_PASSWORD ""
+#endif
+static inline bool ota_password_ok(const char *given) {
+  return OTA_PASSWORD[0] == '\0' || (given && strcmp(given, OTA_PASSWORD) == 0);
+}
+#define OTA_WRONG_PASSWORD "Refused: wrong or missing update password (OTA_PASSWORD in wifi_config.h)."
 
 // NULL when an update may go ahead, otherwise the reason, shown on the web page that sent the file
 static inline const char *ota_refusal(void) {

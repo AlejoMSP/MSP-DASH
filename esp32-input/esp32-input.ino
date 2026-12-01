@@ -56,7 +56,7 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 71
+#define INPUT_BUILD 72
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -1705,18 +1705,22 @@ static void setupWeb() {
   server.on("/update", HTTP_GET, []() {
     server.send(200, "text/html", "<form method='POST' action='/update' enctype='multipart/form-data'><input type='file' name='firmware'><input type='submit' value='Update'></form>");
   });
-  // OTA: refused while the engine runs or the car moves (ota_guard.h); restarts only after a good image
+  // OTA: needs the update password (/update?pw=, OTA_PASSWORD in wifi_config.h) and is refused while the engine runs
+  // or the car moves (ota_guard.h); restarts only after a good image
   static const char *s_otaRefused = nullptr;
+  static int s_otaCode = 409;
   static bool s_otaStarted = false;
   server.on("/update", HTTP_POST, []() {
-    if (s_otaRefused) { server.send(409, "text/plain", s_otaRefused); return; }
+    if (s_otaRefused) { server.send(s_otaCode, "text/plain", s_otaRefused); return; }
     bool ok = s_otaStarted && !Update.hasError() && Update.isFinished();
     server.send(ok ? 200 : 500, "text/plain", ok ? "OK" : "FAIL");
     if (ok) { delay(300); ESP.restart(); }
   }, []() {
     HTTPUpload &u = server.upload();
     if (u.status == UPLOAD_FILE_START) {
-      s_otaRefused = ota_refusal();
+      bool pwOk = ota_password_ok(server.arg("pw").c_str());
+      s_otaCode = pwOk ? 409 : 403;
+      s_otaRefused = pwOk ? ota_refusal() : OTA_WRONG_PASSWORD;
       s_otaStarted = !s_otaRefused && Update.begin(UPDATE_SIZE_UNKNOWN);
       if (s_otaRefused) Serial.printf("OTA %s\n", s_otaRefused);
       else if (!s_otaStarted) Update.printError(Serial);

@@ -1,6 +1,8 @@
 // The OTA guard (esp32s3-amoled-bsp-base/ota_guard.h, used by the hub and the screens): no firmware update while the
 // engine runs or the car moves; the simulator's bench data never blocks one.
+// The update password (OTA_PASSWORD from wifi_config.h): checked when set, not asked when empty.
 // Build: g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_ota_guard.cpp
+#define OTA_PASSWORD "s3cret pw"   // as wifi_config.h would set it (included before ota_guard.h)
 #include "ota_guard.h"
 #include <cstdio>
 #include <cstring>
@@ -31,6 +33,12 @@ int main() {
   CHECK(ota_refusal() == NULL, "a stale RPM value without the has-data flag does not count");
   reset(); g_sim = true; set(SIG_RPM, 6000); set(SIG_VSS, 80);
   CHECK(ota_refusal() == NULL, "simulator running: its fake RPM and speed never block an update");
+  CHECK(ota_password_ok("s3cret pw"), "the right password: accepted");
+  CHECK(!ota_password_ok("s3cret"), "a wrong password: refused");
+  CHECK(!ota_password_ok("s3cret pw "), "a password with an extra space: refused");
+  CHECK(!ota_password_ok(""), "no password (an old page or curl command): refused");
+  CHECK(!ota_password_ok(NULL), "a missing pw parameter: refused");
+  CHECK(strstr(OTA_WRONG_PASSWORD, "password") != NULL, "the refusal says it is the password");
   printf("%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }
