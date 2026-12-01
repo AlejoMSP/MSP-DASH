@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 8; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 247**, **hub 74**.
+Current builds: **screens 247**, **hub 75**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -64,8 +64,9 @@ Hub (it builds with a few files from the screen folder, listed in `esp32-input/s
 them in, builds, and with `-Upload` sends the result to the hub):
 
 Run these from the repo folder (wherever it is cloned); the scripts find everything relative to themselves and build
-into `build\` inside the repo. Board addresses come from `tools\boards.json` (yours, not in git): the first run makes it
-from `tools\boards.example.json`; edit it if your boards are on other addresses.
+into `build\` inside the repo. No fixed addresses: the scripts find the hub as `msp-dash-hub.local` and ask it which screens are online
+(`.\tools\build-screens.ps1 -List` shows them). The boards take their addresses from the router. `tools\boards.json` is
+only for overriding (see `tools\boards.example.json`).
 
 ```powershell
 cls
@@ -86,7 +87,7 @@ git pull origin main
 .\tools\build-screens.ps1 -Upload
 ```
 
-One screen: `.\tools\build-screens.ps1 -Upload -Ips 192.168.55.202`. Over USB: `.\tools\build-screens.ps1 -Port COM4`.
+One screen: `.\tools\build-screens.ps1 -Upload -Names Left`. Over USB: `.\tools\build-screens.ps1 -Port COM4`.
 
 Each screen listens to one hub only (screens 247 on): the first hub it hears after flashing, a factory reset, or Unpair
 on its Settings page. After swapping the hub board, press Unpair on each screen.

@@ -1,3 +1,4 @@
+#include <string.h>
 // The screens joining the hub's own network: their address on it, the packet, and that every board agrees on the
 // car channel. Build: g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_hubnet.cpp
 #include "link_packets.h"
@@ -23,6 +24,12 @@ int main() {
     CHECK(!hubnet_addr(a, m25, 202, ip, gw, mk), "a network smaller than /24: DHCP");
     CHECK(!hubnet_addr(a, m24, 1, ip, gw, mk) && !hubnet_addr(a, m24, 0, ip, gw, mk), "the hub's own number or none: DHCP");
     CHECK(HUBNET_MIN_LEN == 4 + 33 + 65 && sizeof(HubNetPacket) == HUBNET_MIN_LEN + 8, "packet: older hubs' size accepted, 8 bytes of address added"); }
+  { char h[32];
+    mdns_host("Left", h); CHECK(!strcmp(h, "msp-dash-left"), "Left -> msp-dash-left");
+    mdns_host("hub", h); CHECK(!strcmp(h, "msp-dash-hub"), "the hub -> msp-dash-hub");
+    mdns_host("Rear Left!", h); CHECK(!strcmp(h, "msp-dash-rear-left"), "spaces become one dash, other signs dropped");
+    mdns_host("", h); CHECK(!strcmp(h, "msp-dash"), "no name: msp-dash");
+    mdns_host("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", h); CHECK(strlen(h) <= 31, "fits 31 characters"); }
 printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }

@@ -1,14 +1,23 @@
 # Builds the screen firmware (esp32s3-amoled-bsp-base) and, with -Upload, sends it over Wi-Fi to the screens.
 # Run from anywhere: paths are found from this script's folder. The build goes to build\screens in the repo (git-ignored).
 #   .\tools\build-screens.ps1                                  build only
-#   .\tools\build-screens.ps1 -Upload                          build, upload to the screens in tools\boards.json
-#   .\tools\build-screens.ps1 -Upload -Ips 192.168.55.202      one screen
+#   .\tools\build-screens.ps1 -Upload                          build, upload to every screen the hub lists as online
+#   .\tools\build-screens.ps1 -Upload -Names Left               one screen, by name
+#   .\tools\build-screens.ps1 -Upload -Ips 192.168.55.202      by address
+#   .\tools\build-screens.ps1 -List                            show the screens the hub knows, and stop
 #   .\tools\build-screens.ps1 -Port COM4                       build and upload over USB
-param([switch]$Upload, [string[]]$Ips = @(), [string]$Port = "")
+param([switch]$Upload, [string[]]$Ips = @(), [string[]]$Names = @(), [string]$Port = "", [switch]$List)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "boards.ps1")
-if (-not $Ips) { $Ips = @((Get-Boards).screens) }
+if ($List) { Get-Screens -All | Format-Table name, ip, build, online -AutoSize; exit 0 }
+if (-not $Ips -and $Upload) {
+  $found = @(Get-Screens)
+  if ($Names) { $found = @($found | Where-Object { $Names -contains $_.name }) }
+  if (-not $found.Count) { Write-Host "No screens to update." -ForegroundColor Red; exit 1 }
+  $found | ForEach-Object { Write-Host ("{0,-8} {1,-16} build {2}" -f $_.name, $_.ip, $_.build) }
+  $Ips = @($found | ForEach-Object { $_.ip })
+}
 $sketch = Join-Path $root "esp32s3-amoled-bsp-base"
 $build = Join-Path $root "build\screens"
 $fqbn = "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB"
