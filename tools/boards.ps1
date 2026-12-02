@@ -11,7 +11,7 @@ function Get-BoardsFile {
   return $null
 }
 # Every board that answers the broadcast within $Ms: objects { kind, name, ip, build }.
-function Find-Boards([int]$Ms = 1500) {
+function Find-Boards([int]$Ms = 2000) {
   if ($script:Found) { return $script:Found }
   $out = @()
   $udp = New-Object System.Net.Sockets.UdpClient
@@ -28,9 +28,16 @@ function Find-Boards([int]$Ms = 1500) {
         $targets += New-Object System.Net.IPAddress (,$b)
       }
     } catch {}
-    foreach ($t in $targets) { try { [void]$udp.Send($ask, $ask.Length, (New-Object System.Net.IPEndPoint $t, $script:DiscoverPort)) } catch {} }
-    $end = (Get-Date).AddMilliseconds($Ms)
+    # Wi-Fi drops broadcasts now and then: the question goes out 3 times, and also straight to every board seen last
+    # time (tools\.boards-cache.json), which arrives reliably even when broadcasts do not.
+    $cache = Join-Path $PSScriptRoot ".boards-cache.json"
+    if (Test-Path $cache) { try { foreach ($c in @(Get-Content $cache -Raw | ConvertFrom-Json)) { $targets += [System.Net.IPAddress]::Parse($c.ip) } } catch {} }
+    $sendAll = { foreach ($t in $targets) { try { [void]$udp.Send($ask, $ask.Length, (New-Object System.Net.IPEndPoint $t, $script:DiscoverPort)) } catch {} } }
+    & $sendAll
+    $start = Get-Date; $round = 1
+    $end = $start.AddMilliseconds($Ms)
     while ((Get-Date) -lt $end) {
+      if ($round -lt 3 -and ((Get-Date) - $start).TotalMilliseconds -ge 400 * $round) { & $sendAll; $round++ }
       try {
         $from = New-Object System.Net.IPEndPoint ([System.Net.IPAddress]::Any), 0
         $txt = [Text.Encoding]::ASCII.GetString($udp.Receive([ref]$from))
@@ -41,6 +48,7 @@ function Find-Boards([int]$Ms = 1500) {
       } catch {}
     }
   } finally { $udp.Close() }
+  if ($out.Count) { try { $out | ConvertTo-Json | Set-Content $cache } catch {} }
   $script:Found = $out
   return $out
 }

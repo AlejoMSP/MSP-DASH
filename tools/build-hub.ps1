@@ -36,7 +36,8 @@ if ($Upload) {
     if ($m) { $pw = $m.Matches[0].Groups[1].Value }
   }
   $url = "http://$Ip/update?pw=" + [uri]::EscapeDataString($pw)
-  $r = & curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@$bin" $url
+  $r = & curl.exe -s -H "Expect:" --connect-timeout 10 -w " HTTP %{http_code}" -F "firmware=@$bin" $url
+  if ($r -match "HTTP 000") { Write-Host "No answer from $Ip, trying once more in 3 s..." -ForegroundColor Yellow; Start-Sleep 3; $r = & curl.exe -s -H "Expect:" --connect-timeout 10 -w " HTTP %{http_code}" -F "firmware=@$bin" $url }
   Write-Host "$Ip -> $r"
   if ($r -notmatch "OK HTTP 200") { exit 1 }
 }

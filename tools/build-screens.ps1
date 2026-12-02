@@ -30,6 +30,11 @@ if ($Upload) {
   $cfg = Join-Path $sketch "wifi_config.h"
   if (Test-Path $cfg) { $m = Select-String -Path $cfg -Pattern '^\s*#define\s+OTA_PASSWORD\s+"([^"]*)"' | Select-Object -First 1; if ($m) { $pw = $m.Matches[0].Groups[1].Value } }
   $bad = 0
-  foreach ($ip in $Ips) { $r = & curl.exe -s -H "Expect:" -w " HTTP %{http_code}" -F "firmware=@$bin" ("http://$ip/update?pw=" + [uri]::EscapeDataString($pw)); Write-Host "$ip -> $r"; if ($r -notmatch "HTTP 200") { $bad++ } }
+  foreach ($ip in $Ips) {
+    $u = "http://$ip/update?pw=" + [uri]::EscapeDataString($pw)
+    $r = & curl.exe -s -H "Expect:" --connect-timeout 10 -w " HTTP %{http_code}" -F "firmware=@$bin" $u
+    if ($r -match "HTTP 000") { Write-Host "$ip did not answer, trying once more in 3 s..." -ForegroundColor Yellow; Start-Sleep 3; $r = & curl.exe -s -H "Expect:" --connect-timeout 10 -w " HTTP %{http_code}" -F "firmware=@$bin" $u }
+    Write-Host "$ip -> $r"; if ($r -notmatch "HTTP 200") { $bad++ }
+  }
   if ($bad) { exit 1 }
 }
