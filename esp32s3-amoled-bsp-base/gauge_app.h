@@ -97,6 +97,8 @@ extern volatile int g_race_req;           // race mode: 1 on (remember the page)
 void gauge_app_popup(const char *text);   // safe to call from any task
 void gauge_app_shift(int color);   // shift light ring: 0 off, 1 yellow, 2 green, 3 red flashing; off by itself after 1 s of silence
 void gauge_app_popup_ms(const char *text, uint32_t ms);   // same, shown for ms instead of 1.5 s
+// Board info overlay (full screen, over everything): a title and lines of text, for ms (a page button closes it early).
+void gauge_app_info_ms(const char *title, const char *body, uint32_t ms);
 
 #ifdef __cplusplus
 }

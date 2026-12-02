@@ -1,6 +1,7 @@
 // The hub's buttons (esp32-input/hub_buttons.h): which pins fit, the resistor ladder match, debounce, screen targets,
 // the ECU maps, and moving the old two-button setup over. Build: g++ -std=c++17 -I../../esp32-input -I../../esp32s3-amoled-bsp-base test_hub_buttons.cpp
 #include "hub_buttons.h"
+#include "button_actions.h"
 #include "btn_logic.h"
 #include <stdio.h>
 static int pass = 0, fail = 0;
@@ -50,6 +51,16 @@ int main() {
     CHECK(o[0].kind == HB_DIGITAL && o[0].pin == 26 && o[0].action == BA_PREV_PAGE && !strcmp(o[0].name, "Left"), "left: GPIO 26, previous page");
     CHECK(o[1].pin == PIN_MCP_BASE + 4 && o[1].action == BA_NEXT_PAGE && o[1].target == HBT_ALL && !o[1].active_high, "right: where it was moved to, next page, all screens, active LOW");
     bind[1][0].action = 99; hb_from_old(o, 26, 25, bind); CHECK(o[1].action == BA_NONE, "an unknown action: nothing"); }
+  { BaSeq q = {}; uint32_t t = 1000;
+    CHECK(!ba_seq_push(&q, BA_NEXT_PAGE, t) && !ba_seq_push(&q, BA_PREV_PAGE, t + 300) && !ba_seq_push(&q, BA_NEXT_PAGE, t + 600), "info sequence: not yet after 3");
+    CHECK(ba_seq_push(&q, BA_PREV_PAGE, t + 900), "Next, Prev, Next, Prev within 3 s: board info");
+    CHECK(!ba_seq_push(&q, BA_NEXT_PAGE, t + 1000), "starts over after a match");
+    BaSeq r = {}; ba_seq_push(&r, BA_NEXT_PAGE, 0); ba_seq_push(&r, BA_PREV_PAGE, 1000); ba_seq_push(&r, BA_NEXT_PAGE, 2000);
+    CHECK(!ba_seq_push(&r, BA_PREV_PAGE, 3500), "too slow (3.5 s): nothing");
+    BaSeq u = {}; ba_seq_push(&u, BA_NEXT_PAGE, 0); ba_seq_push(&u, BA_NEXT_PAGE, 100); ba_seq_push(&u, BA_PREV_PAGE, 200); ba_seq_push(&u, BA_NEXT_PAGE, 300);
+    CHECK(ba_seq_push(&u, BA_PREV_PAGE, 400), "a stray press before: the last four still count");
+    BaSeq v = {}; ba_seq_push(&v, BA_NEXT_PAGE, 0); ba_seq_push(&v, BA_PREV_PAGE, 100); ba_seq_push(&v, BA_DIM, 150); ba_seq_push(&v, BA_NEXT_PAGE, 200);
+    CHECK(!ba_seq_push(&v, BA_PREV_PAGE, 300), "another action in between breaks it"); }
   printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }

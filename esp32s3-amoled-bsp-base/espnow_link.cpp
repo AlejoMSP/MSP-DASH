@@ -109,11 +109,20 @@ static bool handleCmd(const uint8_t *data, int len) {
     else snprintf(t, sizeof t, "Release: %s", a < BA_COUNT ? BA_NAMES[a] : "?");
     gauge_app_popup(t);
   }
-  else if (c.cmd == LINK_CMD_SHOW_IP) {   // this screen's name and address (and the hub's), 5 s
-    char t[48], nm[ESPNOW_NAME_LEN + 1];
+  else if (c.cmd == LINK_CMD_SHOW_IP) {   // board info overlay, 15 s: this screen, then the hub and the gauge board
+    char nm[ESPNOW_NAME_LEN + 1], body[240], net[40], up[24], extra[24];
     espnow_link_name(nm);
-    snprintf(t, sizeof t, "%s\n%s\nhub .%d", nm, WiFi.localIP().toString().c_str(), c.value);
-    gauge_app_popup_ms(t, 5000);
+    bool wifi = WiFi.status() == WL_CONNECTED;
+    if (wifi) snprintf(net, sizeof net, "%.16s %d dBm", WiFi.SSID().c_str(), (int)WiFi.RSSI()); else snprintf(net, sizeof net, "no Wi-Fi");
+    uint32_t s = millis() / 1000;
+    if (s >= 3600) snprintf(up, sizeof up, "up %lu h %lu min", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60));
+    else snprintf(up, sizeof up, "up %lu min %lu s", (unsigned long)(s / 60), (unsigned long)(s % 60));
+    strncpy(extra, c.target, sizeof extra - 1); extra[sizeof extra - 1] = 0;   // "hub 76 | gauges 12" (older hubs: empty)
+    snprintf(body, sizeof body, "build %d\n%s\n%s\n%s\n%s%s\n%s",
+             FW_BUILD_NUMBER, wifi ? WiFi.localIP().toString().c_str() : "-", net, up,
+             espnow_link_is_remote() ? "remote" : "main", espnow_link_hub_heard() ? " | hub heard" : " | no hub",
+             extra[0] ? extra : "hub (older build)");
+    gauge_app_info_ms(nm, body, 15000);
   }
   else if (c.cmd == LINK_CMD_LOG_MARK) {
     char t[40];

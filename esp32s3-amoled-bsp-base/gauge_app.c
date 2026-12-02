@@ -128,6 +128,58 @@ static void shift_ring_update(uint32_t now) {
     if (lv_obj_has_flag(s_shiftRing, LV_OBJ_FLAG_HIDDEN)) lv_obj_clear_flag(s_shiftRing, LV_OBJ_FLAG_HIDDEN);
   } else if (!lv_obj_has_flag(s_shiftRing, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(s_shiftRing, LV_OBJ_FLAG_HIDDEN);
 }
+static bool time_reached(uint32_t now, uint32_t t);
+// ---- board info overlay (LINK_CMD_SHOW_IP): staged from the link task, shown by the LVGL task ----
+static char s_infoTitle[24], s_infoBody[240];
+static volatile uint32_t s_infoSeq = 0, s_infoMs = 15000;
+static uint32_t s_infoShownSeq = 0, s_infoUntil = 0;
+static lv_obj_t *s_info = NULL, *s_infoTitleLbl = NULL, *s_infoBodyLbl = NULL;
+void gauge_app_info_ms(const char *title, const char *body, uint32_t ms) {
+  strncpy(s_infoTitle, title, sizeof s_infoTitle - 1); s_infoTitle[sizeof s_infoTitle - 1] = 0;
+  strncpy(s_infoBody, body, sizeof s_infoBody - 1); s_infoBody[sizeof s_infoBody - 1] = 0;
+  s_infoMs = ms; s_infoSeq++;
+}
+static void info_create(void) {
+  s_info = lv_obj_create(lv_layer_sys());
+  lv_obj_set_size(s_info, 466, 466);
+  lv_obj_center(s_info);
+  lv_obj_set_style_radius(s_info, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(s_info, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(s_info, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(s_info, 4, 0);
+  lv_obj_set_style_border_color(s_info, lv_color_hex(0x4DD0E1), 0);
+  lv_obj_set_style_pad_all(s_info, 0, 0);
+  lv_obj_clear_flag(s_info, LV_OBJ_FLAG_SCROLLABLE);
+  s_infoTitleLbl = lv_label_create(s_info);
+  lv_obj_set_style_text_font(s_infoTitleLbl, &lv_font_montserrat_36, 0);
+  lv_obj_set_style_text_color(s_infoTitleLbl, lv_color_hex(0x4DD0E1), 0);
+  lv_obj_align(s_infoTitleLbl, LV_ALIGN_TOP_MID, 0, 62);
+  lv_label_set_text(s_infoTitleLbl, "");
+  s_infoBodyLbl = lv_label_create(s_info);
+  lv_obj_set_style_text_font(s_infoBodyLbl, &lv_font_montserrat_28, 0);
+  lv_obj_set_style_text_color(s_infoBodyLbl, lv_color_white(), 0);
+  lv_obj_set_style_text_align(s_infoBodyLbl, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_line_space(s_infoBodyLbl, 4, 0);
+  lv_obj_set_width(s_infoBodyLbl, 380);
+  lv_label_set_long_mode(s_infoBodyLbl, LV_LABEL_LONG_DOT);
+  lv_obj_align(s_infoBodyLbl, LV_ALIGN_TOP_MID, 0, 118);
+  lv_label_set_text(s_infoBodyLbl, "");
+  lv_obj_add_flag(s_info, LV_OBJ_FLAG_HIDDEN);
+}
+static void info_update(uint32_t now, int pageNav) {
+  if (!s_info) return;
+  uint32_t seq = s_infoSeq;
+  if (seq != s_infoShownSeq) {
+    s_infoShownSeq = seq;
+    lv_label_set_text(s_infoTitleLbl, s_infoTitle);
+    lv_label_set_text(s_infoBodyLbl, s_infoBody);
+    lv_obj_clear_flag(s_info, LV_OBJ_FLAG_HIDDEN);
+    s_infoUntil = now + s_infoMs;
+  } else if (!lv_obj_has_flag(s_info, LV_OBJ_FLAG_HIDDEN) && (time_reached(now, s_infoUntil) || pageNav)) {
+    lv_obj_add_flag(s_info, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 void gauge_app_popup_ms(const char *text, uint32_t ms) {
   s_popupMs = ms;
   strncpy(s_popupStaged, text, sizeof(s_popupStaged) - 1);
@@ -1320,6 +1372,7 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
     else gauge_app_popup("No warning showing");
   }
   shift_ring_update(now);
+  info_update(now, g_page_nav_delta != 0 && s_infoSeq == s_infoShownSeq);
   if (s_popup) {
     uint32_t seq = s_popupSeq;
     if (seq != s_popupShownSeq) {
@@ -1330,6 +1383,7 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
       s_popupUntil = now + s_popupMs;
     } else if (!lv_obj_has_flag(s_popup, LV_OBJ_FLAG_HIDDEN) && time_reached(now, s_popupUntil)) {
       lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
+  info_create();   // the board info overlay, over the pop-up
     }
   }
 

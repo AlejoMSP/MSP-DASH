@@ -36,7 +36,7 @@ enum { LINK_CMD_PAGE_NEXT = 1, LINK_CMD_PAGE_PREV = 2, LINK_CMD_BRIGHTNESS = 3,
        LINK_CMD_COLOR = 8,       // every gauge to colour preset `value` (color_presets.h), saved
        LINK_CMD_RACE = 9,        // race mode on (value 1: remember the page, force logging) / off (0: back, logging normal)
        LINK_CMD_HINT = 10,       // button held: pop-up "Release: <action>"; value = action << 8 | parameter
-       LINK_CMD_SHOW_IP = 11,    // each screen shows its name and IP address for 5 s (value = the hub's IP, last byte)
+       LINK_CMD_SHOW_IP = 11,    // board info on every screen, 15 s (value = the hub's IP, last byte; target = "hub 76 | gauges 12", hub 76 on)
        LINK_CMD_POPUP = 12,      // every screen shows a pop-up; the text is in `target` (not a screen name here)
        LINK_CMD_SHIFT = 13 };    // shift light (hub 56): value = level, `target` = the screen names left to right, comma-separated
 typedef struct __attribute__((packed)) { uint32_t magic; uint16_t seq; uint8_t cmd; int16_t value; char target[21]; } LinkCmdPacket;

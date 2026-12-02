@@ -57,7 +57,7 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 75
+#define INPUT_BUILD 76
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -192,6 +192,11 @@ typedef struct { bool used; uint8_t mac[6]; uint8_t gauge; uint32_t lastMs; AcSt
 static AcSlot s_ac[AC_SLOTS];
 static portMUX_TYPE s_acMux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t s_acRx = 0, s_acShort = 0;   // gauge-board status packets heard; too short to use
+static uint8_t acBoardBuild() {   // the newest gauge board heard in the last minute (0 = none)
+  uint32_t now = millis(); uint8_t b = 0;
+  for (int i = 0; i < AC_SLOTS; i++) if (s_ac[i].used && now - s_ac[i].lastMs < 60000 && s_ac[i].st.build > b) b = s_ac[i].st.build;
+  return b;
+}
 static void acStatusIn(const uint8_t *mac, const uint8_t *data, int len) {
   AcStatus tmp; memset(&tmp, 0, sizeof tmp); memcpy(&tmp, data, len < (int)sizeof tmp ? len : sizeof tmp);   // older boards send less
   const AcStatus *st = &tmp; s_acRx++;
@@ -623,7 +628,20 @@ static void targetName(int target, char *out) {
   if (!out[0]) strcpy(out, HBT_NAMES[target]);   // not heard yet: the usual name
 }
 // Page actions (next, previous, go to page) go to the button's screen; the rest are for every screen.
+static void runAction_(int action, int param, int target);
+static BaSeq s_infoSeq;   // Next, Previous, Next, Previous within 3 s = board info
+static uint8_t acBoardBuild();   // the gauge board's build (0 = none heard), below
+static void sendBoardInfo() {
+  char t[24]; uint8_t g = acBoardBuild();
+  if (g) snprintf(t, sizeof t, "hub %d | gauges %u", INPUT_BUILD, g); else snprintf(t, sizeof t, "hub %d | no gauges", INPUT_BUILD);
+  IPAddress me = s_wifiUp ? WiFi.localIP() : WiFi.softAPIP();
+  sendCmd(LINK_CMD_SHOW_IP, me[3], t);
+}
 static void runAction(int action, int param, int target) {
+  if (ba_seq_push(&s_infoSeq, action, millis())) { runAction_(action, param, target); sendBoardInfo(); return; }
+  runAction_(action, param, target);
+}
+static void runAction_(int action, int param, int target) {
   char t[LINK_NAME_LEN + 1]; targetName(target, t);
   switch (action) {
     case BA_NEXT_PAGE: sendCmd(LINK_CMD_PAGE_NEXT, 0, t); break;
@@ -640,7 +658,7 @@ static void runAction(int action, int param, int target) {
       break;
     case BA_CLEAR_WARNING: sendCmd(LINK_CMD_ALERT_ACK, 0, ""); break;
     case BA_LOG_MARK: sendCmd(LINK_CMD_LOG_MARK, ++s_markN, ""); break;
-    case BA_SHOW_IP: sendCmd(LINK_CMD_SHOW_IP, WiFi.localIP()[3], ""); break;   // every screen: its name and IP
+    case BA_SHOW_IP: sendBoardInfo(); break;   // every screen: its info, the hub's and the gauge board's build
     case BA_OLED_NEXT: oledNextPage(); break;
     case BA_OUT_TOGGLE: outputToggle(param); break;
     case BA_ECU_MAP: {   // next map: saved, sent to the ECU now, its name on every screen

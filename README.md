@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 8; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 248**, **hub 75**.
+Current builds: **screens 248**, **hub 76**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -88,6 +88,10 @@ git pull origin main
 ```
 
 One screen: `.\tools\build-screens.ps1 -Upload -Names Left`. Over USB: `.\tools\build-screens.ps1 -Port COM4`.
+
+**Board info in the car:** press Next, Previous, Next, Previous on the page buttons within 3 s (or a button set to
+"Board info" on the Buttons page). Every screen shows, for 15 s: its name, build, IP address, Wi-Fi network and
+signal, uptime, role and whether it hears the hub, then the hub's and the gauge board's builds. A page button closes it.
 
 Each screen listens to one hub only (screens 247 on): the first hub it hears after flashing, a factory reset, or Unpair
 on its Settings page. After swapping the hub board, press Unpair on each screen.
