@@ -11,3 +11,9 @@
 // Password for firmware updates over WiFi (/update?pw=...). Use the SAME one on the hub and the screens: the hub's
 // Firmware page sends one password to all of them. Leave it "" for no password.
 #define OTA_PASSWORD  ""
+
+// Optional: a fixed address for the hub. Leave these out and the router gives one; the build scripts find the hub as
+// msp-dash-hub.local either way.
+// #define HUB_IP   "192.168.55.204"
+// #define HUB_GW   "192.168.55.1"
+// #define HUB_MASK "255.255.255.0"

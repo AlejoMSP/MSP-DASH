@@ -76,6 +76,20 @@ typedef struct __attribute__((packed)) {
   uint8_t apIp[4], apMask[4];   // the hub's own network address and mask (hub 74 on; older hubs send without: 192.168.4.1/24)
 } HubNetPacket;
 #define HUBNET_MIN_LEN (int)offsetof(HubNetPacket, apIp)   // what an older hub sends
+// Network name each board answers to on the home network (mDNS): "msp-dash-" + its name in lower case, letters and
+// digits only ("Left" -> msp-dash-left.local, the hub -> msp-dash-hub.local). The build scripts find boards by it.
+static inline void mdns_host(const char *name, char out[32]) {
+  const char *pre = "msp-dash-"; int n = 0;
+  while (*pre) out[n++] = *pre++;
+  for (; name && *name && n < 31; name++) {
+    char c = *name;
+    if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out[n++] = c;
+    else if ((c == ' ' || c == '-' || c == '_') && out[n - 1] != '-') out[n++] = '-';
+  }
+  while (out[n - 1] == '-') n--;
+  out[n] = 0;
+}
 // The screen's address on the hub's network: the hub's network (apIp & apMask) with the last number of the screen's
 // home address. Fills ip / gw / mask; returns 0 when it cannot (no home address, network smaller than /24, or the
 // number is the hub's own): then the screen asks the hub (DHCP).

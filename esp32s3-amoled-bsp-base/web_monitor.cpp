@@ -23,6 +23,8 @@
 #include "gauge_config.h"
 #include "sd_storage.h"
 #include <WiFi.h>
+#include <ESPmDNS.h>
+#include "link_packets.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 #include <string.h>
@@ -1708,6 +1710,8 @@ void web_monitor_init(void) {
     Serial.println();
     Serial.print("WiFi connected. IP address: ");
     Serial.println(WiFi.localIP());
+    char name[ESPNOW_NAME_LEN + 1], host[32]; espnow_link_name(name); mdns_host(name, host);   // msp-dash-left.local, ...
+    if (MDNS.begin(host)) { MDNS.addService("http", "tcp", 80); Serial.printf("Name on the network: %s.local\n", host); }
   } else {
     Serial.println();
     Serial.println("WiFi connection FAILED - web monitor will not be reachable.");

@@ -18,6 +18,7 @@
 #include "shift_light.h"      // staged shift light across the screens (Setup page)
 #include "hub_buttons.h"      // every button: digital or on a resistor ladder, one action each (Buttons page)
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <WebServer.h>
 #include <Update.h>
 #include <esp_now.h>
@@ -56,14 +57,14 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 74
+#define INPUT_BUILD 75
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
 #define DIVIDER (57.0f / 10.0f)
 
-// ---- network: this board's fixed address ----
-static const IPAddress MY_IP(192, 168, 55, 204), MY_GW(192, 168, 55, 1), MY_MASK(255, 255, 255, 0);
+// ---- network: the home router gives the address (DHCP). The scripts and the screens find the hub by name
+// (msp-dash-hub.local) and through its board list. A fixed address only if wifi_config.h sets HUB_IP (+ HUB_GW, HUB_MASK).
 #define CAR_CHANNEL 1   // the screens park here when the home network isn't there; must match ESPNOW_CAR_CHANNEL
 
 
@@ -1761,7 +1762,20 @@ void setup() {
   // Same rule as the screens: join the home network if it's there (ESP-NOW then shares its channel),
   // otherwise skip it and park on the car channel.
   WiFi.mode(WIFI_STA);
-  WiFi.config(MY_IP, MY_GW, MY_MASK, MY_GW);
+#ifdef HUB_IP
+  { IPAddress ip, gw, mk; ip.fromString(HUB_IP);
+#ifdef HUB_GW
+    gw.fromString(HUB_GW);
+#else
+    gw = IPAddress(ip[0], ip[1], ip[2], 1);
+#endif
+#ifdef HUB_MASK
+    mk.fromString(HUB_MASK);
+#else
+    mk = IPAddress(255, 255, 255, 0);
+#endif
+    WiFi.config(ip, gw, mk, gw); }
+#endif
   bool homeSeen = false;
   int n = WiFi.scanNetworks(false, false, false, 100);
   for (int i = 0; i < n && !homeSeen; i++) if (WiFi.SSID(i) == WIFI_SSID) homeSeen = true;
@@ -1772,6 +1786,10 @@ void setup() {
     while (WiFi.status() != WL_CONNECTED && millis() - t < 15000) delay(200);
   }
   s_wifiUp = WiFi.status() == WL_CONNECTED;
+  if (s_wifiUp) {   // answer to msp-dash-hub.local on the home network
+    char host[32]; mdns_host("hub", host);
+    if (MDNS.begin(host)) { MDNS.addService("http", "tcp", 80); Serial.printf("Name on the network: %s.local\n", host); }
+  }
   if (!s_wifiUp) {
     WiFi.setAutoReconnect(false);
     WiFi.disconnect(false, false);

@@ -94,8 +94,8 @@ themselves and build into `build\` inside the repo (git-ignored), so the repo ca
 ```powershell
 cls
 git pull origin main
-.\tools\build-screens.ps1 -Upload        # screens over Wi-Fi (addresses in tools\boards.json); -Port COM4 for USB
-.\tools\build-hub.ps1 -Upload            # hub over Wi-Fi (tools\boards.json)
+.\tools\build-screens.ps1 -Upload        # every screen the hub lists as online; -Names Left for one; -Port COM4 for USB
+.\tools\build-hub.ps1 -Upload            # hub over Wi-Fi (found as msp-dash-hub.local)
 .\tools\build-aircore.ps1 -Port COM6     # gauge board over USB
 ```
 
@@ -137,7 +137,7 @@ arduino-cli upload -p COMx --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CD
 
 ## Input board (esp32-input)
 
-Hub (ESP32 DevKitC; its address is in `tools\boards.json`). Copy `esp32-input/wifi_config.h.example` to `wifi_config.h` and fill in the same
+Hub (ESP32 DevKitC; the router gives its address, the scripts find it as msp-dash-hub.local). Copy `esp32-input/wifi_config.h.example` to `wifi_config.h` and fill in the same
 network as the screens. First flash over USB, then over WiFi:
 
 From the repo folder:
