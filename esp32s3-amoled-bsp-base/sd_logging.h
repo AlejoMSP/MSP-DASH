@@ -23,8 +23,7 @@ enum {
 #define LOG_MOVING_MPH 2.0f
 #define LOG_STOP_DELAY_MAX 600
 
-// File format. CSV is 0 so settings made before the choice existed (and code that leaves it out) stay CSV;
-// a board with no saved settings starts with MLG.
+// File format. A board with no saved format (new, or saved before the choice existed) logs MLG.
 enum { LOG_FORMAT_CSV = 0, LOG_FORMAT_MLG = 1, LOG_FORMAT_COUNT };
 
 typedef struct {

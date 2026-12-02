@@ -42,8 +42,7 @@ static inline void mlg_field(uint8_t out[MLG_FIELD_SIZE], uint8_t type, const ch
   memset(out, 0, MLG_FIELD_SIZE);
   out[0] = type;
   strncpy((char *)out + 1, name ? name : "", 33);        // 34 bytes, always ends with a zero
-  strncpy((char *)out + 35, units ? units : "", 9);      // 10 bytes
-  out[45] = 0;                                           // display as a number
+  strncpy((char *)out + 35, units ? units : "", 9);      // 10 bytes; out[45] stays 0: display as a number
   mlg_bef32(out + 46, scale);
   mlg_bef32(out + 50, transform);
   out[54] = (uint8_t)digits;

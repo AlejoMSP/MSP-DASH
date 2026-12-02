@@ -141,14 +141,17 @@ static const char *mlgUnits(int sig, int8_t *digits) {
   return "";
 }
 
+// Bytes of values in one .mlg row: Time u32, each channel f32, Marker u16
+static uint16_t mlgRowLen(void) { return (uint16_t)(4 + 4 * s_nChans + 2); }
+
+static const char *fileName(void) { const char *p = strrchr(s_logPath, '/'); return p ? p + 1 : s_logPath; }
+
 // Writes the .mlg header and field list. Returns false if the card did not take all of it.
 static bool writeMlgHeader(FILE *f) {
-  int fields = s_nChans + 2;                                     // Time, the channels, Marker
-  uint16_t recLen = (uint16_t)(4 + 4 * s_nChans + 2);
   uint32_t utc = 0; int16_t off = 0;
   if (!screen_clock_now(&utc, &off)) utc = 0;                    // MegaLogViewer shows the start time when it is known
   uint8_t b[MLG_FIELD_SIZE];
-  mlg_header(b, utc, (uint16_t)fields, recLen);
+  mlg_header(b, utc, (uint16_t)(s_nChans + 2), mlgRowLen());     // fields: Time, the channels, Marker
   bool ok = fwrite(b, 1, MLG_HEADER_SIZE, f) == MLG_HEADER_SIZE;
   mlg_field(b, MLG_U32, "Time", "s", 0.001f, 0.0f, 3, "MSP-DASH");   // ms since the file started
   ok = ok && fwrite(b, 1, MLG_FIELD_SIZE, f) == MLG_FIELD_SIZE;
@@ -176,10 +179,9 @@ static bool startSession(void) {
   s_nChans = 0;
   for (int sig = 1; sig < SIG_COUNT; sig++) if (gauge_config_is_log_enabled((SignalId)sig)) s_chans[s_nChans++] = (uint8_t)sig;
 
-  FILE *f = fopen(s_logPath, s_fmt == LOG_FORMAT_MLG ? "wb" : "w");
+  FILE *f = fopen(s_logPath, "wb");   // "b" changes nothing for CSV on the ESP-IDF VFS (or POSIX)
   if (!f) {
-    const char *nm = strrchr(s_logPath, '/');
-    snprintf(s_status, sizeof(s_status), "Could not create %s on the SD card", nm ? nm + 1 : s_logPath);
+    snprintf(s_status, sizeof(s_status), "Could not create %s on the SD card", fileName());
     RT_LOG("%s\n", s_status);
     return false;
   }
@@ -211,8 +213,6 @@ static void endSession(const char *why) {
   RT_LOG("SD logging stopped (%s): %s\n", why, s_logPath);
 }
 
-static const char *fileName(void) { const char *p = strrchr(s_logPath, '/'); return p ? p + 1 : s_logPath; }
-
 static void writeMlgRow(FILE *f, uint32_t now, int mark) {
   uint8_t v[4 + 4 * SIG_COUNT + 2], rec[sizeof v + MLG_RECORD_EXTRA];
   uint32_t t = now - s_startMs;
@@ -222,7 +222,7 @@ static void writeMlgRow(FILE *f, uint32_t now, int mark) {
     mlg_bef32(v + 4 + 4 * i, gauge_config_signal_has_data(s) ? gauge_config_signal_value(s) : NAN);
   }
   mlg_be16(v + 4 + 4 * s_nChans, (uint16_t)(mark > 0 && mark <= 65535 ? mark : 0));
-  size_t n = mlg_record(rec, s_mlgCounter++, (uint16_t)(t * 100u), v, (uint16_t)(4 + 4 * s_nChans + 2));
+  size_t n = mlg_record(rec, s_mlgCounter++, (uint16_t)(t * 100u), v, mlgRowLen());
   fwrite(rec, 1, n, f);
 }
 
@@ -265,7 +265,7 @@ void sd_logging_loop(void) {
 
   if (now - s_lastRowMs < LOG_INTERVAL_MS) return;
   s_lastRowMs = now;
-  FILE *f = fopen(s_logPath, s_fmt == LOG_FORMAT_MLG ? "ab" : "a");
+  FILE *f = fopen(s_logPath, "ab");
   if (!f) return;
   int mark = s_pendingMark; s_pendingMark = 0;
   if (s_fmt == LOG_FORMAT_MLG) writeMlgRow(f, now, mark); else writeCsvRow(f, now, mark);

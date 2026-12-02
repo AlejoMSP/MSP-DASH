@@ -34,7 +34,6 @@ const server = makeServer(); await new Promise(r => server.listen(0, r)); const 
 const problems = []; let checked = 0;
 for (const prof of PROFILES) {
   const browser = await puppeteer.launch({ executablePath: exe, headless: process.env.CHROME_PATH ? true : 'shell',   // a regular Chrome has no old 'shell' mode
-   
     args: [...args, `--blink-settings=primaryPointerType=${prof.pointer.type},availablePointerTypes=${prof.pointer.type},primaryHoverType=${prof.pointer.hover},availableHoverTypes=${prof.pointer.hover}`] });
   for (const [route, label] of PAGES) {
     const page = await browser.newPage(); await page.setViewport(prof.viewport);
@@ -68,8 +67,7 @@ for (const prof of PROFILES) {
       m.front = await page.evaluate(() => ({ pages: document.querySelectorAll('#cellgrid .spage').length, rows: document.querySelectorAll('#cellgrid .srow').length,
         live: [...document.querySelectorAll('#cellgrid .srow .vv')].filter(v => /\d/.test(v.textContent)).length }));
     }
-    m.lampCards = await page.evaluate(() => document.querySelectorAll('.lamp-card').length);
-    m.chips = await page.evaluate(() => document.querySelectorAll('.lamp-card .chip').length);
+    Object.assign(m, await page.evaluate(() => ({ lampCards: document.querySelectorAll('.lamp-card').length, chips: document.querySelectorAll('.lamp-card .chip').length })));
     await page.screenshot({ path: `${outDir}/${prof.name}_${label}.png`, fullPage: prof.phone });
     checked++;
     const bad = (why) => problems.push(`${prof.name} ${label}: ${why}`);
@@ -84,7 +82,6 @@ for (const prof of PROFILES) {
       if (m.bulkInfo.applyFill < 0.95) bad('the Apply to All button does not span the box');
     }
     if (m.front) {
-
       if (!m.front.pages) bad('front page lists no pages');   // the screen's own display pages (/gauges.json)
       if (!m.front.rows) bad('front page shows no readings');
       if (!m.front.live) bad('front page shows no live numbers (the WebSocket data did not arrive or is not drawn)');

@@ -2148,9 +2148,10 @@ void web_monitor_init(void) {
     long stop = P("stop").toInt();
     if (stop < 0 || stop > LOG_STOP_DELAY_MAX) { request->send(400, "text/plain", "Keep logging must be 0 to 600 seconds"); return; }
     t.stop_delay_s = (uint16_t)stop;
-    if (P("format").length()) {   // left out (an older page): keep the current format
-      if (P("format") != "mlg" && P("format") != "csv") { request->send(400, "text/plain", "Format must be mlg or csv"); return; }
-      t.format = P("format") == "mlg" ? LOG_FORMAT_MLG : LOG_FORMAT_CSV;
+    String fmt = P("format");
+    if (fmt.length()) {   // left out (an older page): keep the current format
+      if (fmt != "mlg" && fmt != "csv") { request->send(400, "text/plain", "Format must be mlg or csv"); return; }
+      t.format = fmt == "mlg" ? LOG_FORMAT_MLG : LOG_FORMAT_CSV;
     }
     if (t.mode != LOG_START_SIGNAL && !(t.level == t.level)) t.level = 90.0f;   // the level only matters for "a sensor"
     if (!sd_logging_set_trigger(&t)) { request->send(400, "text/plain", "Pick a sensor and type a level"); return; }
