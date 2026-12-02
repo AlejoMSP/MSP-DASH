@@ -65,6 +65,8 @@ int main() {
   CHECK(LINK_PKT_MAGIC == PKT_MAGIC && LINK_PKT_V_OFFSET == offsetof(LinkPacket, v), "magic and where the values start match link_packets.h");
   CHECK(LINK_SIG_RPM == SIG_RPM && LINK_SIG_VSS == SIG_VSS && AC_MASK_SIMULATED == LINK_MASK_SIMULATED, "RPM, speed and the simulator flag match");
   CHECK(sizeof(ac::AcStatus) == sizeof(AcStatus) && sizeof(ac::AcCmd) == sizeof(AcCmd) && sizeof(AcStatus) <= 250, "status and command packets: same size on both sides, one ESP-NOW frame");
+  CHECK(sizeof(ac::AcOta) == sizeof(AcOta) && sizeof(ac::AcOtaAck) == sizeof(AcOtaAck) && sizeof(AcOta) <= 250 && offsetof(AcOta, data) + AC_OTA_CHUNK == sizeof(AcOta),
+        "update packets: same on both sides, a full piece fits one ESP-NOW frame");
   CHECK(offsetof(ac::AcStatus, pwmHz) == offsetof(AcStatus, pwmHz) && offsetof(ac::AcStatus, pv) == offsetof(AcStatus, pv) && offsetof(ac::AcCmd, a) == offsetof(AcCmd, a), "same layout");
   CHECK(ac::AC_OP_SPAN == AC_OP_SPAN && ac::AC_MODE_ANGLE == AC_MODE_ANGLE && AC_POINTS == AIRCORE_POINTS, "same command numbers; as many marks as the board keeps");
   printf("\n%d passed, %d failed\n", pass, fail);

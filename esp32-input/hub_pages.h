@@ -976,7 +976,15 @@ function boardCard(g){const m=g.mac,id=m.replace(/:/g,"");
  return '<div class="card"><h3>Board '+m+'</h3><p class="note" id="bs'+id+'"></p><p class="note">Shared by its gauges. Lower PWM can be steadier, higher is silent.</p><div class="row"><span class="lab">PWM</span><select id="pw'+id+'">'+
  PWMS.map(v=>'<option value="'+v+'"'+(v===g.pwm?" selected":"")+'>'+(v>=1000?v/1000+" kHz":v+" Hz")+'</option>').join("")+(PWMS.includes(g.pwm)?"":'<option value="'+g.pwm+'" selected>'+g.pwm+' Hz</option>')+'</select>'+
  '<button class="off" onclick="cmd({mac:\''+m+'\',g:0},'+OP.pwm+',$(\'pw'+id+'\').value)">Set</button><input id="pc'+id+'" type="number" min="100" max="40000" placeholder="Hz"><button class="off" onclick="cmd({mac:\''+m+'\',g:0},'+OP.pwm+',$(\'pc'+id+'\').value)">Set any</button>'+
- '<span class="lab">Coil drive</span><select id="dc'+id+'"><option value="1"'+(g.slow?" selected":"")+'>Slow decay (stronger)</option><option value="0"'+(g.slow?"":" selected")+'>Fast decay</option></select><button class="off" onclick="cmd({mac:\''+m+'\',g:0},'+OP.decay+',$(\'dc'+id+'\').value)">Set</button></div></div>';}
+ '<span class="lab">Coil drive</span><select id="dc'+id+'"><option value="1"'+(g.slow?" selected":"")+'>Slow decay (stronger)</option><option value="0"'+(g.slow?"":" selected")+'>Fast decay</option></select><button class="off" onclick="cmd({mac:\''+m+'\',g:0},'+OP.decay+',$(\'dc'+id+'\').value)">Set</button></div>'+
+ '<div class="row"><span class="lab">Firmware (build '+g.build+')</span><input type="file" id="fw'+id+'" accept=".bin"><input type="password" id="fp'+id+'" placeholder="update password" size="12">'+
+ '<button class="off" onclick="acFw(\''+m+'\',\''+id+'\')">Update</button><span class="note" id="fs'+id+'"></span></div></div>';}
+function acFw(m,id){const f=$("fw"+id).files[0],st=$("fs"+id);if(!f){st.textContent="choose the .bin first";return;}
+ const fd=new FormData();fd.append("firmware",f);const x=new XMLHttpRequest();
+ x.open("POST","/aircore/update?mac="+encodeURIComponent(m)+"&pw="+encodeURIComponent($("fp"+id).value));
+ x.upload.onprogress=e=>{if(e.lengthComputable)st.textContent="sending to the board: "+Math.round(100*e.loaded/e.total)+" %";};
+ x.onload=()=>{st.textContent=x.responseText;};x.onerror=()=>{st.textContent="the hub did not answer";};
+ st.textContent="starting (1 to 2 minutes, engine off)";x.send(fd);}
 function live(g){const id=key(g).replace(/[^A-Za-z0-9]/g,""),u=g.name==="tach"?" RPM":" mph";
  $("v"+id).textContent=Math.round(g.shown)+u+(g.mode===0&&!g.has?" (no data)":"");$("n"+id).textContent=g.needle.toFixed(1)+"\u00b0";
  $("m"+id).textContent=MODES[g.mode]||"?";

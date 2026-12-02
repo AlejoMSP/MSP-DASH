@@ -57,7 +57,7 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 76
+#define INPUT_BUILD 77
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -192,6 +192,44 @@ typedef struct { bool used; uint8_t mac[6]; uint8_t gauge; uint32_t lastMs; AcSt
 static AcSlot s_ac[AC_SLOTS];
 static portMUX_TYPE s_acMux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t s_acRx = 0, s_acShort = 0;   // gauge-board status packets heard; too short to use
+// ---- gauge board update through the hub (hub 77): the .bin comes in over HTTP, goes out over ESP-NOW piece by piece ----
+static volatile AcOtaAck s_acOtaAck;
+static volatile uint32_t s_acOtaAckN = 0;
+static uint8_t s_acOtaMac[6];
+static AcOta s_acOtaOut;             // the piece being filled
+static uint32_t s_acOtaSent = 0;     // bytes confirmed by the board
+static const char *s_acOtaErr = nullptr;
+static char s_acOtaMsg[48];
+static bool s_acOtaOn = false;
+// Send one piece and wait for the board's answer (it answers every piece). Returns the answer's ok, -1 if none came.
+static int acOtaSend(AcOta &p, int len, uint32_t waitMs = 150, int tries = 8) {
+  p.magic = AC_OTA_MAGIC; memcpy(p.mac, s_acOtaMac, 6);
+  for (int t = 0; t < tries; t++) {
+    uint32_t n0 = s_acOtaAckN, t0 = millis();
+    esp_now_send(BCAST, (const uint8_t *)&p, len);
+    while (millis() - t0 < waitMs) {
+      if (s_acOtaAckN != n0 && s_acOtaAck.op == p.op) {
+        if (p.op == AC_OTA_DATA && s_acOtaAck.next != p.offset + p.len) break;   // an older answer: send again
+        return s_acOtaAck.ok;
+      }
+      delay(1);
+    }
+  }
+  return -1;
+}
+static bool acOtaData(const uint8_t *d, size_t n) {   // add bytes; full pieces go out at once
+  while (n && !s_acOtaErr) {
+    size_t k = AC_OTA_CHUNK - s_acOtaOut.len; if (k > n) k = n;
+    memcpy(s_acOtaOut.data + s_acOtaOut.len, d, k); s_acOtaOut.len += k; d += k; n -= k;
+    if (s_acOtaOut.len == AC_OTA_CHUNK) {
+      s_acOtaOut.op = AC_OTA_DATA; s_acOtaOut.offset = s_acOtaSent;
+      int r = acOtaSend(s_acOtaOut, sizeof s_acOtaOut);
+      if (r != 1) { s_acOtaErr = r < 0 ? "the gauge board stopped answering" : "the gauge board refused a piece"; break; }
+      s_acOtaSent += s_acOtaOut.len; s_acOtaOut.len = 0;
+    }
+  }
+  return !s_acOtaErr;
+}
 static uint8_t acBoardBuild() {   // the newest gauge board heard in the last minute (0 = none)
   uint32_t now = millis(); uint8_t b = 0;
   for (int i = 0; i < AC_SLOTS; i++) if (s_ac[i].used && now - s_ac[i].lastMs < 60000 && s_ac[i].st.build > b) b = s_ac[i].st.build;
@@ -213,6 +251,11 @@ static void acStatusIn(const uint8_t *mac, const uint8_t *data, int len) {
 }
 
 static void onEspNowRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
+  if (len >= (int)offsetof(AcOtaAck, msg) && ((const AcOtaAck *)data)->magic == AC_OTA_ACK_MAGIC) {   // gauge board update answers
+    memset((void *)&s_acOtaAck, 0, sizeof s_acOtaAck); memcpy((void *)&s_acOtaAck, data, len < (int)sizeof s_acOtaAck ? len : sizeof s_acOtaAck);
+    s_acOtaAckN++;
+    return;
+  }
   if (len >= 4 && ((const AcStatus *)data)->magic == AC_STATUS_MAGIC) {   // the gauge board (aircore 7 sends 4 bytes less than 8)
     if (len >= (int)offsetof(AcStatus, upS)) acStatusIn(info->src_addr, data, len); else s_acShort++;
     return;
@@ -1246,6 +1289,55 @@ static void setupWeb() {
     }
     j += "],\"rx\":" + String(s_acRx) + ",\"short\":" + String(s_acShort) + "}";
     server.send(200, "application/json", j);
+  });
+  // Gauge board firmware: POST the .bin (field "firmware") to /aircore/update?pw=<hub update password>[&mac=AA:BB:..]
+  server.on("/aircore/update", HTTP_POST, []() {
+    if (s_acOtaErr) { server.send(500, "text/plain", String("Gauge board update failed: ") + s_acOtaErr); return; }
+    server.send(200, "text/plain", String("OK: gauge board updated (") + s_acOtaSent + " bytes), it restarts now");
+  }, []() {
+    HTTPUpload &u = server.upload();
+    if (u.status == UPLOAD_FILE_START) {
+      s_acOtaErr = nullptr; s_acOtaSent = 0; s_acOtaOn = false;
+      memset(&s_acOtaOut, 0, sizeof s_acOtaOut);
+      if (!ota_password_ok(server.arg("pw").c_str())) { s_acOtaErr = "wrong or missing update password"; return; }
+      if (const char *no = ota_refusal()) { s_acOtaErr = no; return; }
+      String m = server.arg("mac");
+      bool found = false;
+      if (m.length() == 17) { for (int k = 0; k < 6; k++) s_acOtaMac[k] = (uint8_t)strtol(m.substring(k * 3, k * 3 + 2).c_str(), nullptr, 16); found = true; }
+      else {   // the one gauge board heard in the last minute
+        uint32_t now = millis();
+        for (int i = 0; i < AC_SLOTS; i++) if (s_ac[i].used && now - s_ac[i].lastMs < 60000) {
+          if (found && memcmp(s_acOtaMac, s_ac[i].mac, 6)) { s_acOtaErr = "more than one gauge board: add &mac=AA:BB:CC:DD:EE:FF"; return; }
+          memcpy(s_acOtaMac, s_ac[i].mac, 6); found = true;
+        }
+      }
+      if (!found) { s_acOtaErr = "no gauge board heard (it needs aircore build 13 or later, on the hub's channel)"; return; }
+      AcOta b; memset(&b, 0, sizeof b); b.op = AC_OTA_BEGIN;
+      int r = acOtaSend(b, offsetof(AcOta, data), 800, 4);   // the board erases as it starts: give it time
+      if (r != 1) { snprintf(s_acOtaMsg, sizeof s_acOtaMsg, "%s", r < 0 ? "no answer from the gauge board (build 13 or later?)" : (const char *)s_acOtaAck.msg); s_acOtaErr = s_acOtaMsg; return; }
+      s_acOtaOn = true;
+      Serial.println("Gauge board update: started");
+    }
+    else if (!s_acOtaOn || s_acOtaErr) return;
+    else if (u.status == UPLOAD_FILE_WRITE) acOtaData(u.buf, u.currentSize);
+    else if (u.status == UPLOAD_FILE_END) {
+      if (s_acOtaOut.len && !s_acOtaErr) {   // the last, short piece
+        s_acOtaOut.op = AC_OTA_DATA; s_acOtaOut.offset = s_acOtaSent;
+        if (acOtaSend(s_acOtaOut, offsetof(AcOta, data) + s_acOtaOut.len) == 1) { s_acOtaSent += s_acOtaOut.len; s_acOtaOut.len = 0; }
+        else s_acOtaErr = "the gauge board stopped answering";
+      }
+      if (!s_acOtaErr) {
+        AcOta e; memset(&e, 0, sizeof e); e.op = AC_OTA_END; e.total = s_acOtaSent;
+        int r = acOtaSend(e, offsetof(AcOta, data), 3000, 2);   // it checks the whole image now
+        if (r != 1) { snprintf(s_acOtaMsg, sizeof s_acOtaMsg, "%s", r < 0 ? "no answer at the end" : (const char *)s_acOtaAck.msg); s_acOtaErr = s_acOtaMsg; }
+      }
+      Serial.printf("Gauge board update: %s (%lu bytes)\n", s_acOtaErr ? s_acOtaErr : "done", (unsigned long)s_acOtaSent);
+      s_acOtaOn = false;
+    }
+    else if (u.status == UPLOAD_FILE_ABORTED) {
+      AcOta a; memset(&a, 0, sizeof a); a.op = AC_OTA_ABORT; acOtaSend(a, offsetof(AcOta, data), 150, 2);
+      s_acOtaErr = "upload cut off"; s_acOtaOn = false;
+    }
   });
   server.on("/aircore/cmd", HTTP_GET, []() {   // mac=AA:BB:..&g=0&op=N&a=..&b=..
     AcCmd c; memset(&c, 0, sizeof c); c.magic = AC_CMD_MAGIC;

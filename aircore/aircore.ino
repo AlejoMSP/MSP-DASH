@@ -12,7 +12,7 @@
 #include "aircore.h"
 #include "aircore_link.h"
 
-#define AIRCORE_BUILD 12
+#define AIRCORE_BUILD 13
 #define PWM_HZ_DEFAULT 20000  // above hearing, so the coils do not whine (the D1 Mini may need lower: "pwm" command)
 static uint32_t s_pwmHz = PWM_HZ_DEFAULT;
 static uint8_t s_slow = 1;    // 1 = slow decay (brake between pulses, the default), 0 = fast decay: "decay" command
@@ -42,6 +42,8 @@ static uint8_t s_slow = 1;    // 1 = slow decay (brake between pulses, the defau
   #include <WiFi.h>
   #include <esp_now.h>
   #include <esp_wifi.h>
+  #include <Update.h>
+  #define AC_HAS_OTA 1   // firmware updates through the hub (ESP32 builds)
   #include <Preferences.h>
   #define GAUGES 2
   static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -134,7 +136,21 @@ static void cfgLoad() {
 static volatile bool s_cmdNew = false;
 static AcCmd s_cmdRx;
 static uint8_t s_myMac[6];
+#if AC_HAS_OTA
+static volatile bool s_otaPending = false;   // one piece waiting for loop() (the hub sends the next only after the answer)
+static AcOta s_otaRx;
+static bool s_otaOn = false;
+static uint32_t s_otaNext = 0, s_otaLastMs = 0;
+#endif
 static void handlePacket(const uint8_t *d, int len) {
+#if AC_HAS_OTA
+  if (len >= (int)offsetof(AcOta, data) && ((const AcOta *)d)->magic == AC_OTA_MAGIC) {
+    if (memcmp(((const AcOta *)d)->mac, s_myMac, 6) || s_otaPending) return;   // not for us, or still busy: the hub retries
+    memset(&s_otaRx, 0, sizeof s_otaRx); memcpy(&s_otaRx, d, len < (int)sizeof s_otaRx ? len : sizeof s_otaRx);
+    s_otaPending = true;
+    return;
+  }
+#endif
   if (len >= (int)sizeof(AcCmd) && ((const AcCmd *)d)->magic == AC_CMD_MAGIC) {   // from the hub's Stock gauges page
     const AcCmd *c = (const AcCmd *)d;
     static const uint8_t all[6] = { 255, 255, 255, 255, 255, 255 };
@@ -216,6 +232,71 @@ static void sendRaw(const uint8_t *d, int len) {
   if (r == 0) s_stSent++; else s_stFail++;
 }
 static uint16_t s_lastSeq = 0;   // the last command applied (so the hub page can tell it arrived)
+#if AC_HAS_OTA
+static void otaAck(uint8_t op, bool ok, const char *msg) {
+  AcOtaAck a; memset(&a, 0, sizeof a); a.magic = AC_OTA_ACK_MAGIC; a.op = op; a.ok = ok; a.next = s_otaNext;
+  strncpy(a.msg, msg ? msg : "", sizeof a.msg - 1);
+  sendRaw((const uint8_t *)&a, sizeof a);
+}
+static const char *otaRefusal() {   // same rule as the hub and the screens: not with the engine running or the car moving
+  bool sim; float rpm = 0, vss = 0; bool hasR = false, hasV = false;
+  LOCK(); sim = s_sim;
+  for (int g = 0; g < GAUGES; g++) {
+    if (G[g].sig == LINK_SIG_RPM && s_has[g]) { hasR = true; rpm = s_val[g]; }
+    if (G[g].sig == LINK_SIG_VSS && s_has[g]) { hasV = true; vss = s_val[g]; }
+  }
+  UNLOCK();
+  if (sim) return NULL;
+  if (hasR && rpm > 0) return "engine running";
+  if (hasV && vss > 3) return "car moving";
+  return NULL;
+}
+static void otaService() {
+  uint32_t now = millis();
+  if (s_otaOn && now - s_otaLastMs > 15000) { Update.abort(); s_otaOn = false; Serial.println("Update: nothing from the hub for 15 s, stopped (old firmware kept)"); }
+  if (!s_otaPending) return;
+  AcOta p; memcpy(&p, &s_otaRx, sizeof p);
+  s_otaLastMs = now;
+  switch (p.op) {
+    case AC_OTA_BEGIN: {
+      const char *no = otaRefusal();
+      if (no) { otaAck(p.op, false, no); break; }
+      if (s_otaOn) Update.abort();
+      s_otaNext = 0;
+      s_otaOn = Update.begin(p.total ? p.total : UPDATE_SIZE_UNKNOWN);
+      Serial.printf("Update from the hub: %s\n", s_otaOn ? "started" : Update.errorString());
+      otaAck(p.op, s_otaOn, s_otaOn ? "started" : Update.errorString());
+      break;
+    }
+    case AC_OTA_DATA:
+      if (!s_otaOn) { otaAck(p.op, false, "not started"); break; }
+      if (p.offset == s_otaNext && p.len <= AC_OTA_CHUNK) {
+        if (Update.write(p.data, p.len) != p.len) { otaAck(p.op, false, Update.errorString()); Update.abort(); s_otaOn = false; break; }
+        s_otaNext += p.len;
+        if ((s_otaNext / AC_OTA_CHUNK) % 500 == 0) Serial.printf("Update: %lu bytes\n", (unsigned long)s_otaNext);
+      }
+      otaAck(p.op, true, "");   // a repeat or a gap: the answer says where to go on from
+      break;
+    case AC_OTA_END: {
+      bool ok = s_otaOn && (!p.total || p.total == s_otaNext) && Update.end(true);
+      const char *why = !s_otaOn ? "not started" : (p.total && p.total != s_otaNext) ? "size does not match" : ok ? "restarting" : Update.errorString();
+      Serial.printf("Update: %s\n", why);
+      otaAck(p.op, ok, why);
+      if (!ok && s_otaOn) Update.abort();
+      s_otaOn = false;
+      s_otaPending = false;
+      if (ok) { delay(300); ESP.restart(); }
+      return;
+    }
+    case AC_OTA_ABORT:
+      if (s_otaOn) Update.abort();
+      s_otaOn = false; otaAck(p.op, true, "stopped");
+      Serial.println("Update stopped by the hub (old firmware kept)");
+      break;
+  }
+  s_otaPending = false;
+}
+#endif
 static void sendStatus(int g) {
   AcStatus st; memset(&st, 0, sizeof st);
   st.magic = AC_STATUS_MAGIC; st.build = AIRCORE_BUILD; st.gauge = g; st.gauges = GAUGES; st.sig = G[g].sig;
@@ -413,6 +494,9 @@ void setup() {
 void loop() {
   static uint32_t last = 0; static String line;
   while (Serial.available()) { char ch = Serial.read(); if (ch == '\n' || ch == '\r') { command(line); line = ""; } else if (line.length() < 60) line += ch; }
+#if AC_HAS_OTA
+  otaService();   // a firmware piece from the hub, if one is waiting
+#endif
   uint32_t now = millis();
   bool heard = s_lastRx && now - s_lastRx < LOST_MS;
   static uint32_t lastSt = 0; static uint8_t stG = 0; bool stNow = false;
@@ -436,6 +520,9 @@ void loop() {
       s_rateT0 = now; s_rateRx0 = s_rx;
       if (s_rate < RATE_MIN) lost = true;   // a trickle: most likely the wrong channel
     }
+#if AC_HAS_OTA
+    if (s_otaOn) lost = false;   // never leave the hub's channel in the middle of an update
+#endif
     if (lost && (s_scans == 0 || now - s_hopMs >= HUNT_MS)) {   // start a scan: at once after start-up, then at most every HUNT_MS
       s_scans++; s_scanCh = 1; s_bestN = 0; s_bestCh = s_ch; setChannel(1); s_hopMs = now; s_scanRx0 = s_rx;
     }

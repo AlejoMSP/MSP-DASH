@@ -107,6 +107,22 @@ mark; with fewer it uses zero and span.
 The current calibration is in `aircore/calibration.txt` (see below): send it back with `configure.ps1` after a
 factory reset or a reflash. Angles depend on how the coils are wired: after rewiring a gauge, calibrate it again.
 
+## Updating over the air (aircore 13 and hub 77 on)
+
+The gauge board has no Wi-Fi of its own: the hub takes the new firmware and passes it on over ESP-NOW, 200 bytes at a
+time, each piece confirmed. The board checks the whole image before it restarts into it; a cut-off or failed update
+leaves the old firmware running. Refused while the engine runs or the car moves (simulator data does not count).
+Takes 1 to 2 minutes. The calibration is kept.
+
+```powershell
+cls
+git pull origin main
+.\tools\build-aircore.ps1 -Upload
+```
+
+Or on the hub's Stock gauges page: Firmware, choose the .bin (build\aircore\aircore.ino.bin), the update password,
+Update. The first time (a board on build 12 or older) it still has to go over USB: `.\tools\build-aircore.ps1 -Port COM6`.
+
 ## Saving and restoring the calibration (configure.ps1)
 
 `aircore/calibration.txt` holds the board's settings as serial commands (PWM, decay, and per gauge: strength, needle

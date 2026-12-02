@@ -2,8 +2,9 @@
 # Run from anywhere: paths are found from this script's folder. The build goes to build\aircore in the repo.
 #   .\tools\build-aircore.ps1 -Port COM6            build and upload
 #   .\tools\build-aircore.ps1 -Port COM6 -Monitor   then open the serial monitor
+#   .\tools\build-aircore.ps1 -Upload             build and send it through the hub (aircore 13 or later on the board, hub 77)
 #   .\tools\build-aircore.ps1                       build only
-param([string]$Port = "", [switch]$Monitor)
+param([string]$Port = "", [switch]$Monitor, [switch]$Upload, [string]$Mac = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $sketch = Join-Path $root "aircore"
@@ -11,6 +12,20 @@ $build = Join-Path $root "build\aircore"
 $fqbn = "esp32:esp32:esp32"
 & arduino-cli compile --clean --fqbn $fqbn --build-path $build $sketch
 if ($LASTEXITCODE -ne 0) { Write-Host "Build FAILED" -ForegroundColor Red; exit 1 }
+if ($Upload) {   # over the air: the hub passes it on over ESP-NOW (1 to 2 minutes, engine off)
+  . (Join-Path $PSScriptRoot "boards.ps1")
+  $hub = Get-HubAddress
+  $pw = ""
+  $cfg = Join-Path $root "esp32-input\wifi_config.h"   # the hub's update password
+  if (Test-Path $cfg) { $m = Select-String -Path $cfg -Pattern '^\s*#define\s+OTA_PASSWORD\s+"([^"]*)"' | Select-Object -First 1; if ($m) { $pw = $m.Matches[0].Groups[1].Value } }
+  $bin = Join-Path $build "aircore.ino.bin"
+  $url = "http://$hub/aircore/update?pw=" + [uri]::EscapeDataString($pw); if ($Mac) { $url += "&mac=$Mac" }
+  Write-Host "Sending to the gauge board through the hub ($hub): 1 to 2 minutes..."
+  $r = & curl.exe -s -H "Expect:" --max-time 300 -w " HTTP %{http_code}" -F "firmware=@$bin" $url
+  Write-Host $r
+  if ($r -notmatch "HTTP 200") { exit 1 }
+  exit 0
+}
 if ($Port) {
   & arduino-cli upload -p $Port --fqbn $fqbn --input-dir $build $sketch
   if ($LASTEXITCODE -ne 0) { exit 1 }

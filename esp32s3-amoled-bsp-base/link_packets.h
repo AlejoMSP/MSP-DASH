@@ -167,3 +167,24 @@ typedef struct __attribute__((packed)) {
   float a, b;
   uint16_t seq, pad;                          // the hub sends each command 3 times; the board applies a seq once
 } AcCmd;
+
+// ---- gauge board firmware update through the hub (hub 77 / aircore 13) ----
+// The hub takes the .bin over HTTP and passes it on over ESP-NOW in 200-byte pieces, one at a time: each is confirmed
+// (AcOtaAck.next = the next offset the board wants) before the next goes. The board checks the image at the end and
+// only then restarts into it; anything else leaves the old firmware running. Not on the ESP8266 build.
+#define AC_OTA_MAGIC     0x4D53414Fu   // "MSAO" hub -> board
+#define AC_OTA_ACK_MAGIC 0x4D53414Bu   // "MSAK" board -> hub
+enum { AC_OTA_BEGIN = 1, AC_OTA_DATA = 2, AC_OTA_END = 3, AC_OTA_ABORT = 4 };
+#define AC_OTA_CHUNK 200
+typedef struct __attribute__((packed)) {
+  uint32_t magic; uint8_t mac[6]; uint8_t op, pad;
+  uint32_t offset;   // DATA: where this piece goes
+  uint32_t total;    // END: the image size (BEGIN: 0 = not known yet)
+  uint16_t len; uint8_t data[AC_OTA_CHUNK];
+} AcOta;
+typedef struct __attribute__((packed)) {
+  uint32_t magic; uint8_t op, ok;    // the op this answers, 1 = done
+  uint32_t next;                     // the next offset the board wants
+  char msg[32];                      // why not (ok = 0), or progress
+} AcOtaAck;
+
