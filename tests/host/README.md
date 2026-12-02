@@ -41,6 +41,7 @@ the C++ tests the real `screen_clock.cpp` and `custom_slots_screen.cpp`. GitHub 
 
 - `test_ota_guard.cpp`: no firmware update over WiFi while the engine runs or the car moves (ECU or GPS speed); the simulator never blocks one; the update password (right, wrong, missing). Build: `g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_ota_guard.cpp`
 - `test_link_pair.cpp`: a screen listens to one hub only: paired by the first data packet, every other sender ignored (data, commands, network details), unpair and a new hub, the pairing loaded at start; no OTA_PASSWORD set = none asked. Build: `g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_link_pair.cpp`
+- `test_sd_file_name.cpp`: the SD page's download and upload take only a plain file name in the card's top folder (no `../`, slashes, quotes or line breaks); the board's own log names pass. Build: `g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_sd_file_name.cpp`
 
 ## Seeing what LVGL draws
 

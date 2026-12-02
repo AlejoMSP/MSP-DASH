@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 8; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 248**, **hub 76**.
+Current builds: **screens 249**, **hub 76**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 

@@ -22,6 +22,7 @@
 #include "gauge_app.h"
 #include "gauge_config.h"
 #include "sd_storage.h"
+#include "sd_file_name.h"   // /sd/download and /sd/upload: a plain file name only
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include "link_packets.h"
@@ -1200,8 +1201,8 @@ R"rawliteral(
       status.textContent = "Uploading...";
       const formData = new FormData();
       formData.append("file", file);
-      await fetch("/sd/upload", { method: "POST", body: formData });
-      status.textContent = "Upload complete.";
+      const r = await fetch("/sd/upload", { method: "POST", body: formData });
+      status.textContent = r.ok ? "Upload complete." : await r.text();
       refresh();
     });
     refresh();
@@ -2064,6 +2065,7 @@ void web_monitor_init(void) {
       return;
     }
     String filename = request->getParam("file")->value();
+    if (!sd_file_name_ok(filename.c_str())) { request->send(400, "text/plain", "Not a file name on the SD card"); return; }
     char fullpath[300];
     snprintf(fullpath, sizeof(fullpath), "%s/%s", SD_MOUNT_POINT, filename.c_str());
 
@@ -2102,13 +2104,18 @@ void web_monitor_init(void) {
     request->send(response);
   });
 
+  static bool s_uploadNameBad = false;   // the last upload's file name was refused (sd_file_name.h)
   server.on("/sd/upload", HTTP_POST,
     [](AsyncWebServerRequest *request) {
-      request->send(200, "text/plain", "OK");
+      if (s_uploadNameBad) request->send(400, "text/plain", "Not saved: use a plain file name (no folders, no quotes)");
+      else request->send(200, "text/plain", "OK");
     },
     [](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
       static FILE *s_uploadFile = NULL;
       if (index == 0) {
+        if (s_uploadFile) { fclose(s_uploadFile); s_uploadFile = NULL; }   // an earlier upload that broke off
+        s_uploadNameBad = !sd_file_name_ok(filename.c_str());
+        if (s_uploadNameBad) return;
         char fullpath[300];
         snprintf(fullpath, sizeof(fullpath), "%s/%s", SD_MOUNT_POINT, filename.c_str());
         s_uploadFile = fopen(fullpath, "wb");
