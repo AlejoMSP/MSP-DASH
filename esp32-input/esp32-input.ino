@@ -19,6 +19,7 @@
 #include "hub_buttons.h"      // every button: digital or on a resistor ladder, one action each (Buttons page)
 #include <WiFi.h>
 #include <ESPmDNS.h>
+#include <AsyncUDP.h>
 #include <WebServer.h>
 #include <Update.h>
 #include <esp_now.h>
@@ -57,7 +58,7 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 77
+#define INPUT_BUILD 78
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -1872,6 +1873,7 @@ void setup() {
   // Same rule as the screens: join the home network if it's there (ESP-NOW then shares its channel),
   // otherwise skip it and park on the car channel.
   WiFi.mode(WIFI_STA);
+  { char hn[32]; mdns_host("hub", hn); WiFi.setHostname(hn); }   // the router lists it as msp-dash-hub
 #ifdef HUB_IP
   { IPAddress ip, gw, mk; ip.fromString(HUB_IP);
 #ifdef HUB_GW
@@ -1899,6 +1901,14 @@ void setup() {
   if (s_wifiUp) {   // answer to msp-dash-hub.local on the home network
     char host[32]; mdns_host("hub", host);
     if (MDNS.begin(host)) { MDNS.addService("http", "tcp", 80); Serial.printf("Name on the network: %s.local\n", host); }
+  }
+  {   // answer the build scripts' broadcast search, on any network (home or its own)
+    static AsyncUDP s_disc;
+    if (s_disc.listen(DISCOVER_PORT)) s_disc.onPacket([](AsyncUDPPacket &p) {
+      if (p.length() >= 8 && !memcmp(p.data(), DISCOVER_ASK, 8)) {
+        char r[64]; int n = discover_reply("hub", "hub", INPUT_BUILD, r, sizeof r); p.write((const uint8_t *)r, n);
+      }
+    });
   }
   if (!s_wifiUp) {
     WiFi.setAutoReconnect(false);

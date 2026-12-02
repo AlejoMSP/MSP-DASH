@@ -1,5 +1,5 @@
 {
-  "_note": "Optional. Copy to tools/boards.json only to override how the scripts find the boards. Normally the hub is found as msp-dash-hub.local and the screens through the hub's board list.",
+  "_note": "Optional. Copy to tools/boards.json only to override how the scripts find the boards. Normally the scripts find every board by a broadcast search; use this only if that fails (another network, a firewall).",
   "hub": "msp-dash-hub.local",
   "screens": ["msp-dash-left.local", "msp-dash-center.local", "msp-dash-right.local"]
 }

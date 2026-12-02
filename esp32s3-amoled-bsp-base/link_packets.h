@@ -78,6 +78,23 @@ typedef struct __attribute__((packed)) {
 #define HUBNET_MIN_LEN (int)offsetof(HubNetPacket, apIp)   // what an older hub sends
 // Network name each board answers to on the home network (mDNS): "msp-dash-" + its name in lower case, letters and
 // digits only ("Left" -> msp-dash-left.local, the hub -> msp-dash-hub.local). The build scripts find boards by it.
+// Finding the boards on the home network (hub 78 / screens 271): a PC broadcasts "MSPDASH?" to UDP port DISCOVER_PORT;
+// every hub and screen answers "MSPDASH <kind> <name> <build>" (kind = hub or screen; its address is the sender's).
+// Needs nothing from the router, unlike the .local names.
+#define DISCOVER_PORT 47474
+#define DISCOVER_ASK "MSPDASH?"
+static inline int discover_reply(const char *kind, const char *name, int build, char *out, int n) {
+  int k = 0; const char *parts[2] = { kind, name };
+  const char *p = "MSPDASH "; while (*p && k < n - 1) out[k++] = *p++;
+  for (int j = 0; j < 2; j++) {
+    for (const char *q = parts[j]; q && *q && k < n - 1; q++) out[k++] = (*q == ' ') ? '_' : *q;
+    if (k < n - 1) out[k++] = ' ';
+  }
+  char b[12]; int bl = 0; unsigned v = build < 0 ? 0u : (unsigned)build;
+  do { b[bl++] = (char)('0' + v % 10); v /= 10; } while (v && bl < 11);
+  while (bl && k < n - 1) out[k++] = b[--bl];
+  out[k] = 0; return k;
+}
 static inline void mdns_host(const char *name, char out[32]) {
   const char *pre = "msp-dash-"; int n = 0;
   while (*pre) out[n++] = *pre++;

@@ -30,6 +30,12 @@ int main() {
     mdns_host("Rear Left!", h); CHECK(!strcmp(h, "msp-dash-rear-left"), "spaces become one dash, other signs dropped");
     mdns_host("", h); CHECK(!strcmp(h, "msp-dash"), "no name: msp-dash");
     mdns_host("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", h); CHECK(strlen(h) <= 31, "fits 31 characters"); }
+  { char r[64];
+    discover_reply("screen", "Left", 271, r, sizeof r); CHECK(!strcmp(r, "MSPDASH screen Left 271"), "broadcast answer: MSPDASH screen Left 271");
+    discover_reply("hub", "hub", 78, r, sizeof r); CHECK(!strcmp(r, "MSPDASH hub hub 78"), "the hub's answer");
+    discover_reply("screen", "Rear Left", 5, r, sizeof r); CHECK(!strcmp(r, "MSPDASH screen Rear_Left 5"), "a space in a name becomes _ (one word per field)");
+    char t[12]; discover_reply("screen", "Left", 271, t, sizeof t); CHECK(strlen(t) == 11, "cut to the buffer, still ended");
+    CHECK(DISCOVER_PORT == 47474 && !strcmp(DISCOVER_ASK, "MSPDASH?"), "port and question as the scripts use them"); }
 printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }

@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 13, updated through the hub; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 249**, **hub 77**.
+Current builds: **screens 283**, **hub 78**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -64,7 +64,7 @@ Hub (it builds with a few files from the screen folder, listed in `esp32-input/s
 them in, builds, and with `-Upload` sends the result to the hub):
 
 Run these from the repo folder (wherever it is cloned); the scripts find everything relative to themselves and build
-into `build\` inside the repo. No fixed addresses: the scripts find the hub as `msp-dash-hub.local` and ask it which screens are online
+into `build\` inside the repo. No fixed addresses: the scripts find the boards with a broadcast search (`.\tools\find-boards.ps1` lists them), then ask the hub which screens are online
 (`.\tools\build-screens.ps1 -List` shows them). The boards take their addresses from the router. `tools\boards.json` is
 only for overriding (see `tools\boards.example.json`).
 

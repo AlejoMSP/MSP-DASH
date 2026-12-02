@@ -25,6 +25,7 @@
 #include "sd_file_name.h"   // /sd/download and /sd/upload: a plain file name only
 #include <WiFi.h>
 #include <ESPmDNS.h>
+#include <AsyncUDP.h>
 #include "link_packets.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
@@ -1682,6 +1683,16 @@ void web_monitor_factory_reset(void) {
 void web_monitor_init(void) {
   homeLoad();
   WiFi.mode(WIFI_STA);
+  { char nm[ESPNOW_NAME_LEN + 1], hn[32]; espnow_link_name(nm); mdns_host(nm, hn); WiFi.setHostname(hn); }   // msp-dash-left in the router
+  {   // answer the build scripts' broadcast search
+    static AsyncUDP s_disc;
+    if (s_disc.listen(DISCOVER_PORT)) s_disc.onPacket([](AsyncUDPPacket &p) {
+      if (p.length() >= 8 && !memcmp(p.data(), DISCOVER_ASK, 8)) {
+        char nm[ESPNOW_NAME_LEN + 1], r[64]; espnow_link_name(nm);
+        int n = discover_reply("screen", nm, FW_BUILD_NUMBER, r, sizeof r); p.write((const uint8_t *)r, n);
+      }
+    });
+  }
   {
     IPAddress ip, gw, mask, dns;
     if (netLoad(ip, gw, mask, dns)) {
