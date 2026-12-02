@@ -81,7 +81,9 @@ for each page, and that a failed save shows the board's own explanation.
   and the demo never crosses the DEFAULT warning thresholds.
 - `test_sim_logging.cpp`: the real `sd_logging.cpp` writing to a temp folder: each start condition (key on,
   running, moving, a sensor above/below a level), the stop delay, a new file per session and no empty files,
-  nothing while the simulator runs, bad settings refused, settings kept across a reboot, no SD card.
+  nothing while the simulator runs, bad settings refused, settings kept across a reboot, no SD card; and an .mlg
+  session read back byte by byte (header, the 89-byte fields with units and scale, rows, counter, 10 us timestamps,
+  each row's check byte, NaN for no data, the marker, a channel ticked mid-session left out of that file).
   Build: `g++ -std=c++17 -Istubs -I<sketch> -DSD_MOUNT_POINT='"/tmp/sdtest"' <sketch>/sd_logging.cpp test_sim_logging.cpp`
 - `test_logging_page.js`: the Logging page: start condition form, save, refusals, the channel ticks, alphabetical lists.
 - `test_speed_sensors.cpp`: the hub GPS reader (checksums, RMC/GGA, junk, the 5 Hz command). Build: `g++ -std=c++17 -I../../esp32-input test_speed_sensors.cpp`

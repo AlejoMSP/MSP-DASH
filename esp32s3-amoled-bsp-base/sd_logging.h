@@ -10,7 +10,8 @@ extern "C" {
 
 // When logging starts (chosen on the Log Channels page, saved in NVS). Like TunerStudio's log triggers:
 // logging starts when the condition becomes true and stops once it has been false for stop_delay_s seconds,
-// so a stop at a red light does not split the log. Each start opens a NEW file: log_1.csv, log_2.csv, ...
+// so a stop at a red light does not split the log. Each start opens a NEW file (named by the GPS date and time, or
+// log_1, log_2, ...), as MegaLogViewer binary (.mlg) or CSV.
 enum {
   LOG_START_KEY_ON = 0,   // the ECU is sending data (key on)
   LOG_START_RUNNING = 1,  // RPM above 400 (engine running)
@@ -22,12 +23,17 @@ enum {
 #define LOG_MOVING_MPH 2.0f
 #define LOG_STOP_DELAY_MAX 600
 
+// File format. CSV is 0 so settings made before the choice existed (and code that leaves it out) stay CSV;
+// a board with no saved settings starts with MLG.
+enum { LOG_FORMAT_CSV = 0, LOG_FORMAT_MLG = 1, LOG_FORMAT_COUNT };
+
 typedef struct {
   uint8_t mode;          // LOG_START_*
   uint8_t sig;           // LOG_START_SIGNAL: which signal
   bool above;            // LOG_START_SIGNAL: true = above the level, false = below
   float level;           // LOG_START_SIGNAL: the level, in the signal's units
   uint16_t stop_delay_s; // keep logging this long after the condition goes false (0..600)
+  uint8_t format;        // LOG_FORMAT_*: takes effect from the next file
 } SdLogTrigger;
 
 // Loads the trigger settings. Logging needs the SD card; without it nothing is written. Call once from setup().

@@ -1,14 +1,19 @@
 /*
   sd_logging.cpp
-  CSV logging to the SD card, with TunerStudio-style start conditions (sd_logging.h):
-  key on, engine running, moving, or a chosen signal above / below a level.
+  Logging to the SD card, as MegaLogViewer binary (.mlg) or CSV, with TunerStudio-style start conditions
+  (sd_logging.h): key on, engine running, moving, or a chosen signal above / below a level.
 
   - Logging starts when the condition becomes true and stops once it has been false for the stop delay,
     so a short stop does not split the log.
-  - Every start opens a NEW file: log_1.csv, log_2.csv, ... (the number is kept in NVS). No empty files
-    are left behind: a file is only made when logging actually starts.
-  - Rows every 500 ms, with the signals ticked on the Log Channels page. A signal with no live data leaves
-    its field empty (a 0.000 or a frozen value would look like a real reading).
+  - Every start opens a NEW file, named by the GPS date and time (2026-10-26_14-32-05.mlg) or numbered
+    (log_7.mlg; the number is kept in NVS). No empty files are left behind: a file is only made when logging
+    actually starts.
+  - Rows every 500 ms, with the signals ticked on the Log Channels page. The list is fixed when the file is made,
+    so ticking a channel mid-session takes effect from the next file (an .mlg row has a fixed length).
+  - A signal with no live data is an empty CSV field, or NaN in an .mlg (a 0.000 or a frozen value would look
+    like a real reading).
+  - .mlg columns: Time (s since the file started), each channel as a 32-bit float with its units, Marker.
+    CSV columns: millis, time (the GPS local time), the channels, marker. Format: mlg_log.h.
   - Never logs while the simulator runs (this board's or the hub's): the current file is closed at once.
   - Uses POSIX file I/O on the ESP-IDF VFS mount (sd_storage.cpp).
 */
@@ -18,7 +23,8 @@
 #include "sd_storage.h"
 #include "gauge_config.h"
 #include "simulator.h"
-#include "screen_clock.h"   // the hub's GPS date/time: file names and the time column
+#include "screen_clock.h"   // the hub's GPS date/time: file names, the time column, the .mlg start time
+#include "mlg_log.h"
 #include <Arduino.h>
 #include <Preferences.h>
 #include <stdio.h>
@@ -31,7 +37,7 @@
 
 static Preferences s_prefs;
 static bool s_prefsOpen = false;
-static SdLogTrigger s_trig = { LOG_START_RUNNING, SIG_TPS, true, 90.0f, 10 };
+static SdLogTrigger s_trig = { LOG_START_RUNNING, SIG_TPS, true, 90.0f, 10, LOG_FORMAT_MLG };
 static char s_logPath[300] = "";
 static bool s_logging = false;              // a file is open for this session
 static uint32_t s_lastTrueMs = 0;           // when the start condition was last true
@@ -42,8 +48,15 @@ static char s_status[96] = "Starting...";
 static volatile int s_pendingMark = 0;      // marker to write in the next row (0 = none)
 static volatile bool s_forced = false;       // race mode: logging on regardless of the start condition
 
+// this session's file: its format and channels, fixed when it was made
+static uint8_t s_fmt = LOG_FORMAT_MLG;
+static uint8_t s_chans[SIG_COUNT];
+static int s_nChans = 0;
+static uint32_t s_startMs = 0;
+static uint8_t s_mlgCounter = 0;
+
 static bool validTrigger(const SdLogTrigger *t) {
-  if (t->mode >= LOG_START_COUNT || t->stop_delay_s > LOG_STOP_DELAY_MAX) return false;
+  if (t->mode >= LOG_START_COUNT || t->stop_delay_s > LOG_STOP_DELAY_MAX || t->format >= LOG_FORMAT_COUNT) return false;
   if (t->mode == LOG_START_SIGNAL && (t->sig < 1 || t->sig >= SIG_COUNT || !isfinite(t->level))) return false;
   return true;
 }
@@ -57,6 +70,7 @@ void sd_logging_init(void) {
     t.above = s_prefs.getUChar("tabove", 1) != 0;
     t.level = s_prefs.getFloat("tlevel", 90.0f);
     t.stop_delay_s = s_prefs.getUShort("tstop", 10);
+    t.format = s_prefs.getUChar("tfmt", LOG_FORMAT_MLG);
     if (validTrigger(&t)) s_trig = t;
   }
   if (!sd_storage_is_mounted()) {
@@ -79,6 +93,7 @@ bool sd_logging_set_trigger(const SdLogTrigger *t) {
     s_prefs.putUChar("tabove", t->above ? 1 : 0);
     s_prefs.putFloat("tlevel", t->level);
     s_prefs.putUShort("tstop", t->stop_delay_s);
+    s_prefs.putUChar("tfmt", t->format);
   }
   return true;
 }
@@ -104,31 +119,88 @@ static bool conditionNow(void) {
   return false;
 }
 
+// Units and decimals for MegaLogViewer's channel list (the CSV header has names only).
+static const char *mlgUnits(int sig, int8_t *digits) {
+  *digits = 1;
+  switch (sig) {
+    case SIG_RPM: *digits = 0; return "rpm";
+    case SIG_CLT: case SIG_OILT: case SIG_IAT: case SIG_AMBT: return "F";
+    case SIG_EGT: *digits = 0; return "F";
+    case SIG_MAP: case SIG_OILP: case SIG_FUELP: return "psi";
+    case SIG_AFR: *digits = 2; return "AFR";
+    case SIG_FLEX: case SIG_TPS: case SIG_HUM: case SIG_FUEL: return "%";
+    case SIG_BATTV: *digits = 2; return "V";
+    case SIG_VSS: case SIG_GPS_SPD: return "mph";
+    case SIG_GPS_SATS: *digits = 0; return "";
+    case SIG_CLOCK: *digits = 0; return "min";
+    case SIG_GLAT: case SIG_GLONG: case SIG_GVERT: *digits = 2; return "g";
+    case SIG_YAW: return "deg/s";
+  }
+  if (sig >= SIG_FIRST_FLAG && sig < SIG_FIRST_FLAG + SIG_FLAG_COUNT) *digits = 0;   // on/off flags: 0 or 1
+  else *digits = 2;                                                                   // custom slots
+  return "";
+}
+
+// Writes the .mlg header and field list. Returns false if the card did not take all of it.
+static bool writeMlgHeader(FILE *f) {
+  int fields = s_nChans + 2;                                     // Time, the channels, Marker
+  uint16_t recLen = (uint16_t)(4 + 4 * s_nChans + 2);
+  uint32_t utc = 0; int16_t off = 0;
+  if (!screen_clock_now(&utc, &off)) utc = 0;                    // MegaLogViewer shows the start time when it is known
+  uint8_t b[MLG_FIELD_SIZE];
+  mlg_header(b, utc, (uint16_t)fields, recLen);
+  bool ok = fwrite(b, 1, MLG_HEADER_SIZE, f) == MLG_HEADER_SIZE;
+  mlg_field(b, MLG_U32, "Time", "s", 0.001f, 0.0f, 3, "MSP-DASH");   // ms since the file started
+  ok = ok && fwrite(b, 1, MLG_FIELD_SIZE, f) == MLG_FIELD_SIZE;
+  for (int i = 0; i < s_nChans; i++) {
+    int8_t dg; const char *u = mlgUnits(s_chans[i], &dg);
+    mlg_field(b, MLG_F32, gauge_config_signal_name((SignalId)s_chans[i]), u, 1.0f, 0.0f, dg, "MSP-DASH");
+    ok = ok && fwrite(b, 1, MLG_FIELD_SIZE, f) == MLG_FIELD_SIZE;
+  }
+  mlg_field(b, MLG_U16, "Marker", "", 1.0f, 0.0f, 0, "MSP-DASH");     // hub: press both buttons to put a number here
+  ok = ok && fwrite(b, 1, MLG_FIELD_SIZE, f) == MLG_FIELD_SIZE;
+  return ok;
+}
+
 static bool startSession(void) {
-  // Named by the date and time when the hub's GPS has given it ("2026-10-26_14-32-05.csv"), else numbered (log_7.csv).
+  s_fmt = s_trig.format;
+  const char *ext = s_fmt == LOG_FORMAT_MLG ? "mlg" : "csv";
+  // Named by the date and time when the hub's GPS has given it ("2026-10-26_14-32-05.mlg"), else numbered (log_7.mlg).
   char stamp[24];
-  if (screen_clock_text(1, stamp, sizeof stamp)) snprintf(s_logPath, sizeof(s_logPath), "%s/%s.csv", SD_MOUNT_POINT, stamp);
+  if (screen_clock_text(1, stamp, sizeof stamp)) snprintf(s_logPath, sizeof(s_logPath), "%s/%s.%s", SD_MOUNT_POINT, stamp, ext);
   else {
     int n = (s_prefsOpen ? s_prefs.getInt("session", 0) : 0) + 1;
     if (s_prefsOpen) s_prefs.putInt("session", n);
-    snprintf(s_logPath, sizeof(s_logPath), "%s/log_%d.csv", SD_MOUNT_POINT, n);
+    snprintf(s_logPath, sizeof(s_logPath), "%s/log_%d.%s", SD_MOUNT_POINT, n, ext);
   }
-  FILE *f = fopen(s_logPath, "w");
+  s_nChans = 0;
+  for (int sig = 1; sig < SIG_COUNT; sig++) if (gauge_config_is_log_enabled((SignalId)sig)) s_chans[s_nChans++] = (uint8_t)sig;
+
+  FILE *f = fopen(s_logPath, s_fmt == LOG_FORMAT_MLG ? "wb" : "w");
   if (!f) {
     const char *nm = strrchr(s_logPath, '/');
     snprintf(s_status, sizeof(s_status), "Could not create %s on the SD card", nm ? nm + 1 : s_logPath);
     RT_LOG("%s\n", s_status);
     return false;
   }
-  fprintf(f, "millis,time");
-  for (int sig = 1; sig < SIG_COUNT; sig++) {
-    if (!gauge_config_is_log_enabled((SignalId)sig)) continue;
-    fprintf(f, ",%s", gauge_config_signal_name((SignalId)sig));
+  bool ok = true;
+  if (s_fmt == LOG_FORMAT_MLG) ok = writeMlgHeader(f);
+  else {
+    fprintf(f, "millis,time");
+    for (int i = 0; i < s_nChans; i++) fprintf(f, ",%s", gauge_config_signal_name((SignalId)s_chans[i]));
+    fprintf(f, ",marker\n");   // hub: press both buttons to put a number here
   }
-  fprintf(f, ",marker\n");   // hub: press both buttons to put a number here
   fclose(f);
+  if (!ok) {
+    remove(s_logPath);
+    snprintf(s_status, sizeof(s_status), "Could not write the log header (SD card full?)");
+    RT_LOG("%s\n", s_status);
+    return false;
+  }
   s_logging = true;
-  s_lastRowMs = millis() - LOG_INTERVAL_MS;   // first row right away
+  s_mlgCounter = 0;
+  s_startMs = millis();
+  s_lastRowMs = s_startMs - LOG_INTERVAL_MS;   // first row right away
   RT_LOG("SD logging started: %s\n", s_logPath);
   return true;
 }
@@ -140,6 +212,30 @@ static void endSession(const char *why) {
 }
 
 static const char *fileName(void) { const char *p = strrchr(s_logPath, '/'); return p ? p + 1 : s_logPath; }
+
+static void writeMlgRow(FILE *f, uint32_t now, int mark) {
+  uint8_t v[4 + 4 * SIG_COUNT + 2], rec[sizeof v + MLG_RECORD_EXTRA];
+  uint32_t t = now - s_startMs;
+  mlg_be32(v, t);
+  for (int i = 0; i < s_nChans; i++) {
+    SignalId s = (SignalId)s_chans[i];
+    mlg_bef32(v + 4 + 4 * i, gauge_config_signal_has_data(s) ? gauge_config_signal_value(s) : NAN);
+  }
+  mlg_be16(v + 4 + 4 * s_nChans, (uint16_t)(mark > 0 && mark <= 65535 ? mark : 0));
+  size_t n = mlg_record(rec, s_mlgCounter++, (uint16_t)(t * 100u), v, (uint16_t)(4 + 4 * s_nChans + 2));
+  fwrite(rec, 1, n, f);
+}
+
+static void writeCsvRow(FILE *f, uint32_t now, int mark) {
+  char when[24]; screen_clock_text(0, when, sizeof when);   // "" while the time is not known
+  fprintf(f, "%lu,%s", (unsigned long)now, when);
+  for (int i = 0; i < s_nChans; i++) {
+    SignalId s = (SignalId)s_chans[i];
+    if (gauge_config_signal_has_data(s)) fprintf(f, ",%.3f", gauge_config_signal_value(s));
+    else fprintf(f, ",");
+  }
+  if (mark) fprintf(f, ",%d\n", mark); else fprintf(f, ",\n");
+}
 
 void sd_logging_loop(void) {
   if (!sd_storage_is_mounted()) { s_logging = false; s_isLoggingActive = false; return; }   // card gone: the session ends
@@ -169,16 +265,9 @@ void sd_logging_loop(void) {
 
   if (now - s_lastRowMs < LOG_INTERVAL_MS) return;
   s_lastRowMs = now;
-  FILE *f = fopen(s_logPath, "a");
+  FILE *f = fopen(s_logPath, s_fmt == LOG_FORMAT_MLG ? "ab" : "a");
   if (!f) return;
-  char when[24]; screen_clock_text(0, when, sizeof when);   // "" while the time is not known
-  fprintf(f, "%lu,%s", (unsigned long)now, when);
-  for (int sig = 1; sig < SIG_COUNT; sig++) {
-    if (!gauge_config_is_log_enabled((SignalId)sig)) continue;
-    if (gauge_config_signal_has_data((SignalId)sig)) fprintf(f, ",%.3f", gauge_config_signal_value((SignalId)sig));
-    else fprintf(f, ",");
-  }
   int mark = s_pendingMark; s_pendingMark = 0;
-  if (mark) fprintf(f, ",%d\n", mark); else fprintf(f, ",\n");
+  if (s_fmt == LOG_FORMAT_MLG) writeMlgRow(f, now, mark); else writeCsvRow(f, now, mark);
   fclose(f);
 }

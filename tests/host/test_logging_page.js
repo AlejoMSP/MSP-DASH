@@ -8,7 +8,7 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r =>
 const els = {};
 const el = id => els[id] || (els[id] = { id, textContent: "", innerHTML: "", value: "", style: {} });
 const posts = [];
-const board = { mode: 1, sig: 9, above: true, level: 90, stop_delay_s: 10,
+const board = { mode: 1, sig: 9, above: true, level: 90, stop_delay_s: 10, format: "csv",
   signals: [{ id: 1, name: "RPM" }, { id: 9, name: "Throttle Position" }, { id: 25, name: "Speed" }] };
 const ctx = {
   document: { getElementById: el }, window: {}, URLSearchParams, setInterval: () => 0, console,
@@ -25,7 +25,7 @@ vm.createContext(ctx); vm.runInContext(script + ";this.__ch=()=>channels;", ctx)
   await settle();
   console.log("1. loads");
   check(el("now").textContent === "Logging to log_7.csv", "shows what logging is doing: " + el("now").textContent);
-  check(el("tmode").value === "1" && el("tsig").value === "9" && el("tabove").value === "1" && el("tlevel").value === 90 && el("tstop").value === 10, "the saved start condition fills the form");
+  check(el("tmode").value === "1" && el("tsig").value === "9" && el("tabove").value === "1" && el("tlevel").value === 90 && el("tstop").value === 10 && el("tfmt").value === "csv", "the saved start condition fills the form");
   check(/Throttle Position/.test(el("tsig").innerHTML) && /Speed/.test(el("tsig").innerHTML), "the sensor list comes from the board");
   check(el("tsigbox").style.display === "none", "the sensor / level boxes are hidden unless 'a sensor' is chosen");
   el("tmode").value = "3"; vm.runInContext("showTrig()", ctx);
@@ -39,10 +39,10 @@ vm.createContext(ctx); vm.runInContext(script + ";this.__ch=()=>channels;", ctx)
   check(el("tsig").innerHTML.indexOf("Speed") < el("tsig").innerHTML.indexOf("Throttle"), "the sensor list is alphabetical");
 
   console.log("3. saving the start condition");
-  el("tsig").value = "9"; el("tabove").value = "1"; el("tlevel").value = "90"; el("tstop").value = "15";
+  el("tsig").value = "9"; el("tabove").value = "1"; el("tlevel").value = "90"; el("tstop").value = "15"; el("tfmt").value = "mlg";
   await vm.runInContext("saveTrig()", ctx);
   const p = posts.find(x => x.url === "/log-trigger");
-  check(p && p.body === "mode=3&sig=9&above=1&level=90&stop=15", "posts mode, sensor, above, level and stop delay: " + (p && p.body));
+  check(p && p.body === "mode=3&sig=9&above=1&level=90&stop=15&format=mlg", "posts mode, sensor, above, level, stop delay and file format: " + (p && p.body));
   check(el("tmsg").textContent === "Saved.", "says Saved");
   el("tsig").value = "0"; await vm.runInContext("saveTrig()", ctx);
   check(el("tmsg").textContent === "Not saved: Pick a sensor and type a level", "the board's reason is shown when it refuses: " + el("tmsg").textContent);

@@ -13,6 +13,8 @@
 #include <sstream>
 #include <string>
 #include <cmath>
+#include <cstring>
+#include <iterator>
 
 uint32_t g_fake_millis = 0;
 uint32_t millis() { return g_fake_millis; }
@@ -23,10 +25,11 @@ static float g_val[SIG_COUNT]; static bool g_has[SIG_COUNT];
 extern "C" {
 bool sim_is_active(void) { return g_simActive; }
 bool sd_storage_is_mounted(void) { return g_mounted; }
-bool gauge_config_is_log_enabled(SignalId s) { return s == SIG_RPM || s == SIG_CLT; }
+static bool g_logIat = false;   // ticked mid-session in section 10
+bool gauge_config_is_log_enabled(SignalId s) { return s == SIG_RPM || s == SIG_CLT || (g_logIat && s == SIG_IAT); }
 bool gauge_config_signal_has_data(SignalId s) { return s > 0 && s < SIG_COUNT && g_has[s]; }
 float gauge_config_signal_value(SignalId s) { return (s > 0 && s < SIG_COUNT) ? g_val[s] : 0; }
-const char *gauge_config_signal_name(SignalId s) { return s == SIG_RPM ? "RPM" : s == SIG_CLT ? "CLT" : "x"; }
+const char *gauge_config_signal_name(SignalId s) { return s == SIG_RPM ? "RPM" : s == SIG_CLT ? "CLT" : s == SIG_IAT ? "IAT" : "x"; }
 }
 
 static int pass = 0, fail = 0;
@@ -37,8 +40,9 @@ static int rows(const std::string &p) { std::ifstream f(p); std::string l; int n
 static void tick(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 50) { g_fake_millis += 50; sd_logging_loop(); } }
 static void set(SignalId s, float v) { g_val[s] = v; g_has[s] = true; }
 static void lose(SignalId s) { g_has[s] = false; }
+static uint8_t g_fmt = LOG_FORMAT_CSV;   // the format trig() saves (sections 1-9 check CSV files)
 static void trig(uint8_t mode, uint16_t stop, uint8_t sig = SIG_TPS, bool above = true, float level = 90) {
-  SdLogTrigger t = { mode, sig, above, level, stop }; CHECK(sd_logging_set_trigger(&t), "trigger accepted");
+  SdLogTrigger t = { mode, sig, above, level, stop, g_fmt }; CHECK(sd_logging_set_trigger(&t), "trigger accepted");
 }
 static void clean() { for (int i = 1; i < 30; i++) remove(P(i).c_str()); }
 
@@ -46,7 +50,9 @@ int main() {
   clean(); Preferences::wipeAll();
   sd_logging_init();
   { SdLogTrigger t; sd_logging_get_trigger(&t);
-    CHECK(t.mode == LOG_START_RUNNING && t.stop_delay_s == 10, "default: start when the engine runs, keep 10 s after"); }
+    CHECK(t.mode == LOG_START_RUNNING && t.stop_delay_s == 10, "default: start when the engine runs, keep 10 s after");
+    CHECK(t.format == LOG_FORMAT_MLG, "default format: MegaLogViewer (.mlg)");
+    t.format = LOG_FORMAT_CSV; CHECK(sd_logging_set_trigger(&t), "CSV chosen for sections 1-9"); }
 
   printf("1. engine running: no file at all until it starts\n");
   set(SIG_CLT, 190); set(SIG_RPM, 0); tick(3000);
@@ -115,14 +121,16 @@ int main() {
     b = before; b.mode = LOG_START_SIGNAL; b.sig = 0; CHECK(!sd_logging_set_trigger(&b), "sensor mode with no sensor refused");
     b = before; b.mode = LOG_START_SIGNAL; b.sig = SIG_COUNT; CHECK(!sd_logging_set_trigger(&b), "sensor number out of range refused");
     b = before; b.mode = LOG_START_SIGNAL; b.level = NAN; CHECK(!sd_logging_set_trigger(&b), "no level refused");
+    b = before; b.format = LOG_FORMAT_COUNT; CHECK(!sd_logging_set_trigger(&b), "unknown file format refused");
     SdLogTrigger after; sd_logging_get_trigger(&after);
     CHECK(after.mode == before.mode && after.sig == before.sig && after.stop_delay_s == before.stop_delay_s, "and the saved setting is unchanged"); }
 
   printf("8. the setting survives a reboot\n");
-  trig(LOG_START_SIGNAL, 30, SIG_TPS, true, 85.5f);
+  g_fmt = LOG_FORMAT_MLG; trig(LOG_START_SIGNAL, 30, SIG_TPS, true, 85.5f);
   sd_logging_init();
   { SdLogTrigger t; sd_logging_get_trigger(&t);
-    CHECK(t.mode == LOG_START_SIGNAL && t.sig == SIG_TPS && t.above && fabsf(t.level - 85.5f) < 0.01f && t.stop_delay_s == 30, "all five fields come back from NVS"); }
+    CHECK(t.mode == LOG_START_SIGNAL && t.sig == SIG_TPS && t.above && fabsf(t.level - 85.5f) < 0.01f && t.stop_delay_s == 30 && t.format == LOG_FORMAT_MLG, "all six fields come back from NVS (format too)"); }
+  g_fmt = LOG_FORMAT_CSV;
 
   printf("8b. with the hub's GPS clock: dated file names and a time column\n");
   { trig(LOG_START_KEY_ON, 0); lose(SIG_RPM); tick(200);
@@ -136,6 +144,75 @@ int main() {
     CHECK(r.find(",2026-10-26 14:32:0") != std::string::npos, "each row has the local time after millis");
     CHECK(std::string(sd_logging_status_text()).find("2026-10-26_14-32-0") != std::string::npos, "the status names the dated file");
     lose(SIG_RPM); tick(200); remove(fn.c_str()); }
+  printf("10. MegaLogViewer .mlg (read back byte by byte, as the format says, not with the writer's own code)\n");
+  { g_fmt = LOG_FORMAT_MLG; trig(LOG_START_KEY_ON, 0); lose(SIG_RPM); tick(200);
+    uint32_t clockAtStart = 0; int16_t off = 0; screen_clock_now(&clockAtStart, &off);
+    set(SIG_RPM, 2500); set(SIG_CLT, 185.5f); tick(100);
+    std::string st = sd_logging_status_text(); size_t at = st.find("Logging to ");
+    std::string name = at == std::string::npos ? "" : st.substr(at + 11);
+    CHECK(name.size() > 4 && name.substr(name.size() - 4) == ".mlg", "the new file is a .mlg");
+    std::string fn = std::string(SD_MOUNT_POINT) + "/" + name;
+    tick(1000);
+    g_logIat = true;                                   // a channel ticked mid-session: only from the next file
+    lose(SIG_CLT); CHECK(sd_logging_mark(7), "a marker while logging to an .mlg is accepted");
+    tick(500);
+    g_logIat = false; lose(SIG_RPM); tick(100);         // stop delay 0: the session ends
+    CHECK(!sd_logging_is_active(), "the .mlg session ended");
+
+    std::ifstream f(fn, std::ios::binary); std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const unsigned char *b = (const unsigned char *)s.data();
+    auto u16 = [&](size_t o) { return (unsigned)(b[o] << 8 | b[o + 1]); };
+    auto u32 = [&](size_t o) { return (uint32_t)b[o] << 24 | (uint32_t)b[o + 1] << 16 | (uint32_t)b[o + 2] << 8 | b[o + 3]; };
+    auto f32 = [&](size_t o) { uint32_t u = u32(o); float x; memcpy(&x, &u, 4); return x; };
+    auto str = [&](size_t o, size_t n) { std::string t((const char *)b + o, n); return t.substr(0, t.find('\0')); };
+    CHECK(s.size() > 24 && s.compare(0, 6, std::string("MLVLG\0", 6)) == 0, "starts with MLVLG and its end byte");
+    CHECK(s.size() > 24 && u16(6) == 2, "format version 2");
+    CHECK(s.size() > 24 && u32(8) >= clockAtStart && u32(8) <= clockAtStart + 5, "the start time from the hub's GPS clock (unix seconds)");
+    CHECK(s.size() > 24 && u32(12) == 0, "no info section");
+    unsigned nf = s.size() > 24 ? u16(22) : 0, recLen = s.size() > 24 ? u16(20) : 0; size_t data = s.size() > 24 ? u32(16) : 0;
+    CHECK(nf == 4, "4 fields: Time, RPM, CLT, Marker (IAT, ticked mid-session, is not in this file)");
+    CHECK(data == 24 + 89 * 4, "data begins right after the 89-byte field list");
+    CHECK(recLen == 4 + 4 + 4 + 2, "row: Time u32, two f32 channels, Marker u16");
+    if (nf == 4 && data == 24 + 89u * 4 && s.size() >= data) {
+      size_t fd = 24;
+      CHECK(b[fd] == 4 && str(fd + 1, 34) == "Time" && str(fd + 35, 10) == "s" && fabsf(f32(fd + 46) - 0.001f) < 1e-9f && f32(fd + 50) == 0 && b[fd + 54] == 3,
+            "Time: U32 in ms shown as seconds (scale 0.001), 3 decimals");
+      fd += 89; CHECK(b[fd] == 7 && str(fd + 1, 34) == "RPM" && str(fd + 35, 10) == "rpm" && f32(fd + 46) == 1.0f && b[fd + 54] == 0, "RPM: F32, rpm, no decimals");
+      fd += 89; CHECK(b[fd] == 7 && str(fd + 1, 34) == "CLT" && str(fd + 35, 10) == "F" && b[fd + 54] == 1, "CLT: F32, F, 1 decimal");
+      CHECK(str(fd + 55, 34) == "MSP-DASH", "category MSP-DASH");
+      fd += 89; CHECK(b[fd] == 2 && str(fd + 1, 34) == "Marker", "Marker: U16");
+      size_t rl = recLen + 5, n = (s.size() - data) / rl;
+      CHECK((s.size() - data) % rl == 0, "the file is whole rows (no torn row)");
+      CHECK(n >= 4, "a row every 500 ms: at least 4 rows");
+      bool blocks = true, counters = true, stamps = true, sums = true, times = true, rpm = true, cltEarly = true;
+      int marks = 0, lastMark = -1; bool cltNanLast = false;
+      for (size_t i = 0; i < n; i++) {
+        size_t r = data + i * rl;
+        if (b[r] != 0) blocks = false;
+        if (b[r + 1] != (unsigned char)i) counters = false;
+        uint32_t t = u32(r + 4);
+        if (u16(r + 2) != ((t * 100u) & 0xFFFF)) stamps = false;
+        if (t != 500u * i) times = false;
+        unsigned char sum = 0; for (size_t k = 0; k < recLen; k++) sum = (unsigned char)(sum + b[r + 4 + k]);
+        if (b[r + 4 + recLen] != sum) sums = false;
+        if (f32(r + 8) != 2500.0f) rpm = false;
+        float clt = f32(r + 12); unsigned mk = u16(r + 16);
+        if (mk) { marks++; lastMark = (int)mk; }
+        if (i + 1 < n && clt != 185.5f) cltEarly = false;
+        if (i + 1 == n) cltNanLast = std::isnan(clt);
+      }
+      CHECK(blocks, "every block is a data block (type 0)");
+      CHECK(counters, "the rolling counter counts 0, 1, 2 ...");
+      CHECK(times, "Time is 0, 500, 1000 ... ms from the file's start");
+      CHECK(stamps, "each block's timestamp is that time in 10 us ticks (16 bits, wrapping)");
+      CHECK(sums, "each row's check byte is the 8-bit sum of its value bytes");
+      CHECK(rpm, "RPM 2500 in every row");
+      CHECK(cltEarly, "CLT 185.5 while it had data");
+      CHECK(cltNanLast, "CLT with no live data: NaN (not 0 or a frozen value)");
+      CHECK(marks == 1 && lastMark == 7, "marker 7 in exactly one row");
+    }
+    remove(fn.c_str()); g_fmt = LOG_FORMAT_CSV; }
+
   printf("9. no SD card\n");
   g_mounted = false; sd_logging_init(); clean();
   set(SIG_TPS, 99); tick(1000);

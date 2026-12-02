@@ -1237,10 +1237,11 @@ R"rawliteral(<div class="pad">
       <div class="lab">Level</div><input type="number" step="any" id="tlevel">
     </div>
     <div class="lab">Keep logging after it ends (seconds, 0 to 600)</div><input type="number" min="0" max="600" id="tstop">
+    <div class="lab">File format</div><select id="tfmt"><option value="mlg">MegaLogViewer (.mlg)</option><option value="csv">CSV (.csv, for spreadsheets)</option></select>
     <button onclick="saveTrig()">Save start condition</button>
     <div id="tmsg"></div>
   </div>
-  <p style="color:#888; font-size:0.9em;">Each time logging starts it makes a new file on the SD card (log_1.csv, log_2.csv, ...). Nothing is logged while the simulator runs.</p>
+  <p style="color:#888; font-size:0.9em;">Each time logging starts it makes a new file on the SD card, named by the GPS date and time (or log_1, log_2, ...). A new format or channel list applies from the next file. Nothing is logged while the simulator runs.</p>
   <h2>Channels</h2>
   <p style="text-align:center; color:#888; font-size:0.9em;">Choose which signals get written to the log - independent of what's shown on any display.</p>
   <div id="channels"></div>
@@ -1291,13 +1292,13 @@ R"rawliteral(
         t.signals.sort((a, b) => a.name.localeCompare(b.name));
         $("tsig").innerHTML = t.signals.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
         $("tmode").value = String(t.mode); $("tsig").value = String(t.sig); $("tabove").value = t.above ? "1" : "0";
-        $("tlevel").value = t.level; $("tstop").value = t.stop_delay_s;
+        $("tlevel").value = t.level; $("tstop").value = t.stop_delay_s; $("tfmt").value = t.format === "csv" ? "csv" : "mlg";
         showTrig(); trigLoaded = true;
       } catch (e) { $("tmsg").textContent = "Could not load the start condition - " + e.message; }
     }
     async function saveTrig() {
       if (!trigLoaded) { $("tmsg").textContent = "Not saved: the page has not finished loading."; return; }
-      const p = { mode: $("tmode").value, sig: $("tsig").value, above: $("tabove").value, level: $("tlevel").value, stop: $("tstop").value };
+      const p = { mode: $("tmode").value, sig: $("tsig").value, above: $("tabove").value, level: $("tlevel").value, stop: $("tstop").value, format: $("tfmt").value };
       try {
         const r = await fetch("/log-trigger", { method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: new URLSearchParams(p).toString() });
         const t = await r.text();
@@ -2122,7 +2123,7 @@ void web_monitor_init(void) {
   server.on("/log-trigger.json", HTTP_GET, [](AsyncWebServerRequest *request) {
     SdLogTrigger t; sd_logging_get_trigger(&t);
     JsonDocument doc;
-    doc["mode"] = t.mode; doc["sig"] = t.sig; doc["above"] = t.above; doc["level"] = t.level; doc["stop_delay_s"] = t.stop_delay_s;
+    doc["mode"] = t.mode; doc["sig"] = t.sig; doc["above"] = t.above; doc["level"] = t.level; doc["stop_delay_s"] = t.stop_delay_s; doc["format"] = t.format == LOG_FORMAT_MLG ? "mlg" : "csv";
     JsonArray arr = doc["signals"].to<JsonArray>();
     for (int sig = 1; sig < SIG_COUNT; sig++) {
       if (gauge_signal_is_flag(sig)) continue;   // on/off flags have no level
@@ -2143,6 +2144,10 @@ void web_monitor_init(void) {
     long stop = P("stop").toInt();
     if (stop < 0 || stop > LOG_STOP_DELAY_MAX) { request->send(400, "text/plain", "Keep logging must be 0 to 600 seconds"); return; }
     t.stop_delay_s = (uint16_t)stop;
+    if (P("format").length()) {   // left out (an older page): keep the current format
+      if (P("format") != "mlg" && P("format") != "csv") { request->send(400, "text/plain", "Format must be mlg or csv"); return; }
+      t.format = P("format") == "mlg" ? LOG_FORMAT_MLG : LOG_FORMAT_CSV;
+    }
     if (t.mode != LOG_START_SIGNAL && !(t.level == t.level)) t.level = 90.0f;   // the level only matters for "a sensor"
     if (!sd_logging_set_trigger(&t)) { request->send(400, "text/plain", "Pick a sensor and type a level"); return; }
     request->send(200, "text/plain", "OK");

@@ -8,7 +8,7 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 8; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 247**, **hub 74**.
+Current builds: **screens 248**, **hub 74**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -36,8 +36,8 @@ expanders, optional ADS1115 analog expanders, two page buttons, dash dimmer and 
 - 10 contrast-checked colour schemes, switchable live from a button.
 - Web editor with a live screen preview of each cell (caption, icon, sample value, colours), web dashboard,
   OTA updates.
-- SD logging on the center screen: start conditions (key on, RPM, speed, any sensor), log files named by the GPS
-  date and time, a time column, button log markers.
+- SD logging on the center screen, as MegaLogViewer binary (.mlg, the default) or CSV: start conditions (key on,
+  RPM, speed, any sensor), log files named by the GPS date and time, a time column, button log markers.
 - Clock gauge from the GPS time (12/24 hour).
 
 **Hub** (`esp32-input/`)
