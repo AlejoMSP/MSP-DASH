@@ -30,11 +30,24 @@ if ($Upload) {
   $cfg = Join-Path $sketch "wifi_config.h"
   if (Test-Path $cfg) { $m = Select-String -Path $cfg -Pattern '^\s*#define\s+OTA_PASSWORD\s+"([^"]*)"' | Select-Object -First 1; if ($m) { $pw = $m.Matches[0].Groups[1].Value } }
   $bad = 0
+  $want = (Select-String -Path (Join-Path $sketch "build_info.h") -Pattern 'FW_BUILD_NUMBER\s+(\d+)').Matches[0].Groups[1].Value
+  $check = @()
   foreach ($ip in $Ips) {
-    $u = "http://$ip/update?pw=" + [uri]::EscapeDataString($pw)
-    $r = & curl.exe -s -H "Expect:" --connect-timeout 10 -w " HTTP %{http_code}" -F "firmware=@$bin" $u
-    if ($r -match "HTTP 000") { Write-Host "$ip did not answer, trying once more in 3 s..." -ForegroundColor Yellow; Start-Sleep 3; $r = & curl.exe -s -H "Expect:" --connect-timeout 10 -w " HTTP %{http_code}" -F "firmware=@$bin" $u }
-    Write-Host "$ip -> $r"; if ($r -notmatch "HTTP 200") { $bad++ }
+    $r = & curl.exe -s -H "Expect:" --connect-timeout 10 -w " HTTP %{http_code}" -F "firmware=@$bin" ("http://$ip/update?pw=" + [uri]::EscapeDataString($pw))
+    Write-Host "$ip -> $r"
+    if ($r -match "HTTP 000") { $check += $ip }       # no reply: screens before 251 restart before answering; check below
+    elseif ($r -notmatch "HTTP 200") { $bad++ }
+  }
+  if ($check.Count) {   # see what they run now, instead of sending the file again
+    Write-Host "No reply from $($check -join ', '): checking their build in 10 s..."
+    Start-Sleep 10
+    $script:Found = $null
+    $now = @(Find-Boards)
+    foreach ($ip in $check) {
+      $b = $now | Where-Object { $_.ip -eq $ip } | Select-Object -First 1
+      if ($b -and $b.build -eq $want) { Write-Host "$ip -> updated, build $want" -ForegroundColor Green }
+      else { Write-Host "$ip -> NOT updated (build $(if ($b) { $b.build } else { 'unknown: not answering' }))" -ForegroundColor Red; $bad++ }
+    }
   }
   if ($bad) { exit 1 }
 }

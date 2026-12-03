@@ -2246,10 +2246,9 @@ void web_monitor_init(void) {
       AsyncWebServerResponse *response = request->beginResponse(ok ? 200 : 500, "text/plain", ok ? "OK" : "Update failed");
       response->addHeader("Connection", "close");
       request->send(response);
-      if (ok) {
-        delay(500); // let the response actually reach the browser before rebooting
-        ESP.restart();
-      }
+      // Restart from the loop a moment later, never here: a delay in this handler holds up the web task, so "OK" never
+      // went out and the scripts saw no answer (HTTP 000) although the update had worked.
+      if (ok) s_rebootAtMs = millis() + 800;
     },
     [](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
       if (index == 0) {
