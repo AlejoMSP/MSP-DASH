@@ -58,7 +58,7 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 78
+#define INPUT_BUILD 79
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----

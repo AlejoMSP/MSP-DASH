@@ -644,19 +644,38 @@ progress{width:100%;height:14px}
 <div class="card"><h3>Update the screens</h3>
 <p class="note">Pick the screens' .bin once (build\screens\esp32s3-amoled-bsp-base.ino.bin in the repo folder); it goes to every ticked screen, one after another. Each restarts and comes back with its new build.</p>
 <input type="file" id="sbin" accept=".bin"> <button id="sgo" onclick="updScreens()">Update ticked screens</button></div>
+<div class="card"><h3>Update the gauge board</h3>
+<p class="note">build\aircore\aircore.ino.bin in the repo folder. The hub passes it to the gauge board over ESP-NOW (1 to 2 minutes, engine off). Needs aircore build 13 or later on the board; older ones once over USB.</p>
+<input type="file" id="gbin" accept=".bin"> <button id="ggo" onclick="updGauges()">Update gauge board</button></div>
 <div class="card"><h3>Update the hub</h3>
 <p class="note">build\hub\esp32-input.ino.bin in the repo folder. The hub restarts at the end; this page comes back by itself.</p>
 <input type="file" id="hbin" accept=".bin"> <button id="hgo" onclick="updHub()">Upload</button><progress id="hp" max="100" value="0" style="display:none"></progress></div>
 <p class="note">The PowerShell flash commands still work and also build the firmware. Keep the boards powered during an update.</p>
 <script>
 const $=id=>document.getElementById(id),order=n=>({left:0,center:1,centre:1,middle:1,right:2})[(n||"").toLowerCase()]??3;
-let st={},scr=[],stat={},busy=false;
+let st={},scr=[],gb=[],stat={},busy=false;
 function render(){
  let h='<tr><td></td><td><b>Hub</b></td><td>'+(st.ip||"")+'</td><td>'+(st.build||"")+'</td><td><span class="chip ok">online</span></td><td>'+(stat.hub||"")+'</td></tr>';
  h+=scr.map(s=>'<tr><td><input type="checkbox" id="t_'+s.ip+'"'+(s.online?" checked":" disabled")+'></td><td><b>'+(s.name||"(no name)")+'</b></td><td>'+s.ip+'</td><td>'+s.build+'</td><td><span class="chip '+(s.online?"ok":"bad")+'">'+(s.online?"online":"offline")+'</span></td><td>'+(stat[s.ip]||'<a href="http://'+s.ip+'/update" target="_blank">update page</a>')+'</td></tr>').join("");
+ const now=Date.now();
+ h+=gb.map(g=>'<tr><td></td><td><b>Gauge board</b><br><span class="note">'+g.mac+'</span></td><td>via hub</td><td>'+g.build+'</td><td><span class="chip '+(g.age<5000?"ok":"bad")+'">'+(g.age<5000?"online":"not heard")+'</span></td><td>'+(stat["g"+g.mac]||"")+'</td></tr>').join("");
  const keep={};scr.forEach(s=>{const e=$("t_"+s.ip);if(e)keep[s.ip]=e.checked;});
  $("b").innerHTML=h;scr.forEach(s=>{const e=$("t_"+s.ip);if(e&&s.ip in keep&&s.online)e.checked=keep[s.ip];});}
-async function load(){try{st=await (await fetch("/state")).json();scr=await (await fetch("/screens.json")).json();scr.sort((a,b)=>order(a.name)-order(b.name));render();}catch(e){}}
+async function load(){try{st=await (await fetch("/state")).json();scr=await (await fetch("/screens.json")).json();scr.sort((a,b)=>order(a.name)-order(b.name));
+ try{const a=await (await fetch("/aircore.json")).json(),m={};(a.gauges||[]).forEach(g=>{if(!m[g.mac]||g.age<m[g.mac].age)m[g.mac]=g;});gb=Object.values(m);}catch(e){gb=[];}
+ render();}catch(e){}}
+function updGauges(){
+ const f=$("gbin").files[0];if(!f){alert("Pick the gauge board's .bin first");return;}
+ const live=gb.filter(g=>g.age<5000);if(!live.length){alert("No gauge board heard");return;}
+ if(!confirm("Update the gauge board with "+f.name+"? Takes 1 to 2 minutes."))return;
+ const g=live[0],k="g"+g.mac,before=g.build,fd=new FormData();fd.append("firmware",f,f.name);
+ const x=new XMLHttpRequest();busy=true;$("ggo").disabled=true;
+ x.upload.onprogress=e=>{if(e.lengthComputable){stat[k]="sending "+Math.round(e.loaded*100/e.total)+" %";render();}};
+ x.onload=async()=>{const ok=x.status===200;stat[k]=ok?"restarting...":'<span class="chip bad">'+x.responseText+'</span>';render();
+  if(ok){for(let i=0;i<20;i++){await sleep(2000);busy=false;await load();busy=true;const n=gb.find(y=>y.mac===g.mac);if(n&&n.age<5000&&n.build!==undefined){stat[k]='<span class="chip ok">done, build '+n.build+(n.build===before?' (same build)':'')+'</span>';break;}}}
+  busy=false;$("ggo").disabled=false;render();};
+ x.onerror=()=>{stat[k]='<span class="chip bad">upload failed</span>';busy=false;$("ggo").disabled=false;render();};
+ x.open("POST","/aircore/update?mac="+encodeURIComponent(g.mac)+"&pw="+encodeURIComponent($("otapw").value));x.send(fd);}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function updScreens(){
  const f=$("sbin").files[0];if(!f){alert("Pick the screens' .bin first");return;}

@@ -24,6 +24,15 @@ if ($Upload) {   # over the air: the hub passes it on over ESP-NOW (1 to 2 minut
   $r = & curl.exe -s -H "Expect:" --max-time 300 -w " HTTP %{http_code}" -F "firmware=@$bin" $url
   Write-Host $r
   if ($r -notmatch "HTTP 200") { exit 1 }
+  $want = (Select-String -Path (Join-Path $sketch "aircore.ino") -Pattern 'AIRCORE_BUILD\s+(\d+)').Matches[0].Groups[1].Value
+  Write-Host "Checking the gauge board's build in 10 s..."
+  Start-Sleep 10
+  try {
+    $a = Invoke-RestMethod -Uri "http://$hub/aircore.json" -TimeoutSec 5
+    $g = @($a.gauges | Where-Object { $_.age -lt 5000 }) | Select-Object -First 1
+    if ($g -and "$($g.build)" -eq $want) { Write-Host "Gauge board updated, build $want" -ForegroundColor Green }
+    else { Write-Host "Gauge board build is $(if ($g) { $g.build } else { 'unknown (not heard yet)' }), expected $want" -ForegroundColor Yellow }
+  } catch { Write-Host "Could not ask the hub for the gauge board's build" -ForegroundColor Yellow }
   exit 0
 }
 if ($Port) {
