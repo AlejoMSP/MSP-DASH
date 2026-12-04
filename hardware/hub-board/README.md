@@ -96,10 +96,9 @@ ESP32-S3 Super Mini; female headers for the two ESP32s (2 x 19, 2 x 9); 3 mm LED
 
 ```
 python3 tools/gen_hub_board.py place                     # board with parts, and hub-board.dsn for the router
-java -jar freerouting-2.0.1.jar --gui.enabled=false -de hub-board.dsn -do run.ses -mp 25 -mt 1
+java -jar freerouting-2.0.1.jar --gui.enabled=false -de hub-board.dsn -do run.ses -mp 40 -mt 1
 python3 tools/gen_hub_board.py finish hardware/hub-board/run.ses   # routes in, ground pours, DRC
 ```
 
-Freerouting 2.0.1 single-threaded (`-mt 1`): multi-threaded and 2.1.0 runs left connections out of the .ses. If DRC
-still lists unconnected pads, export a DSN from that board and route it once more (the second pass keeps the first
-pass's tracks and adds the rest); that is how this board's `hub-board.ses` was made.
+Freerouting 2.0.1, single-threaded (`-mt 1`), `-mp 40`: rev C routed in one pass with 0 unconnected pads. The power
+(1.5 mm) and coil (0.8 mm) widths go into the DSN as classes (`dsn_classes()` in the generator).
