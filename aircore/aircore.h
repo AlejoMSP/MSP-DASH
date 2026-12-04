@@ -108,3 +108,25 @@ static inline float aircore_lowpass(float now, float target, float dtS, float ta
 }
 #define AIRCORE_SMOOTH_MAX_MS 2000
 static inline float aircore_smooth_default(int isTach) { return isTach ? 120.0f : 300.0f; }
+
+// ---- factory reset button (aircore build 14) ----
+// Same steps as the hub: in the first 15 s after power-up hold the button 5 s, let go, press again within 10 s.
+// Feed it every loop; it returns AC_RST_ARMED once (time to let go), AC_RST_DO to wipe, AC_RST_CANCEL on a timeout.
+enum { AC_RST_NONE = 0, AC_RST_ARMED, AC_RST_DO, AC_RST_CANCEL };
+typedef struct { uint8_t state; uint32_t t; } AcReset;   // state 0 waiting, 1 held, 2 armed (let go), 3 released, 9 done
+static inline int ac_reset_step(AcReset *r, int down, uint32_t now) {
+  switch (r->state) {
+    case 0: if (now > 15000) { r->state = 9; return AC_RST_NONE; } if (down) { r->state = 1; r->t = now; } return AC_RST_NONE;
+    case 1: if (!down) { r->state = 0; return AC_RST_NONE; } if (now - r->t >= 5000) { r->state = 2; return AC_RST_ARMED; } return AC_RST_NONE;
+    case 2: if (!down) { r->state = 3; r->t = now; } return AC_RST_NONE;
+    case 3: if (now - r->t > 10000) { r->state = 9; return AC_RST_CANCEL; } if (down && now - r->t > 300) { r->state = 9; return AC_RST_DO; } return AC_RST_NONE;
+    default: return AC_RST_NONE;
+  }
+}
+// ---- status light: slow blink (1 a second) while the hub is heard, fast (5 a second) while it is not, on during
+// an update. Returns 1 for on.
+static inline int ac_led_on(int heard, int updating, uint32_t now) {
+  if (updating) return 1;
+  return heard ? (now % 1000) < 100 : (now % 200) < 100;
+}
+

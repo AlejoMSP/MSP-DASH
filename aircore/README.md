@@ -107,6 +107,20 @@ mark; with fewer it uses zero and span.
 The current calibration is in `aircore/calibration.txt` (see below): send it back with `configure.ps1` after a
 factory reset or a reflash. Angles depend on how the coils are wired: after rewiring a gauge, calibrate it again.
 
+## ESP32-S3 Super Mini (hub carrier board rev C)
+
+On the carrier board rev C the gauges run on an ESP32-S3 Super Mini, on a socket next to the hub, with both DRV8833s
+on the board. Tach IN1-IN4 on GPIO 1, 2, 3, 4; speedo on GPIO 5, 6, 7, 8 (the S3's 8 PWM channels). Status light on
+GPIO 9: a short blink each second while it hears the hub, 5 blinks a second while it does not, on during an update.
+Factory reset button on GPIO 10: in the first 15 s after power-up hold it 5 s, let go, press again within 10 s (also
+`factory reset` over serial). A reset clears the calibration too: `aircore\configure.ps1` puts `calibration.txt` back.
+
+```powershell
+cls
+.\tools\build-aircore.ps1 -S3 -Port COM7 -Monitor     # first time, over its USB-C
+.\tools\build-aircore.ps1 -S3 -Upload                 # after that, through the hub
+```
+
 ## Updating over the air (aircore 13 and hub 77 on)
 
 The gauge board has no Wi-Fi of its own: the hub takes the new firmware and passes it on over ESP-NOW, 200 bytes at a

@@ -58,7 +58,7 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 79
+#define INPUT_BUILD 80
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -1996,8 +1996,27 @@ static void hubSerial() {   // USB serial: "factory reset"
   }
 }
 
+// CAN light (carrier board rev C, GPIO 2): blinks about 10 times a second while frames come in, off when the bus is quiet.
+static int8_t s_ledUse = -1; static uint32_t s_ledN = 0, s_ledT = 0, s_ledSeen = 0; static bool s_ledOn = false;
+static void canLed() {
+  int8_t &use = s_ledUse; uint32_t &lastN = s_ledN, &lastT = s_ledT, &lastSeen = s_ledSeen; bool &on = s_ledOn;
+  uint32_t now = millis();
+  if (use < 0) {   // decided once, after the inputs and buttons are set up
+    if (now < 3000) return;
+    use = pinUser(PIN_CAN_LED, -1).length() || pin_map_role_at(g_pins, PIN_CAN_LED) >= 0 ? 0 : 1;
+    if (use) { pinMode(PIN_CAN_LED, OUTPUT); digitalWrite(PIN_CAN_LED, LOW); }
+  }
+  if (!use || now - lastT < 50) return;
+  lastT = now;
+  uint32_t n = s_canTotal;
+  if (n != lastN) { lastN = n; lastSeen = now; }
+  bool want = now - lastSeen < 200 ? !on : false;
+  if (want != on) { on = want; digitalWrite(PIN_CAN_LED, on ? HIGH : LOW); }
+}
+
 void loop() {
   rateStep();
+  canLed();
   hubFactoryButton();
   hubSerial();
   { static uint32_t lastBtn = 0; if (millis() - lastBtn >= 10) { lastBtn = millis(); handleButtons(); } }

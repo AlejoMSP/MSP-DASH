@@ -1,15 +1,17 @@
 # Builds the stock gauge board firmware (aircore, ESP32 DevKitC) and uploads it over USB.
 # Run from anywhere: paths are found from this script's folder. The build goes to build\aircore in the repo.
 #   .\tools\build-aircore.ps1 -Port COM6            build and upload
+#   .\tools\build-aircore.ps1 -S3 -Port COM7        the ESP32-S3 Super Mini on the carrier board (rev C); -S3 -Upload over the air
 #   .\tools\build-aircore.ps1 -Port COM6 -Monitor   then open the serial monitor
 #   .\tools\build-aircore.ps1 -Upload             build and send it through the hub (aircore 13 or later on the board, hub 77)
 #   .\tools\build-aircore.ps1                       build only
-param([string]$Port = "", [switch]$Monitor, [switch]$Upload, [string]$Mac = "")
+param([string]$Port = "", [switch]$Monitor, [switch]$Upload, [string]$Mac = "", [switch]$S3)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $sketch = Join-Path $root "aircore"
 $build = Join-Path $root "build\aircore"
-$fqbn = "esp32:esp32:esp32"
+$fqbn = "esp32:esp32:esp32"                                  # ESP32 DevKitC (the bench gauge board)
+if ($S3) { $fqbn = "esp32:esp32:esp32s3:CDCOnBoot=cdc"; $build = Join-Path $root "build\aircore-s3" }   # ESP32-S3 Super Mini on the carrier board rev C
 & arduino-cli compile --clean --fqbn $fqbn --build-path $build $sketch
 if ($LASTEXITCODE -ne 0) { Write-Host "Build FAILED" -ForegroundColor Red; exit 1 }
 if ($Upload) {   # over the air: the hub passes it on over ESP-NOW (1 to 2 minutes, engine off)

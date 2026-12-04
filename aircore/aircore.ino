@@ -12,7 +12,7 @@
 #include "aircore.h"
 #include "aircore_link.h"
 
-#define AIRCORE_BUILD 13
+#define AIRCORE_BUILD 14
 #define PWM_HZ_DEFAULT 20000  // above hearing, so the coils do not whine (the D1 Mini may need lower: "pwm" command)
 static uint32_t s_pwmHz = PWM_HZ_DEFAULT;
 static uint8_t s_slow = 1;    // 1 = slow decay (brake between pulses, the default), 0 = fast decay: "decay" command
@@ -73,6 +73,13 @@ static Gauge G[GAUGES] = {
   { "tach",   { 16, 17, 18, 19 }, LINK_SIG_RPM, {}, {}, 0, 120, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
   { "speedo", { 21, 22, 23, 25 }, LINK_SIG_VSS, {}, {}, 0, 300, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
 };
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+// ESP32-S3 Super Mini on the hub carrier board (rev C): tach IN1-IN4 on GPIO 1, 2, 3, 4; speedo on 5, 6, 7, 8.
+// The S3 has 8 PWM channels: exactly the 8 coil pins. Status light GPIO 9, reset button GPIO 10 (to ground).
+static Gauge G[GAUGES] = {
+  { "tach",   { 1, 2, 3, 4 }, LINK_SIG_RPM, {}, {}, 0, 120, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
+  { "speedo", { 5, 6, 7, 8 }, LINK_SIG_VSS, {}, {}, 0, 300, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
+};
 #else
 static Gauge G[GAUGES] = {
   { "tach",   { 3, 5, 7, 9 },     LINK_SIG_RPM, {}, {}, 0, 120, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
@@ -80,6 +87,20 @@ static Gauge G[GAUGES] = {
 };
 #endif
 
+// Status light and factory reset button (build 14). -1 = none on that board.
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  #define AC_LED_PIN 9
+  #define AC_RESET_PIN 10    // a button to ground on the carrier board (the Super Mini's own BOOT is not on a pin)
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+  #define AC_LED_PIN 2       // the DevKitC: GPIO 2 (an LED to ground, if fitted)
+  #define AC_RESET_PIN 0     // its BOOT button
+#elif defined(ESP8266)
+  #define AC_LED_PIN -1
+  #define AC_RESET_PIN -1
+#else
+  #define AC_LED_PIN 15      // S2 Mini's own LED
+  #define AC_RESET_PIN 0
+#endif
 static volatile float s_val[GAUGES];
 static volatile bool s_has[GAUGES], s_sim = false;
 static volatile uint32_t s_lastRx = 0, s_rx = 0;
@@ -400,9 +421,11 @@ static void help() {
   Serial.println("  tach point 2000 118           the 2000 mark at coil angle 118, typed in");
   Serial.println("  tach unpoint 2000 | clearpoints   remove one mark | all of them (back to zero / span)");
   Serial.println("  (same for speedo)   sweep     needle(s) end to end   defaults   factory settings");
+  Serial.println("  factory reset       clear every setting and the calibration, restart (or the reset button)");
   Serial.println("  pwm 2000                      coil PWM frequency, 100-40000 Hz (lower = steadier on the D1 Mini, may hum)");
   Serial.println("  decay slow | decay fast       how the coil current is driven between pulses (slow: stronger, steadier)");
 }
+static void factoryReset();
 static void command(String line) {
   line.trim(); line.toLowerCase();
   if (!line.length()) return;
@@ -410,6 +433,7 @@ static void command(String line) {
   if (line == "help") { help(); return; }
   if (line == "show") { show(); return; }
   if (line == "sweep") { sweep(); Serial.println("Sweep done"); return; }
+  if (line == "factory reset") { factoryReset(); return; }
   if (line == "defaults") { for (int g = 0; g < GAUGES; g++) { defaultsFor(G[g]); cfgSave(g); } Serial.println("Factory settings back"); return; }
   if (line == "decay slow" || line == "decay fast") {
     s_slow = line == "decay slow"; for (int g = 0; g < GAUGES; g++) cfgSave(g);
@@ -462,8 +486,41 @@ static void command(String line) {
   G[g].cfg = c; cfgSave(g); Serial.printf("%s %s = %g, saved\n", G[g].name, what.c_str(), v);
 }
 
+static void factoryReset() {   // every setting back to the start (calibration too: calibration.txt brings it back)
+  Serial.println("Factory reset: all settings cleared, restarting");
+#if defined(ESP8266)
+  for (int g = 0; g < GAUGES; g++) { defaultsFor(G[g]); aircore_points_clear(&G[g].pts); cfgSave(g); }
+#else
+  Preferences p; p.begin("aircore", false); p.clear(); p.end();
+#endif
+  delay(200); ESP.restart();
+}
+static void buttonAndLed(bool heard) {
+#if AC_RESET_PIN >= 0
+  static AcReset r = {};
+  int ev = ac_reset_step(&r, digitalRead(AC_RESET_PIN) == LOW, millis());
+  if (ev == AC_RST_ARMED) Serial.println("Factory reset? Let go of the button, then press it again within 10 s");
+  else if (ev == AC_RST_CANCEL) Serial.println("Factory reset cancelled");
+  else if (ev == AC_RST_DO) factoryReset();
+#endif
+#if AC_LED_PIN >= 0
+  bool upd = false;
+#if AC_HAS_OTA
+  upd = s_otaOn;
+#endif
+  static int8_t was = -1; int on = ac_led_on(heard, upd, millis());
+  if (on != was) { was = on; digitalWrite(AC_LED_PIN, on ? HIGH : LOW); }
+#endif
+}
+
 void setup() {
   Serial.begin(115200);
+#if AC_LED_PIN >= 0
+  pinMode(AC_LED_PIN, OUTPUT); digitalWrite(AC_LED_PIN, LOW);
+#endif
+#if AC_RESET_PIN >= 0
+  pinMode(AC_RESET_PIN, INPUT_PULLUP);
+#endif
   cfgLoad();
 #if defined(ESP8266)
   analogWriteFreq(s_pwmHz); analogWriteRange(PWM_FULL);
@@ -499,6 +556,7 @@ void loop() {
 #endif
   uint32_t now = millis();
   bool heard = s_lastRx && now - s_lastRx < LOST_MS;
+  buttonAndLed(heard);
   static uint32_t lastSt = 0; static uint8_t stG = 0; bool stNow = false;
   if (s_cmdNew) { AcCmd c; LOCK(); c = s_cmdRx; s_cmdNew = false; UNLOCK(); applyCmd(c); stNow = true; stG = c.gauge < GAUGES ? c.gauge : 0; }
   if (heard && (stNow || now - lastSt >= 500 / GAUGES)) { lastSt = now; sendStatus(stG); stG = (stG + 1) % GAUGES; }   // half a second per gauge

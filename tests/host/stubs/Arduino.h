@@ -59,6 +59,14 @@ static const int HIGH = 1, LOW = 0;
 
 #define INPUT_PULLUP 2
 void pinMode(int, int); int digitalRead(int);
+#ifndef OUTPUT
+#define OUTPUT 3
+#endif
+#ifndef HIGH
+#define HIGH 1
+#define LOW 0
+#endif
+inline void digitalWrite(int, int) {}
 typedef void (*TaskFunction_t)(void *); typedef void *TaskHandle_t;
 int xTaskCreatePinnedToCore(TaskFunction_t, const char *, uint32_t, void *, int, TaskHandle_t *, int);
 void vTaskDelay(int);

@@ -69,6 +69,22 @@ int main() {
         "update packets: same on both sides, a full piece fits one ESP-NOW frame");
   CHECK(offsetof(ac::AcStatus, pwmHz) == offsetof(AcStatus, pwmHz) && offsetof(ac::AcStatus, pv) == offsetof(AcStatus, pv) && offsetof(ac::AcCmd, a) == offsetof(AcCmd, a), "same layout");
   CHECK(ac::AC_OP_SPAN == AC_OP_SPAN && ac::AC_MODE_ANGLE == AC_MODE_ANGLE && AC_POINTS == AIRCORE_POINTS, "same command numbers; as many marks as the board keeps");
+  printf("9. factory reset button and status light\n");
+  { AcReset r = {}; int ev = 0; uint32_t t = 1000;
+    for (; t < 6100; t += 50) ev |= 1 << ac_reset_step(&r, 1, t);
+    CHECK(ev & (1 << AC_RST_ARMED), "held 5 s: armed");
+    ac_reset_step(&r, 0, t); t += 1000;
+    CHECK(ac_reset_step(&r, 1, t) == AC_RST_DO, "let go, pressed again within 10 s: reset"); }
+  { AcReset r = {}; for (uint32_t t = 1000; t < 4000; t += 50) ac_reset_step(&r, 1, t); ac_reset_step(&r, 0, 4000);
+    int ev = 0; for (uint32_t t = 4000; t < 9000; t += 50) ev |= 1 << ac_reset_step(&r, 1, t);
+    CHECK(!(ev & (1 << AC_RST_DO)) && !(ev & (1 << AC_RST_ARMED)), "held only 3 s, let go: starts over, nothing happens"); }
+  { AcReset r = {}; for (uint32_t t = 1000; t < 6100; t += 50) ac_reset_step(&r, 1, t); ac_reset_step(&r, 0, 6100);
+    CHECK(ac_reset_step(&r, 0, 17000) == AC_RST_CANCEL && ac_reset_step(&r, 1, 17100) == AC_RST_NONE, "no second press in 10 s: cancelled, then nothing"); }
+  { AcReset r = {}; int ev = 0; for (uint32_t t = 16000; t < 30000; t += 50) ev |= 1 << ac_reset_step(&r, 1, t);
+    CHECK(ev == 1, "after the first 15 s the button does nothing"); }
+  { int onH = 0, onL = 0; for (uint32_t t = 0; t < 2000; t++) { onH += ac_led_on(1, 0, t); onL += ac_led_on(0, 0, t); }
+    CHECK(onH == 200 && onL == 1000, "light: hub heard = short blink each second; not heard = 5 blinks a second");
+    CHECK(ac_led_on(1, 1, 500) == 1 && ac_led_on(0, 1, 150) == 1, "light on steady during an update"); }
   printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }
