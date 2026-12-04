@@ -80,7 +80,7 @@ hub's and the S3's 5 V pins each take 5 V through a 1N5819, so a USB cable and t
    TX GND), ADS1115 (VDD GND SCL SDA ADDR ALRT A0-A3), SN65HVD230 (3V3 GND CTX CRX; CANH CANL). Clones differ.
 4. **CAN termination:** fit JP1 only if this board is at one end of the bus. Many SN65HVD230 modules already carry a
    120 ohm resistor: remove it if the bus is terminated elsewhere.
-5. **GPS antenna:** SMA bulkhead jack in the enclosure's top wall, u.FL-to-SMA pigtail (about 10 cm) to the module.
+5. **GPS antenna:** SMA bulkhead jack in the enclosure's back wall, u.FL-to-SMA pigtail (about 10 cm) to the module.
 6. **Vibration:** a strap or a dab of neutral-cure silicone over each socketed ESP32.
 
 ## Parts not on a usual shopping list
