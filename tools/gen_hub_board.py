@@ -240,7 +240,7 @@ for i, (x, y) in enumerate(((4, 4), (194, 4), (4, 114), (172, 134))):
 # Module bodies above their pin rows (mm on the board): nothing else may sit under them. Drawn on the silkscreen.
 MODULES = [
     ("U5", EX, EY, EX + 24.13, EY + 21.59, "Adafruit MAX31856"),
-    ("U4", CCX - 3.69, CCY - 26.34, CCX + 11.31, CCY + 1.66, "CC1101 E07-M1101D, SMA to the back wall"),
+    ("U4", CCX - 3.69, CCY - 26.34, CCX + 11.31, CCY + 1.66, "CC1101, SMA out the back"),
     ("J6", MX, MY, MX + 45, MY + 25, "SG-IO-E017 MCP23017"),
     ("U13", 64, 81, 91.5, 99.5, "ADS1115 module"),
     ("U2", 147.5, 39, 165.3, 63.4, "Pololu D36V28F5"),
@@ -284,7 +284,9 @@ def build():
             sh = pcbnew.PCB_SHAPE(b); sh.SetShape(pcbnew.SHAPE_T_SEGMENT); sh.SetLayer(pcbnew.F_SilkS); sh.SetWidth(mm(0.15))
             sh.SetStart(P(ax, ay)); sh.SetEnd(P(bx, by)); b.Add(sh)
         tx = pcbnew.PCB_TEXT(b); tx.SetText(txt); tx.SetLayer(pcbnew.F_SilkS); tx.SetTextSize(pcbnew.VECTOR2I(mm(0.9), mm(0.9)))
-        tx.SetTextThickness(mm(0.15)); tx.SetPosition(P((x0_ + x1_) / 2, y0_ + 2.5)); b.Add(tx)
+        tx.SetTextThickness(mm(0.15)); tx.SetPosition(P((x0_ + x1_) / 2, (y0_ + y1_) / 2))   # in the middle, clear of the pins
+        if y1_ - y0_ > 1.5 * (x1_ - x0_): tx.SetTextAngleDegrees(90)                          # tall, narrow module: along it
+        b.Add(tx)
     # no copper under the ESP32's antenna (left end, past pin 1)
     ko = pcbnew.ZONE(b); ko.SetIsRuleArea(True); ko.SetDoNotAllowCopperPour(True); ko.SetDoNotAllowTracks(True); ko.SetDoNotAllowVias(True)
     ls = pcbnew.LSET(); ls.AddLayer(pcbnew.F_Cu); ls.AddLayer(pcbnew.B_Cu); ko.SetLayerSet(ls)
@@ -451,19 +453,22 @@ def finish(pcb, ses):
     for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
         z = pcbnew.ZONE(b); z.SetLayer(layer); z.SetNet(b.FindNet("GND"))
         z.SetLocalClearance(mm(0.4)); z.SetMinThickness(mm(0.3))
-        z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL); z.SetThermalReliefGap(mm(0.5)); z.SetThermalReliefSpokeWidth(mm(0.5))
+        z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)   # ground pads solid to the pour (no spokes, no starved thermals)
         ol = z.Outline(); ol.NewOutline()
         for x, y in ((0.5, 0.5), (W - 0.5, 0.5), (W - 0.5, H - 0.5), (0.5, H - 0.5)): ol.Append(mm(OX + x), mm(OY + y))
         b.Add(z)
     pcbnew.ZONE_FILLER(b).Fill(b.Zones())
     # labels: what plugs in where, on the silkscreen
     SHORT = LBL
+    import re as _re
+    for f in b.GetFootprints():   # small parts in dense rows: no reference text (the values and the module labels stay)
+        if _re.match(r"^(R\d+|D\d{2,}|C\d{2,}|H\d+)$", f.GetReference()): f.Reference().SetVisible(False)
     for f in b.GetFootprints():
         if f.GetReference() in SHORT:   # a short label on the silkscreen: what plugs in where
             v = f.Value(); v.SetText(SHORT[f.GetReference()]); v.SetLayer(pcbnew.F_SilkS); v.SetVisible(True)
             v.SetTextSize(pcbnew.VECTOR2I(mm(0.9), mm(0.9))); v.SetTextThickness(mm(0.15))
     t = pcbnew.PCB_TEXT(b); t.SetText("MSP-DASH hub carrier rev D"); t.SetLayer(pcbnew.F_SilkS)
-    t.SetTextSize(pcbnew.VECTOR2I(mm(1.5), mm(1.5))); t.SetTextThickness(mm(0.25)); t.SetPosition(P(40, 4)); b.Add(t)
+    t.SetTextSize(pcbnew.VECTOR2I(mm(1.5), mm(1.5))); t.SetTextThickness(mm(0.25)); t.SetPosition(P(85, 50)); b.Add(t)
     b.SetFileName(pcb); pcbnew.SaveBoard(pcb, b)
     rpt = os.path.join(OUT, "drc.rpt")
     pcbnew.WriteDRCReport(b, rpt, pcbnew.EDA_UNITS_MILLIMETRES, True)

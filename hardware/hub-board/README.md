@@ -110,8 +110,10 @@ None of these were measured against the real parts:
    15 cm) to the GT-U7.
 7. **Vibration:** a strap or a dab of neutral-cure silicone over the socketed DevKitC and modules.
 
-DRC leaves 3 courtyard overlaps on purpose (each module's own holes next to its own socket, and the MAX31856's + and -
-sockets 3.5 mm apart, its terminal pitch) and 3 thin ground connections (starved thermals): neither matters.
+DRC: 0 unconnected pads. Left on purpose: 3 courtyard overlaps (each module's own holes next to its own socket, and the
+MAX31856's + and - sockets 3.5 mm apart, its terminal pitch) and silkscreen notes (module outlines over their sockets,
+labels at the edge). Ground pads join the pour solid (no thermal spokes): a hotter iron for those joints. A newer KiCad
+also lists library-version warnings: the footprints in the board file are complete.
 
 ## Parts not on a usual shopping list
 
