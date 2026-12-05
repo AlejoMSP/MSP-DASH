@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /* Tests the pure-C warning-zone logic in gauge_style.h: which ranges of the scale are red / yellow, in what order. */
 #include "gauge_style.h"
 #include <stdio.h>

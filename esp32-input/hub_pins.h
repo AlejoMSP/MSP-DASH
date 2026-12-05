@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // hub_pins.h - EVERY GPIO the hub uses, in one place. Each function ("role") has a default GPIO; the Inputs page can
 // move a role to another GPIO (saved, applied at the next start). docs/HUB_PINS.md lists the defaults with their
 // terminals, and tests/host/test_hub_pins.js fails if the two disagree. Pure C: host-tested.

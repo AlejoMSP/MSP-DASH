@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Builds the screen firmware (esp32s3-amoled-bsp-base) and, with -Upload, sends it over Wi-Fi to the screens.
 # Run from anywhere: paths are found from this script's folder. The build goes to build\screens in the repo (git-ignored).
 #   .\tools\build-screens.ps1                                  build only

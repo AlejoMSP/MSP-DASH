@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's /oled page (hub_pages.h OLED_HTML) with a fake hub: lamp rows, warning / danger, inputs, saving, live status.
 const vm = require('vm'), { hubScript } = require('./hub_page.js');
 let pass = 0, fail = 0; const check = (c, m) => { if (c) pass++; else { fail++; console.log("  FAIL:", m); } };

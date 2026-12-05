@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Drives the hub's /custom page (esp32-input/hub_pages.h) with a fake hub: the list, the editor, the live preview
 // (its JS decoder must match custom_can_decode() in custom_slots.h) and what Save sends.
 const fs = require('fs'), path = require('path'), vm = require('vm');

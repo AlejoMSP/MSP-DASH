@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # The browser/page tests use extract_page.js to assemble each page from web_monitor.cpp + web_theme.h. This proves that
 # assembly is the same as what the REAL C++ compiler produces: it compiles web_monitor.cpp (against the stand-in
 # libraries), makes it print every page, and compares byte for byte.

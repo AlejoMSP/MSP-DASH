@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # configure.ps1 - send a saved calibration to the gauge board over USB serial, or save the board's current one.
 #   Apply (default): powershell -ExecutionPolicy Bypass -File configure.ps1 -Port COM6
 #   Save:            powershell -ExecutionPolicy Bypass -File configure.ps1 -Port COM6 -Save

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // OLED pages (esp32-input/oled_pages.h): each page type draws, the lamp takeover, the defaults.
 // Build: g++ -std=c++17 -I../../esp32-input test_oled_pages.cpp   (writes opage_*.pbm previews to the temp folder)
 #include <filesystem>

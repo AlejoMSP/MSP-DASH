@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Builds the hub firmware (esp32-input) and, with -Upload, sends it over WiFi (with OTA_PASSWORD from its wifi_config.h).
 # Copies the files it shares with the screens into the hub folder first (the list is esp32-input/shared_files.txt, also
 # used by tests/host/hub_typecheck.sh; the copies are git-ignored), so the build can never pick up a stale copy.

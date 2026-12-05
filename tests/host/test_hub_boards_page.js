@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's Board status page (BOARDS_HTML) with a fake hub: the hub's card, screens left to right, warning colours,
 // an older screen without stats, an offline screen.
 const vm = require('vm'), { hubScript, hubPage } = require('./hub_page.js');

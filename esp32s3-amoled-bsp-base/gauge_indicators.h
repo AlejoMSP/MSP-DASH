@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef GAUGE_INDICATORS_H
 #define GAUGE_INDICATORS_H
 

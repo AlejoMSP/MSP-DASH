@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Builds the stock gauge board firmware (aircore, ESP32 DevKitC) and uploads it over USB.
 # Run from anywhere: paths are found from this script's folder. The build goes to build\aircore in the repo.
 #   .\tools\build-aircore.ps1 -Port COM6            build and upload

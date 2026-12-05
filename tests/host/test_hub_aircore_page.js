@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's Stock gauges page (AIRCORE_HTML) with a fake gauge board: cards per board and gauge, live values,
 // the marks table, and each control sending the right command.
 const vm = require('vm'), { hubScript, hubPage } = require('./hub_page.js');

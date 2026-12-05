@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   Headless test for INDICATOR PAGES in gauge_app.c: the REAL file against LVGL 8.4.
       ./test_indicator_page layout | states | pixels | nav

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // color_presets.h - the 10 gauge colour sets, shared by the screen firmware (the hub's "Color scheme" button
 // action sends a preset number) and the gauge editor (web_monitor.cpp keeps the same list in JavaScript; a test
 // checks they match). Each: needle, ticks/dial, background, 0xRRGGBB.

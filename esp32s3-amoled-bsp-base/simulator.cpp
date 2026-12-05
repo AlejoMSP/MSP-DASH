@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   simulator.cpp - see simulator.h for the safety rules.
 */

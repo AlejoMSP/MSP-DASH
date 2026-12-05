@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Compile check of the air-core gauge sketch (aircore/) against the PC stubs. Run from tests/host.
 T=$(mktemp -d)
 (echo '#include <Arduino.h>'; cat ../../aircore/aircore.ino) > $T/main.cpp

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's ECU detection (esp32-input/web_monitor.h): which ECU is talking, from the CAN IDs heard in the last 2 s.
 // Build: g++ -std=c++17 -Istubs -I../../esp32-input test_hub_ecu.cpp
 #include "Arduino.h"

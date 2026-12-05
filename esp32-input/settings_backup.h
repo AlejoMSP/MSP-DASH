@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // settings_backup.h - settings export / restore and factory reset, for the screens and the hub (factory setup).
 // The same file is in esp32-input/ (tests/host/test_settings_backup.cpp checks the two match).
 //

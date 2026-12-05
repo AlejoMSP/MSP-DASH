@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // A stand-in for the board's web server, for looking at the pages in a real browser on a PC.
 //   node mock_board.js [port]      then open http://localhost:8080/
 // Serves the real pages (assembled by extract_page.js) plus believable data. Needs the 'ws' package.

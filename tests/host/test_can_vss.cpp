@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Speed from rusEFI: BASE1 (0x201) byte 6 is VehicleSpeed in kph (docs/rusefi.dbc); the dash shows mph.
 // Uses the real decoder (can_parsing.h). Build: g++ -std=c++17 -Istubs -I../../esp32-input -I../../esp32s3-amoled-bsp-base test_can_vss.cpp
 #include "Arduino.h"

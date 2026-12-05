@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Finding the boards for the build scripts. No fixed addresses:
 #   1. tools\boards.json, if you made one (optional override: "hub", "screens")
 #   2. a broadcast search: "MSPDASH?" to UDP port 47474; the hub (78 on) and screens (271 on) answer with their name and

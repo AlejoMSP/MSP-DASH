@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // oled_panel.h (hub) - the warning-light panel on the 0.96" SSD1306 OLED: up to 8 lamps in a 4 x 2 grid, each an icon
 // (oled_icons.h, the same numbers as the screens' icons) lit by a signal. No Arduino calls: host-tested
 // (tests/host/test_oled_panel.cpp). The SSD1306 driver is oled_ssd1306.h.

@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Compile check of the hub sketch (esp32-input) against host stubs: catches C++ errors before Daniel compiles it.
 # Copies the shared headers in the same way the flash command does. Run from tests/host.
 set -e

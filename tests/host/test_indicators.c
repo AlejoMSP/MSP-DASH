@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /* Tests the pure-C lamp logic in gauge_indicators.h: the on/off rule (hysteresis, no data, flags) and the layout. */
 #include "gauge_indicators.h"
 #include <stdio.h>

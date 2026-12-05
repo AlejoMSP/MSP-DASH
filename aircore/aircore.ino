@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // aircore.ino - drives the stock NB Miata tach and speedo (air-core gauges) from the MSP-DASH hub's data.
 // Boards:
 //   Wemos D1 Mini (ESP8266), fqbn esp8266:esp8266:d1_mini: ONE gauge per board (type "role tach" or "role speedo"

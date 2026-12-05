@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // espnow_link.cpp - see espnow_link.h.
 #include "simulator.h"
 #include "screen_clock.h"

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // hub_inputs.h - the hub's configurable inputs (Inputs page): up to 16, each on a hub GPIO, an MCP23017 pin or an
 // ADS1115 channel, set up as a switch (an on/off sensor) or an analog sensor (a preset or your own calibration).
 // Buttons live on the Buttons page since hub 53 (hub_buttons.h); an IN_BUTTON input saved before that moves there. Switches and sensors fill a custom sensor slot (SIG_C1..C16), so gauges, OLED lamps and logging can use

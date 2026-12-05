@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Tests the REAL sd_logging.cpp: the start conditions (key on / running / moving / a sensor level), the stop delay,
 // a new file per session, NO rows while the simulator runs, and the settings checks and storage.
 #include "Arduino.h"

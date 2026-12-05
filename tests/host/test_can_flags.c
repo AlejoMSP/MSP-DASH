@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   Tests the ECU on/off status flag decoder (can_flags.h) two ways:
     1. hand-written frames: every flag alone, all on, all off, other bytes ignored, wrong id / short frame ignored

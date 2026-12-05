@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // imu_mpu6050.h (hub) - a minimal MPU6050 driver on the OLED's I2C bus (no library to install).
 // Wiring: VCC 3.3 V (L6), GND, SDA GPIO 5 (R15), SCL GPIO 15 (R21); AD0 open = address 0x68 (to 3.3 V = 0x69).
 // Ranges: +/-8 g (4096 counts per g), +/-500 deg/s (65.5 counts per deg/s), its own filter at 21 Hz.

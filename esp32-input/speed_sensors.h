@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // speed_sensors.h (hub) - the GPS reader, kept free of Arduino calls so the host tests can check it
 // (tests/host/test_speed_sensors.cpp).
 //   - GPS (GT-U7, NEO-6M compatible, NMEA at 9600 baud on GPIO 16/17): reads RMC (speed, fix) and GGA (satellites).

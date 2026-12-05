@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // gps_time.h - date and time from the hub's GPS, shared by the hub (sends it) and the screens (log file names and
 // timestamps). Pure C: host-tested (tests/host/test_gps_time.cpp). The hub copies this file.
 #pragma once

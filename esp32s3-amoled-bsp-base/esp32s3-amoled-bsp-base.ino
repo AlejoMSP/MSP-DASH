@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   esp32s3-amoled-bsp-base
   Multi-page gauge cluster on the round AMOLED, built on Waveshare's own

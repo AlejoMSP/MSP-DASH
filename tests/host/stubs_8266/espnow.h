@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 #include <stdint.h>
 #define ESP_NOW_ROLE_SLAVE 2

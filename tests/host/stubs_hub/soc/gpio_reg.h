@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 #include <stdint.h>
 #define GPIO_IN_REG 0

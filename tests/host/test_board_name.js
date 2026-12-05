@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The board's name on every page: the shared script in PH_CLOSE (web_theme.h) puts it next to MSP-DASH in the header
 // and at the front of the browser tab title, so with three screens open you can tell which one you are on.
 const vm = require('vm');

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"

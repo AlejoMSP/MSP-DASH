@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Pulls one hub page (esp32-input/hub_pages.h) as the compiler joins it: its raw-string pieces plus the HUB_NAV /
 // HUB_NAV_STYLE macros between them. hubPage(name) -> HTML; hubScript(name) -> the page's own <script>.
 const fs = require('fs'), path = require('path');

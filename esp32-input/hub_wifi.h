@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // hub_wifi.h - the hub's own Wi-Fi network (hub 57 on), so the phone and laptop reach its pages in the car.
 // Mode: when the home network is not found (default), always, or off. Set on the Setup page, used from the next start.
 // The network sits on the ESP-NOW channel the screens use (CAR_CHANNEL away from home, the home network's channel at

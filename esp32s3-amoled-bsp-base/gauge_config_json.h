@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef GAUGE_CONFIG_JSON_H
 #define GAUGE_CONFIG_JSON_H
 

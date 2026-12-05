@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's Backup page (BACKUP_HTML) with a fake hub and screens: export collects the hub and every online screen
 // into one file; restore sends each ticked part to its board (screens first, the hub last), a screen part onto a
 // different screen without its name / network lines, and shows each board's answer.

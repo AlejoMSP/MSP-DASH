@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   web_monitor.cpp
   Stage 1 of the wireless-configuration plan: WiFi AP + a live gauge

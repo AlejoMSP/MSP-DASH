@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /* Tests the pure-C helpers in gauge_style.h for default scales, caption sizes and the vertical position. */
 #include "gauge_style.h"
 #include <stdio.h>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // One design for the whole site (hub 55 / build 217): every hub page and every screen page has the side menu (a menu
 // button on narrow screens), the shared base look, the iPhone-safe viewport, and no iPhone bezel. Plus the Dashboard's
 // quick controls, the page made for the phone.

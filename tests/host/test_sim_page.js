@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Drives the HUB's /simulator page script (pulled straight out of esp32-input/hub_pages.h) with a fake hub.
 // The simulator moved from the screens to the hub in screen build 162 / hub build 15.
 const fs = require('fs');

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Settings every gauge cell has in the gauge editor: the template (scale and warning) per signal,
 // caption size, units text, gauge position (centre / top / bottom) and, in the display editor only, the caption on the dial face.
 const fs = require('fs');

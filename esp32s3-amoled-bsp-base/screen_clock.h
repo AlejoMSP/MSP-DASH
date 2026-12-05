@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // screen_clock.h - the date and time on a screen, from the hub's GPS (MST1 packets, gps_time.h). Runs on from
 // millis() between packets; unknown until the first one arrives after boot.
 #pragma once

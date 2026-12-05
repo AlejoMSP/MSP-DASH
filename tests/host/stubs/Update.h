@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 #include "Arduino.h"
 #define UPDATE_SIZE_UNKNOWN 0xFFFFFFFF

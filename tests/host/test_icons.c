@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The gauge icon fonts (gauge_icons.h, made by tools/icons/make_icons.py): every icon is really in every size, so the
 // screen draws a symbol and not an empty box. Build: see tests/host/README.md (needs LVGL's font code).
 #include "gauge_icons.h"

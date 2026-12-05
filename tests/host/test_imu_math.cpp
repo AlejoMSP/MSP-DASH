@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's accelerometer math (esp32-input/imu_math.h): mounting axes, the zero, signs a driver expects, smoothing.
 // Build: g++ -std=c++17 -I../../esp32-input test_imu_math.cpp
 #include "imu_math.h"

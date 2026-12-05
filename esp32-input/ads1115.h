@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // ads1115.h (hub) - ADS1115 16-bit 4-channel ADCs on the I2C bus (no library), as analog "pins" 140..155 (hub_pins.h).
 // Up to 4 boards: ADDR to GND = 0x48 (board 1), VDD = 0x49, SDA = 0x4A, SCL = 0x4B. VDD 3.3 V; inputs 0 to 3.3 V (never
 // above VDD + 0.3 V: 5 V and 12 V signals through a divider). Range +/-4.096 V, 860 samples/s, single-shot, against GND.

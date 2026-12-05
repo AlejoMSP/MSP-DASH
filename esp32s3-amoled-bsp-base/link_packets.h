@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // link_packets.h - the ESP-NOW packets shared by the screens and the hub.
 // The hub build copies this file from here (see PREREQUISITES.md), so both sides always use the same layout.
 #pragma once

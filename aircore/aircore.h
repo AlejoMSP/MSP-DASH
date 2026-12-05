@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // aircore.h - the maths for the stock NB tach and speedo (air-core gauges), driven by an ESP32-S2 Mini through two
 // DRV8833 boards. Pure C: host-tested (tests/host/test_aircore.cpp).
 //

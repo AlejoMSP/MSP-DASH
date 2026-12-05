@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef WEB_MONITOR_H
 #define WEB_MONITOR_H
 

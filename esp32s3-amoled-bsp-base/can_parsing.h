@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef CAN_PARSING_H
 #define CAN_PARSING_H
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Includes web_monitor.cpp itself so the pages are assembled by the real C++ compiler, then prints each one.
 #include "web_monitor.cpp"
 #include <cstdio>

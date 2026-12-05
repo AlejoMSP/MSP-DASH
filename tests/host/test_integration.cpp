@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // End-to-end: REAL simulator.cpp -> REAL gauge_config.cpp (defaults, staleness) -> REAL gauge_app.c -> LVGL, on a PC.
 #include "Arduino.h"
 #include "Preferences.h"

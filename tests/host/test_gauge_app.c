@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   Headless test for gauge_app.c: the REAL file, compiled unmodified against
   LVGL 8.4 on this machine, with only the functions it expects from other

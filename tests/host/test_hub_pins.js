@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's pins: the roles in esp32-input/hub_pins.h (with their default GPIO and terminal) and docs/HUB_PINS.md must
 // agree, no default GPIO or terminal may be used twice, each default must be able to do its job, and no hub source may
 // use a pin number that is not from hub_pins.h.

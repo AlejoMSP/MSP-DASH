@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Extra Arduino/ESP32 declarations the hub sketch uses, for hub_typecheck.sh only (compile check, never linked).
 #pragma once
 #include <Arduino.h>

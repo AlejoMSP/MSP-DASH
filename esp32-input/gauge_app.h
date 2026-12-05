@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // gauge_app.h (hub) - stand-in for the screen's gauge_app.h: only the signal values the CAN decoder writes.
 // The decoder itself (can_parsing.h, can_flags.h, gauge_config.h) is copied in from esp32s3-amoled-bsp-base at
 // compile time (see PREREQUISITES.md) so there is one copy of it in the repo.

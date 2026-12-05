@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // oled_ssd1306.h (hub) - a minimal SSD1306 128x64 I2C driver (no library to install): init, contrast, send a buffer.
 // Wiring: VCC 3.3 V (L6), GND, SDA GPIO 5 (R15), SCL GPIO 15 (R21). Address 0x3C (0x3D on some modules).
 #pragma once

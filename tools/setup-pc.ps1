@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # setup-pc.ps1 - installs everything this project needs on a Windows PC. Safe to run again: it skips what is there.
 #   powershell -ExecutionPolicy Bypass -File tools\setup-pc.ps1                 boards (git, arduino-cli, ESP32 core, libraries)
 #   ... -File tools\setup-pc.ps1 -Hardware                                      + KiCad, Python, Java (board design, Freerouting)

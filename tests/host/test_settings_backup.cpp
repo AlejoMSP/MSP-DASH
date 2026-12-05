@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Settings backup (settings_backup.h): hex, one line's check, a whole restore's check (nothing written if one line is
 // wrong), and that the hub's copy matches the screens'. Build: g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_settings_backup.cpp
 #include "settings_backup.h"

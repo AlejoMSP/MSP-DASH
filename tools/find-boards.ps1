@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Lists every MSP-DASH board on this network (broadcast search; hub 78 and screens 271 on).
 #   .\tools\find-boards.ps1
 . (Join-Path $PSScriptRoot "boards.ps1")

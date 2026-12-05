@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef BUILD_INFO_H
 #define BUILD_INFO_H
 

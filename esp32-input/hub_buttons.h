@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // hub_buttons.h - every button the hub reads, set up on the Buttons page (hub 53 on). Up to 24 buttons:
 //   digital: one button on a hub GPIO or an MCP23017 pin, active LOW or HIGH;
 //   ladder:  several buttons on ONE analog pin (GPIO 32-39 or an ADS1115 channel), each through its own resistor, so

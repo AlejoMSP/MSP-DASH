@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // custom_slots_screen.cpp - the screen side of the custom sensor slots (custom_slots.h).
 // Values arrive in the hub's data packet (espnow_link.cpp). Names, units, decimals and the template scale arrive in
 // the hub's "MSN1" packets; they are kept in NVS so the gauges show the right name right after a reboot, before the

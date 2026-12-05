@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's OLED warning panel (esp32-input/oled_panel.h): warning / danger states, inputs, the grid, the idle screen,
 // the defaults. Build: g++ -std=c++17 -I../../esp32-input test_oled_panel.cpp  (run from tests/host; writes oled_*.pbm to the temp folder)
 #include <filesystem>

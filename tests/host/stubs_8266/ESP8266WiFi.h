@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 #include <Arduino.h>
 inline void noInterrupts() {} inline void interrupts() {}

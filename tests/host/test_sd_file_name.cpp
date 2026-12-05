@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The SD page's download / upload accept only a plain file name in the card's top folder
 // (esp32s3-amoled-bsp-base/sd_file_name.h).
 // Build: g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_sd_file_name.cpp

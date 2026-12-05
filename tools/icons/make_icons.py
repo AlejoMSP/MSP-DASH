@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 """Builds the gauge icon fonts from Material Design Icons (Apache-2.0, pictogrammers.com).
 
   npm pack @mdi/font @mdi/js   (in a scratch folder, then untar both)  ->  MDI_FONT=<.../mdi-font-x> MDI_JS=<.../mdi-js-x>

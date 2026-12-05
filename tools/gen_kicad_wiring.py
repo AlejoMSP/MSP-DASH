@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 """Generate hardware/kicad/msp-dash-wiring.kicad_sch: the whole MSP-DASH wiring as a KiCad schematic.
 
 Every part is a simple box symbol (defined in the file, no external libraries), marked "not on board": this is a wiring

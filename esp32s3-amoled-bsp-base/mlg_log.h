@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 // MegaLogViewer / TunerStudio binary log (.mlg, "MLVLG" format version 2), as rusEFI writes it
 // (firmware/console/binary_mlg_log in the rusEFI source). Everything big-endian.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   Headless test for caption size, units, the caption ON the dial face, and where the gauge stands (centre / top / bottom):
   the REAL gauge_app.c against LVGL 8.4.

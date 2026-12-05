@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   Headless test for the coloured tick zones and the needle trim in gauge_app.c: the REAL file against LVGL 8.4,
   checked in two ways - LVGL's own data (which tick-colour indicators exist, in what order) and the actual

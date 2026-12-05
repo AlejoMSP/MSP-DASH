@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Regenerates the extra fonts: the big readout digits (font_digits_*.c) and the caption text fonts (font_text_*.c).
 # They are digit-only copies of LVGL's own Montserrat, so lv_conf.h does not have to enable bigger fonts.
 # Characters: space + - . 0-9  (a readout only ever shows a number, a minus sign, a decimal point or "--").

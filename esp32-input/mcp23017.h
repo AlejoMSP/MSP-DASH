@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // mcp23017.h (hub) - MCP23017 16-input expanders on the I2C bus (no library), for OLED lamp inputs.
 // Up to two boards. Board 1 = the highest address found (the SG-IO-E017's DIP switch default is 0x27), board 2 = the
 // next one down (set its switch to 0x26). VCC 3.3 V (its pull-ups go to VCC: never 5 V on the hub's bus).

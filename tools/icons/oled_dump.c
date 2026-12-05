@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Helper for make_oled_icons.py: prints every gauge icon from font_icons_36 as a 32x32 1-bit grid ('#'/'.').
 #include "gauge_icons.h"
 #include <stdio.h>

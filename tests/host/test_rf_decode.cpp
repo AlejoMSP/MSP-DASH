@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Tests esp32-input/rf_decode.h: pulses from the CC1101 -> half-bit time -> Manchester bits -> bytes.
 // Build: g++ -std=c++17 -I../../esp32-input test_rf_decode.cpp
 #include "rf_decode.h"

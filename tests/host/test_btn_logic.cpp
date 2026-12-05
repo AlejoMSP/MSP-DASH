@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The screen order for "Next gauge" and the old button defaults (esp32-input/btn_logic.h). Build: g++ -std=c++17 -I../../esp32-input -I../../esp32s3-amoled-bsp-base test_btn_logic.cpp
 #include "btn_logic.h"
 #include <stdio.h>

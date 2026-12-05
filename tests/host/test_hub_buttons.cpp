@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's buttons (esp32-input/hub_buttons.h): which pins fit, the resistor ladder match, debounce, screen targets,
 // the ECU maps, and moving the old two-button setup over. Build: g++ -std=c++17 -I../../esp32-input -I../../esp32s3-amoled-bsp-base test_hub_buttons.cpp
 #include "hub_buttons.h"

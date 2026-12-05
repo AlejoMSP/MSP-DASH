@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Hub Firmware page (/firmware): the gauge board row (one per board, from /aircore.json) and its update going to
 // /aircore/update with the board's address and the update password.
 const vm = require('vm');

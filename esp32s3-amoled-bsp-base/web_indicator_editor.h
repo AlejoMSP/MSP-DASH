@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   web_indicator_editor.h
   The INDICATORS page editor: lamp cards, presets, preview chips, add / remove / reorder. It is ONE raw string

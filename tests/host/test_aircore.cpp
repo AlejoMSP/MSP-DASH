@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The air-core tach and speedo (aircore/): needle angle, slew, coil drive, the DRV8833 inputs, settings, and that the
 // sketch's copy of the hub's packet layout matches the real one.
 // Build: g++ -std=c++17 -I../../aircore -I../../esp32s3-amoled-bsp-base test_aircore.cpp

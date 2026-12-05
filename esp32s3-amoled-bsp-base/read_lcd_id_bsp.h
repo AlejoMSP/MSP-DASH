@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef READ_LCD_ID_H
 #define READ_LCD_ID_H
 #ifdef __cplusplus

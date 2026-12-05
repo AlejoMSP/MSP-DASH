@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   gauge_app.c
   Stage B of the page/cell redesign - rendering rewrite. Pages are now

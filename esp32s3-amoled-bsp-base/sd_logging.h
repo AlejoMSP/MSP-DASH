@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef SD_LOGGING_H
 #define SD_LOGGING_H
 

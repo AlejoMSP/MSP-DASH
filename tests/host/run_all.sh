@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Runs every host test in one go and prints a summary. Linux / WSL (and the GitHub Actions workflow).
 #   ./tests/host/run_all.sh
 # Needs: gcc, g++, node. Optional, found automatically in the Arduino libraries folder or set by hand:

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 """Makes esp32-input/oled_icons.h: the gauge icons as 32x32 1-bit bitmaps for the hub's SSD1306 OLED, from the same
 icon font the screens use (run make_icons.py first). Needs gcc and LVGL's source.
     LVGL=<lvgl 8.4 folder> LV_CONF_DIR=<folder with lv_conf.h> python3 tools/icons/make_oled_icons.py

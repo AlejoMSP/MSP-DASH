@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 const fs = require('fs');
 async function load(file, postStatus, postText) {
   // the editor's <script>, exactly as the board serves it

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's Dashboard (hub_pages.h HOME_HTML) with a fake hub: status tiles and their colours, the lit lamps, key
 // readings (fresh only), the screens list.
 const vm = require('vm'), { hubScript } = require('./hub_page.js');

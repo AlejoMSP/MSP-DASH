@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 // Firmware updates over WiFi are refused while the engine runs or the car moves: an update ends in a restart, and a
 // restart blanks the gauges (or the hub's data to them) on the road. Bench data from the simulator does not count, so

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // cpu_load.h - about how busy each CPU core was over the last second (Board status page).
 // A FreeRTOS idle hook counts, per core, how many times the core went idle (once per tick or interrupt); a core that
 // was idle every tick of the second is 0 % busy. Interrupts other than the tick also wake the idle task, so on a busy

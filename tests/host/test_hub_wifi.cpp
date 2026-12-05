@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's own Wi-Fi network settings (esp32-input/hub_wifi.h). Build: g++ -std=c++17 -I../../esp32-input test_hub_wifi.cpp
 #include "hub_wifi.h"
 #include <stdio.h>

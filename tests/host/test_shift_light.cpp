@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The staged shift light: the hub's level with hysteresis (esp32-input/shift_light.h) and each screen's colour from the
 // level and the left-to-right list (link_packets.h). Build: g++ -std=c++17 -I../../esp32-input -I../../esp32s3-amoled-bsp-base test_shift_light.cpp
 #include "shift_light.h"

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The display editor's text-size, dial-angle and Save & Reboot features, driven with a fake browser and a fake board.
 const { pageScript, pageHtml } = require('./extract_page.js');
 let pass = 0, fail = 0; const check = (c, m) => { if (c) pass++; else { fail++; console.log("  FAIL:", m); } };

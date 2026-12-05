@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Rebuilds a web page exactly as the board serves it. Pages in web_monitor.cpp are C++ expressions made of raw
 // string literals, ordinary string literals and macros (the shared frame in web_theme.h), joined by the compiler.
 // This does the same joining so tests and the mock board see the real page.

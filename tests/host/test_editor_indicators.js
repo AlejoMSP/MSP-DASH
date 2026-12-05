@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The indicators-page editor (web_indicator_editor.h), driven in BOTH editors that include it: the display editor and the web dashboard editor.
 const fs = require('fs');
 const path = require('path');

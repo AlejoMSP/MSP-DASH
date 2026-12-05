@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #include "screen_clock.h"
 #include "gps_time.h"
 #include <Arduino.h>

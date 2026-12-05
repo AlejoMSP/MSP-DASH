@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // shift_light.h (hub) - the staged shift light across the screens (Setup page, hub 56 on).
 // As RPM climbs from `start` to `shift`, the screens light yellow one at a time from left to right; at `shift` they all
 // turn green; at `over` (0 = off) they all flash red. Level: 0 = off, 1..n = that many screens yellow, n+1 = all green,

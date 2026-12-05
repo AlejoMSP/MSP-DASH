@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /*
   sd_logging.cpp
   Logging to the SD card, as MegaLogViewer binary (.mlg) or CSV, with TunerStudio-style start conditions

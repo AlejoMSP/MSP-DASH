@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /* For the C display tests (gauge_app.c against LVGL): the screen's clock never knows the time, so a clock gauge shows
    its "no time yet" text. The real screen_clock.cpp is C++ and needs Arduino's millis(); the C++ tests link that one. */
 #include "screen_clock.h"

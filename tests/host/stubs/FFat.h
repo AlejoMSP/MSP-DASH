@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 #include <cstddef>
 extern bool g_ffat_mounts;                       // host tests flip this to simulate a partition that will not mount

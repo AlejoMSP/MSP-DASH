@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef LCD_CONFIG_H
 #define LCD_CONFIG_H
 

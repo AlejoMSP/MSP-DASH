@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 // A screen listens to one hub only (screens build 247 on). ESP-NOW here is broadcast and unencrypted, so without this
 // any nearby sender could drive the gauges, send commands, or hand the screen another network to join.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // button_actions.h - what the hub's buttons can do (configured on the hub's /buttons page). Shared: the hub runs the
 // actions; the screens name them in pop-ups. The hub copies this file.
 #pragma once

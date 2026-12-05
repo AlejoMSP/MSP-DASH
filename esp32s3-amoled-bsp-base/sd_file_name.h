@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 // The SD page's download and upload take a file name from the browser. Only a plain name in the card's top folder is
 // accepted, so a request cannot reach outside it ("../", "/", "\") or break the download's Content-Disposition header

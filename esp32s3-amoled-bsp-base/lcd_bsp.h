@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef LCD_BSP_H
 #define LCD_BSP_H
 #include "Arduino.h"

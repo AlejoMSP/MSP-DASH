@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #include "lcd_bsp.h"
 #include "lcd_perf.h"
 #include "esp_lcd_sh8601.h"

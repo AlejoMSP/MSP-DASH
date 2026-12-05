@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // rf_cc1101.h (hub) - CC1101 433 MHz receiver in "listen" mode, to find out what the tire pressure sensors send.
 // Kept in a header (not the .ino) so the Arduino prototype scan leaves it alone.
 //

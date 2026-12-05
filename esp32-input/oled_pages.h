@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // oled_pages.h (hub) - pages on the OLED: the warning lamps (oled_panel.h), one big number, up to four values, a G-meter
 // and a clock. Changed with the "OLED next page" button action or on a timer; any lit lamp takes the screen over.
 // No Arduino calls: host-tested (tests/host/test_oled_pages.cpp).

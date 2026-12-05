@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 # Type-checks the sketch's own C++ against small stand-in versions of the
 # Arduino / WiFi / AsyncWebServer / TWAI APIs (tests/host/stubs). It is NOT a
 # real compile - the stand-ins only approximate the real libraries - but it

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's /screen page (hub_pages.h SCREEN_HTML): one screen's own pages inside the hub's site, Left/Center/Right
 // picker, tabs, the address kept in the URL. Also the /firmware page's board table.
 const vm = require('vm'), { hubScript } = require('./hub_page.js');

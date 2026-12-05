@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // RPM Hall Sensor Tester - grblShield v5, Timer1 stepping
 // Arduino Uno + grblShield v5
 // Crank motor on Z axis, cam motor on X axis, locked 2:1 (crank:cam) in

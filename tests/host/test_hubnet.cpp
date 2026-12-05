@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #include <string.h>
 // The screens joining the hub's own network: their address on it, the packet, and that every board agrees on the
 // car channel. Build: g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_hubnet.cpp

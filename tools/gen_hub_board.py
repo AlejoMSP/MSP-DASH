@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 """Hub carrier board (rev C): one parts list -> KiCad PCB (placed), schematic, and a DSN for routing.
 
 The ESP32 DevKitC plugs into two 19-pin sockets; every module plugs into a header socket; car wiring goes to 5.08 mm

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Tests the REAL simulator.cpp (unmodified) with a fake clock.
 #include "Arduino.h"
 #include "gauge_app.h"

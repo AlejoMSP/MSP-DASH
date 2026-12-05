@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Drives the HUB's /sensors page script (from esp32-input/hub_pages.h) with a fake hub: sensors listed
 // alphabetically, and CAN frames that no sensor reads listed under "On the bus, not decoded".
 const fs = require('fs'), path = require('path'), vm = require('vm');

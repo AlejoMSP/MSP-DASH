@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Tests the REAL gauge_config.cpp (unmodified) with a fake clock, a flash-file folder, and an NVS fake that
 // enforces ESP-IDF's real 4000-byte string limit.
 //   ./test_cfg            normal scenarios

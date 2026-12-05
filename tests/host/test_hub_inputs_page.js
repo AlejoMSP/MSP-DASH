@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's Inputs and pins page (hub_pages.h INPUTS_HTML) with a fake hub: the pin table (who uses each pin, moving a
 // function, used pins greyed out in every picker), the inputs list, the editor for a switch and an analog sensor.
 const vm = require('vm'), { hubScript } = require('./hub_page.js');

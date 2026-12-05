@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 /* Renders the real gauge_app.c on the host and saves what LVGL draws as raw RGB, for viewing. */
 #include "lvgl.h"
 #include "gauge_config.h"

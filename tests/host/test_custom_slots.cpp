@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Custom sensor slots: the shared CAN field decoder (custom_slots.h), the MSN1 names packet, and the screen side
 // (custom_slots_screen.cpp: names from the hub, kept in NVS, shown by gauge_config / logging).
 // Build: g++ -std=c++17 -Istubs -I<ArduinoJson>/src -I../../esp32s3-amoled-bsp-base -DGAUGE_CFG_DIR='"/tmp/cfgtest"'

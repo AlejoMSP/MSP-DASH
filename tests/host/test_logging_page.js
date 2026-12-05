@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Drives the /log-channels ("Logging") page script with a fake board: the start condition section and the
 // channel ticks (which used to tick the NEXT signal: channels[id] instead of channels[index]).
 const vm = require('vm');

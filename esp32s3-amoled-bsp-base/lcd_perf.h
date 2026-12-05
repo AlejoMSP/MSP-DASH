@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // lcd_perf.h - display performance numbers, measured in the LVGL task (lcd_bsp.c), updated once a second.
 #pragma once
 #include <stdint.h>

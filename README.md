@@ -142,3 +142,11 @@ Working on the bench: screens, hub, CAN from rusEFI, brightness, buttons, simula
 accelerometer, the web app. Everything still open is in [docs/TODO.md](docs/TODO.md).
 
 The old WROOM + Nextion firmware was removed in build 149 and early bring-up sketches in build 114; both are in git history.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 AlejoMSP. This covers the firmware, tools, hub board files and
+enclosure. Anyone can use, change, share or sell it if they keep the copyright notice. A few files from other people
+keep their own licenses; they are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+No warranty. This is a hobby project that sits in a car: you use it at your own risk.

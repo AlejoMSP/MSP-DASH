@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Board status: the CPU busy estimate (cpu_load.h), the stats in the screens' hello, and that the hub's copy of
 // cpu_load.h matches the screens'. Build: g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_board_status.cpp
 #include "cpu_load.h"

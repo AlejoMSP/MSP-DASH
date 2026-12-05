@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's pin map and configurable inputs (esp32-input/hub_pins.h, hub_inputs.h): what each GPIO can do, moving a
 // function, switch / analog inputs, the sensor presets, outputs. Build: g++ -std=c++17 -I../../esp32-input test_hub_inputs.cpp
 #include "hub_inputs.h"

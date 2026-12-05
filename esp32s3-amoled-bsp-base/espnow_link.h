@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // espnow_link.h - multi-board link over ESP-NOW.
 // One firmware for every board. Role "main" (default) reads CAN and broadcasts all signals 50 times a second;
 // role "remote" ignores CAN and shows the main board's values. Broadcast: no pairing, no MAC list.

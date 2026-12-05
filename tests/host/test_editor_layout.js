@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Gauge editor step 4 (web UI): the layout picture to pick a cell, the folding setting groups, the preview beside the
 // settings, and copying a cell or a page to this screen or another screen.
 const vm = require('vm');

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's Setup page (hub_pages.h SETUP_HTML, the old home page) with a fake hub: hub status, sensors, brightness,
 // accelerometer, I2C bus; and the side menu on every hub page.
 const vm = require('vm'), { hubPage, hubScript } = require('./hub_page.js');

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 AlejoMSP
 """Printable enclosure for the hub carrier board (rev C), made from the board file so every opening lines up.
 
 Reads hardware/hub-board/hub-board.kicad_pcb (KiCad's Python, pcbnew), writes hardware/enclosure/hub-enclosure.scad,

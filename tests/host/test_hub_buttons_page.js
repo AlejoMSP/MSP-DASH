@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The hub's /buttons page (esp32-input/hub_pages.h BUTTONS_HTML) with a fake hub: the button list, the editor for a
 // single button and a ladder button (pins in use greyed out, Learn), the screen choice for page actions, the ECU maps.
 const vm = require('vm'), { hubScript } = require('./hub_page.js');

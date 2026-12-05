@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // GPS date/time (esp32s3-amoled-bsp-base/gps_time.h) and the hub's RMC reading of it.
 // Build: g++ -std=c++17 -I../../esp32s3-amoled-bsp-base -I../../esp32-input test_gps_time.cpp
 #include "gps_time.h"

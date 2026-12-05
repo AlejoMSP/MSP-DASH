@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // imu_math.h (hub) - turns MPU6050 readings into the car's G and yaw rate: which chip axis points forward and which points
 // left (set on the hub home page), a zero taken with the car still and level, and smoothing. No Arduino calls:
 // host-tested (tests/host/test_imu_math.cpp).

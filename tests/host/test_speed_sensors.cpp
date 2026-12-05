@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // Tests esp32-input/speed_sensors.h: the GPS NMEA reader.
 // Build: g++ -std=c++17 -I../../esp32-input test_speed_sensors.cpp -o t
 #include "speed_sensors.h"

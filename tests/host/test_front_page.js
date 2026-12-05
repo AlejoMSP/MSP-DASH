@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 const fs = require('fs');
 // the front page's <script>, exactly as the board serves it
 const script = require('./extract_page.js').pageScript('INDEX_HTML');

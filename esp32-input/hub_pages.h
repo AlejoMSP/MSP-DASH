@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // hub_pages.h - the hub's web pages.
 // They live in this header, NOT in the .ino: the Arduino builder scans the .ino to add function prototypes and
 // can mangle long raw strings full of JavaScript ("'asyncfunction' does not name a type"). Headers are left alone.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // custom_slots.h - configurable sensors (docs/CONFIGURABLE_SENSORS.md), shared by the screens and the hub.
 // The hub build copies this file from here (see PREREQUISITES.md).
 //

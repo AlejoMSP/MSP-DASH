@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // rf_decode.h (hub) - turns a burst of radio pulses (from the CC1101's demodulated data pin) into bits and bytes,
 // so an unknown 433 MHz sensor (a TPMS wheel sensor) can be identified. No Arduino calls: host-tested
 // (tests/host/test_rf_decode.cpp).

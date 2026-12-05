@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #pragma once
 #include "Arduino.h"
 enum WebRequestMethod { HTTP_GET = 1, HTTP_POST = 2, HTTP_OPTIONS = 64 };

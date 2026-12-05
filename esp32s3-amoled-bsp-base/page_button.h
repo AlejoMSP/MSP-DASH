@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 #ifndef PAGE_BUTTON_H
 #define PAGE_BUTTON_H
 

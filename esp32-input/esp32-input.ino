@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // esp32-input - MSP-DASH input board.
 // Reads the buttons (Buttons page) and a knob (brightness) and sends them to every screen over ESP-NOW.
 // Also on the home network for WiFi updates: same curl command as the screens, at its own IP.

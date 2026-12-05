@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // The OTA guard (esp32s3-amoled-bsp-base/ota_guard.h, used by the hub and the screens): no firmware update while the
 // engine runs or the car moves; the simulator's bench data never blocks one.
 // The update password (OTA_PASSWORD from wifi_config.h): checked when set, not asked when empty.

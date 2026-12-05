@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // btn_logic.h (hub) - the screen order for "Next gauge (choose screen)", and the old two-button bindings (before hub 53:
 // read once to set up the Buttons page, hub_buttons.h). No Arduino calls: host-tested (tests/host/test_btn_logic.cpp).
 #pragma once

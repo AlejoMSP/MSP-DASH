@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // A screen listens to one hub only (esp32s3-amoled-bsp-base/link_pair.h), and an empty OTA_PASSWORD asks for none.
 // Build: g++ -std=c++17 -I../../esp32s3-amoled-bsp-base test_link_pair.cpp
 #include "link_pair.h"

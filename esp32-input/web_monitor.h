@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
 // web_monitor.h (hub) - raw CAN tracker for the hub's /can page.
 // Keeps the latest frame per ID (up to 48 IDs), its count and the time it was last seen.
 #pragma once
