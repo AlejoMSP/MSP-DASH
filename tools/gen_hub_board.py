@@ -238,6 +238,10 @@ EDGE_PARTS.update(EDGE_PARTS_PRE)
 for i, (x, y) in enumerate(((4, 4), (194, 4), (4, 114), (172, 134))):
     part(f"H{i + 1}", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, x, y, 0)
 # Module bodies above their pin rows (mm on the board): nothing else may sit under them. Drawn on the silkscreen.
+# Courtyards trimmed to the real part: the SG-IO-E017's own M2 holes sit 4.2 mm from its I2C socket, and the MAX31856's
+# + and - pins are 3.5 mm apart (its terminal pitch); the library courtyards would overlap there (circles: radius
+# scaled; the 1-pin sockets: width scaled).
+TIGHT_COURTYARD = {"H11": 0.62, "H12": 0.62, "H13": 0.62, "H14": 0.62, "J27": 0.9, "J28": 0.9}
 MODULES = [
     ("U5", EX, EY, EX + 24.13, EY + 21.59, "Adafruit MAX31856"),
     ("U4", CCX - 3.69, CCY - 26.34, CCX + 11.31, CCY + 1.66, "CC1101, SMA out the back"),
@@ -269,6 +273,14 @@ def build():
         lib, name = p["fp"].split(":", 1); fp.SetFPID(pcbnew.LIB_ID(lib, name))   # library link (KiCad's standard libraries)
         fp.SetReference(p["ref"]); fp.SetValue(p["value"])
         fp.SetPath(pcbnew.KIID_PATH("/" + sym_uuid(p["ref"])))   # linked to its schematic symbol
+        if p["ref"] in TIGHT_COURTYARD:   # parts whose real spacing is fixed by the module (see TIGHT_COURTYARD)
+            k = TIGHT_COURTYARD[p["ref"]]
+            for g in fp.GraphicalItems():
+                if g.GetLayer() != pcbnew.F_CrtYd: continue
+                s0, e0 = g.GetStart0(), g.GetEnd0()   # footprint-local coordinates
+                if g.GetShape() == pcbnew.SHAPE_T_CIRCLE: g.SetEnd0(pcbnew.VECTOR2I(s0.x + int((e0.x - s0.x) * k), s0.y + int((e0.y - s0.y) * k)))
+                else: g.SetStart0(pcbnew.VECTOR2I(int(s0.x * k), s0.y)); g.SetEnd0(pcbnew.VECTOR2I(int(e0.x * k), e0.y))
+                g.SetDrawCoord()
         fp.SetPosition(P(p["x"], p["y"])); fp.SetOrientationDegrees(p["rot"])
         b.Add(fp)
         for pad in fp.Pads():

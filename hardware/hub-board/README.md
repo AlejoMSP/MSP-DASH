@@ -110,9 +110,9 @@ None of these were measured against the real parts:
    15 cm) to the GT-U7.
 7. **Vibration:** a strap or a dab of neutral-cure silicone over the socketed DevKitC and modules.
 
-DRC: 0 unconnected pads. Left on purpose: 3 courtyard overlaps (each module's own holes next to its own socket, and the
-MAX31856's + and - sockets 3.5 mm apart, its terminal pitch) and silkscreen notes (module outlines over their sockets,
-labels at the edge). Ground pads join the pour solid (no thermal spokes): a hotter iron for those joints. A newer KiCad
+DRC: 0 unconnected pads, no courtyard overlaps (the SG-IO-E017's M2 holes and the MAX31856's + and - sockets have
+courtyards trimmed to the real parts: `TIGHT_COURTYARD` in the generator). Left on purpose: silkscreen notes (module
+outlines over their sockets, labels at the edge). Ground pads join the pour solid (no thermal spokes): a hotter iron for those joints. A newer KiCad
 also lists library-version warnings: the footprints in the board file are complete.
 
 ## Parts not on a usual shopping list
