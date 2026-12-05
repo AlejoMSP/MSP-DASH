@@ -7,54 +7,49 @@ module cutouts() {
   translate([4.00, -T-1, T+6.60]) cube([44.20, T+2, CASE_H+1]);
   translate([53.00, -T-1, T+6.60]) cube([27.40, T+2, CASE_H+1]);
   translate([85.00, -T-1, T+6.60]) cube([19.00, T+2, CASE_H+1]);
-  translate([109.00, -T-1, T+6.60]) cube([31.60, T+2, CASE_H+1]);
-  translate([146.00, -T-1, T+6.60]) cube([23.20, T+2, CASE_H+1]);
   translate([IW-1, 124.70, T+6.60]) cube([T+2, 6.40, CASE_H+1]);
-  translate([IW-1, 105.30, T+6.60]) cube([T+2, 14.80, CASE_H+1]);
-  translate([IW-1, 90.50, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
-  translate([IW-1, 76.50, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
-  translate([IW-1, 62.50, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
-  translate([IW-1, 48.50, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
-  translate([IW-1, 34.50, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
+  translate([IW-1, 80.10, T+6.60]) cube([T+2, 40.00, CASE_H+1]);
+  translate([IW-1, 68.00, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
+  translate([IW-1, 56.40, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
+  translate([IW-1, 44.80, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
+  translate([IW-1, 33.20, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
+  translate([IW-1, 21.60, T+6.60]) cube([T+2, 10.60, CASE_H+1]);
   translate([20.70, IH-1, T+15.80]) cube([14.00, T+2, CASE_H+1]);
-  translate([53.62, IH-1, T+15.80]) cube([14.00, T+2, CASE_H+1]);
-  translate([102.00, IH-1, T+8.60]) cube([16.20, T+2, CASE_H+1]);
-  translate([131.81, IH-1, T+21.60]) rotate([-90,0,0]) cylinder(d=6.6, h=T+2);   // GPS antenna SMA jack
+  translate([97.87, IH-1, T+8.60]) cube([11.17, T+2, CASE_H+1]);
+  translate([117.81, IH-1, T+19.40]) rotate([-90,0,0]) cylinder(d=6.80, h=T+2);
+  translate([114.41, IH-1, T+19.40]) cube([6.80, T+2, CASE_H+1]);
+  translate([141.00, IH-1, T+21.60]) rotate([-90,0,0]) cylinder(d=6.6, h=T+2);   // GPS antenna SMA jack
 }
 module tongues() {
   translate([4.25, -T, T+23.60]) cube([43.70, T, (CASE_H-(T+23.60))]);
   translate([53.25, -T, T+23.60]) cube([26.90, T, (CASE_H-(T+23.60))]);
   translate([85.25, -T, T+23.60]) cube([18.50, T, (CASE_H-(T+23.60))]);
-  translate([109.25, -T, T+23.60]) cube([31.10, T, (CASE_H-(T+23.60))]);
-  translate([146.25, -T, T+23.60]) cube([22.70, T, (CASE_H-(T+23.60))]);
   translate([IW, 124.95, T+23.60]) cube([T, 5.90, (CASE_H-(T+23.60))]);
-  translate([IW, 105.55, T+23.60]) cube([T, 14.30, (CASE_H-(T+23.60))]);
-  translate([IW, 90.75, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
-  translate([IW, 76.75, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
-  translate([IW, 62.75, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
-  translate([IW, 48.75, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
-  translate([IW, 34.75, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
+  translate([IW, 80.35, T+23.60]) cube([T, 39.50, (CASE_H-(T+23.60))]);
+  translate([IW, 68.25, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
+  translate([IW, 56.65, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
+  translate([IW, 45.05, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
+  translate([IW, 33.45, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
+  translate([IW, 21.85, T+23.60]) cube([T, 10.10, (CASE_H-(T+23.60))]);
   translate([20.95, IH, T+27.80]) cube([13.50, T, (CASE_H-(T+27.80))]);
-  translate([53.87, IH, T+27.80]) cube([13.50, T, (CASE_H-(T+27.80))]);
-  translate([102.25, IH, T+24.60]) cube([15.70, T, (CASE_H-(T+24.60))]);
+  translate([98.12, IH, T+20.60]) cube([10.67, T, (CASE_H-(T+20.60))]);
+  translate([114.66, IH, T+22.80]) cube([6.30, T, (CASE_H-(T+22.80))]);
 }
 module wall_labels() {
   translate([26.10, -T, T+3.40]) rotate([90,0,0]) linear_extrude(0.6) label("MCP", 4);
   translate([66.70, -T, T+3.40]) rotate([90,0,0]) linear_extrude(0.6) label("INPUTS", 4);
   translate([94.50, -T, T+3.40]) rotate([90,0,0]) linear_extrude(0.6) label("ADS", 4);
-  translate([124.80, -T, T+3.40]) rotate([90,0,0]) linear_extrude(0.6) label("CC1101", 4);
-  translate([157.60, -T, T+3.40]) rotate([90,0,0]) linear_extrude(0.6) label("GAUGES", 4);
   translate([IW+T, 127.90, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("12V IN", 3.2);
-  translate([IW+T, 112.70, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("POWER OUT", 3.2);
-  translate([IW+T, 95.80, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("CAN 1", 3.2);
-  translate([IW+T, 81.80, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("CAN 2", 3.2);
-  translate([IW+T, 67.80, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("OLED", 3.2);
-  translate([IW+T, 53.80, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("MPU", 3.2);
-  translate([IW+T, 39.80, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("DHT22", 3.2);
+  translate([IW+T, 100.10, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("POWER OUT", 4);
+  translate([IW+T, 73.30, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("CAN 1", 3.2);
+  translate([IW+T, 61.70, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("CAN 2", 3.2);
+  translate([IW+T, 50.10, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("OLED", 3.2);
+  translate([IW+T, 38.50, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("MPU", 3.2);
+  translate([IW+T, 26.90, T+3.40]) rotate([90,0,90]) linear_extrude(0.6) label("DHT22", 3.2);
   translate([27.70, IH+T, T+12.30]) rotate([90,0,180]) linear_extrude(0.6) label("HUB USB", 3);
-  translate([60.62, IH+T, T+12.30]) rotate([90,0,180]) linear_extrude(0.6) label("GAUGE USB", 3);
-  translate([110.10, IH+T, T+5.10]) rotate([90,0,180]) linear_extrude(0.6) label("EGT", 3);
-  translate([131.81, IH+T, T+15.60]) rotate([90,0,180]) linear_extrude(0.6) label("GPS ANT", 3);
+  translate([103.45, IH+T, T+5.10]) rotate([90,0,180]) linear_extrude(0.6) label("EGT", 3);
+  translate([117.81, IH+T, T+12.40]) rotate([90,0,180]) linear_extrude(0.6) label("433 ANT", 3);
+  translate([141.00, IH+T, T+15.60]) rotate([90,0,180]) linear_extrude(0.6) label("GPS ANT", 3);
 }
 module corner_bosses(h) { for (p=[[-T,-T],[IW+T,-T],[-T,IH+T],[IW+T,IH+T]]) translate([p[0],p[1],0]) cylinder(d=BOSS, h=h); }
 module tabs() {
@@ -76,7 +71,7 @@ module case() {
   translate([5.00, 137.10, T]) difference() { cylinder(d=7, h=STAND); translate([0,0,1]) cylinder(d=4.0, h=STAND); }   // board standoff, M3 heat-set insert
   translate([195.00, 137.10, T]) difference() { cylinder(d=7, h=STAND); translate([0,0,1]) cylinder(d=4.0, h=STAND); }   // board standoff, M3 heat-set insert
   translate([5.00, 27.10, T]) difference() { cylinder(d=7, h=STAND); translate([0,0,1]) cylinder(d=4.0, h=STAND); }   // board standoff, M3 heat-set insert
-  translate([194.00, 8.10, T]) difference() { cylinder(d=7, h=STAND); translate([0,0,1]) cylinder(d=4.0, h=STAND); }   // board standoff, M3 heat-set insert
+  translate([173.00, 7.10, T]) difference() { cylinder(d=7, h=STAND); translate([0,0,1]) cylinder(d=4.0, h=STAND); }   // board standoff, M3 heat-set insert
 }
 module lid() {
   difference() {
@@ -87,18 +82,14 @@ module lid() {
       tongues();
     }
     for (p=[[-T,-T],[IW+T,-T],[-T,IH+T],[IW+T,IH+T]]) translate([p[0],p[1],CASE_H-1]) { cylinder(d=3.4, h=T+2); translate([0,0,T-0.5]) cylinder(d=6.2, h=3); }
-    translate([78.27, 135.10, CASE_H-1]) cylinder(d=4, h=T+2);   // light 12V
-    translate([78.27, 130.10, CASE_H+T-0.6]) linear_extrude(1) label("12V", 2.2);
-    translate([84.77, 135.10, CASE_H-1]) cylinder(d=4, h=T+2);   // light 5V
-    translate([84.77, 130.10, CASE_H+T-0.6]) linear_extrude(1) label("5V", 2.2);
-    translate([91.27, 135.10, CASE_H-1]) cylinder(d=4, h=T+2);   // light CAN
-    translate([91.27, 130.10, CASE_H+T-0.6]) linear_extrude(1) label("CAN", 2.2);
-    translate([97.77, 135.10, CASE_H-1]) cylinder(d=4, h=T+2);   // light GAUGES
-    translate([97.77, 130.10, CASE_H+T-0.6]) linear_extrude(1) label("GAUGES", 2.2);
-    translate([80.25, 121.85, CASE_H-1]) cylinder(d=2.5, h=T+2);   // HUB RESET: press with a paper clip
-    translate([80.25, 117.35, CASE_H+T-0.6]) linear_extrude(1) label("HUB RESET", 2.2);
-    translate([93.25, 121.85, CASE_H-1]) cylinder(d=2.5, h=T+2);   // GAUGE RESET: press with a paper clip
-    translate([93.25, 117.35, CASE_H+T-0.6]) linear_extrude(1) label("GAUGE RESET", 2.2);
+    translate([54.27, 135.10, CASE_H-1]) cylinder(d=4, h=T+2);   // light 12V
+    translate([54.27, 130.10, CASE_H+T-0.6]) linear_extrude(1) label("12V", 2.2);
+    translate([60.77, 135.10, CASE_H-1]) cylinder(d=4, h=T+2);   // light 5V
+    translate([60.77, 130.10, CASE_H+T-0.6]) linear_extrude(1) label("5V", 2.2);
+    translate([67.27, 135.10, CASE_H-1]) cylinder(d=4, h=T+2);   // light CAN
+    translate([67.27, 130.10, CASE_H+T-0.6]) linear_extrude(1) label("CAN", 2.2);
+    translate([56.25, 121.85, CASE_H-1]) cylinder(d=2.5, h=T+2);   // HUB RESET: press with a paper clip
+    translate([56.25, 117.35, CASE_H+T-0.6]) linear_extrude(1) label("HUB RESET", 2.2);
     for (k=[0:5]) translate([150.50+k*3, 79.70, CASE_H-1]) cube([1.6, 20.40, T+2]);   // vents over the regulator
     translate([101.05, 71.05, CASE_H+T-0.6]) linear_extrude(1) label("MSP-DASH HUB", 9);
   }

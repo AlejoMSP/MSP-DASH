@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 AlejoMSP
-"""Hub carrier board (rev C): one parts list -> KiCad PCB (placed), schematic, and a DSN for routing.
+"""Hub carrier board (rev D): one parts list -> KiCad PCB (placed), schematic, and a DSN for routing.
 
 The ESP32 DevKitC plugs into two 19-pin sockets; every module plugs into a header socket; car wiring goes to 5.08 mm
 screw terminals. Pins follow docs/HUB_PINS.md (defaults). Run with KiCad's Python (pcbnew), from the repo root:
@@ -34,15 +34,16 @@ DEVKIT_J3 = ["GND", "IO23", "IO22", "TX0", "RX0", "IO21", "GND", "IO19", "IO18",
 GPIO_NET = {   # docs/HUB_PINS.md defaults
     "3V3": "+3V3", "GND": "GND", "5V": "+5V_ESP",
     "IO36": "FUEL", "IO39": "RF_MISO", "IO34": "KNOB", "IO35": "LIGHTS", "IO32": "DIMMER", "IO33": "RF_GDO0",
-    "IO25": "BTN_NEXT", "IO26": "BTN_PREV", "IO27": "RF_CSN", "IO14": "RF_SCK", "IO13": "RF_MOSI",
+    "IO25": "BTN_NEXT", "IO26": "BTN_PREV", "IO27": "RF_CSN", "IO14": "RF_SCK", "IO13": "RF_MOSI", "IO12": "EGT_SDI",
     "IO23": "EGT_CS", "IO22": "CAN_RX", "IO21": "CAN_TX", "IO19": "EGT_SO", "IO18": "EGT_SCK", "IO5": "I2C_SDA",
     "IO17": "GPS_RXD", "IO16": "GPS_TXD", "IO4": "DHT_DATA", "IO2": "CAN_LED", "IO0": "HUB_RST", "IO15": "I2C_SCL",
 }
 
 # ---- footprints from KiCad's standard libraries
+LOCAL_LIB = os.path.join(OUT, "msp-dash.pretty")   # footprints not in KiCad's libraries (the GT-U7, from Daniel's file)
 def load_fp(spec):
     lib, name = spec.split(":", 1)
-    fp = pcbnew.FootprintLoad(os.path.join(FPDIR, lib + ".pretty"), name)
+    fp = pcbnew.FootprintLoad(LOCAL_LIB if lib == "msp-dash" else os.path.join(FPDIR, lib + ".pretty"), name)
     if fp is None: raise SystemExit(f"footprint not found: {spec}")
     return fp
 
@@ -57,20 +58,23 @@ RES = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
 CAP = "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
 ZEN = "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
 
-# ======== rev C parts ========
-# Inside the box, on this board: the hub DevKitC and the gauge ESP32-S3 Super Mini (both on sockets: swappable), and,
-# soldered on, the GPS, ADS1115, MCP23017, MAX6675, CAN transceiver, both DRV8833 gauge drivers and the Pololu
-# D36V28F5 5 V regulator. Every outside device on its own right-angle Mini-Fit Jr (one plug per device), except the
-# thermocouple, which screws into the MAX6675 module's own terminal (no extra metal in the thermocouple circuit).
+# ======== rev D parts ========
+# Inside the box, on this board: the hub DevKitC and every module on sockets (swappable): the SG-IO-E017 MCP23017,
+# the Adafruit MAX31856 (EGT), the CC1101 (E07-M1101D-SMA, its SMA through the back wall), the ADS1115 and the
+# SN65HVD230; the GT-U7 GPS soldered flat; the Pololu D36V28F5 5 V regulator and a Pololu 3.3 V regulator for the
+# outside 3.3 V. Every outside device on its own right-angle Mini-Fit Jr (one plug per device); the thermocouple on a
+# screw terminal at the back edge. The gauge driver (S3 + DRV8833s) lives outside the box (FUTURE).
 # Mini-Fit Jr comes in even sizes only: the plugs that could do harm in the wrong socket all have their own size;
 # the 4-pin ones (CAN x2, OLED, MPU6050, DHT22) share one layout (pin 1 = 3.3 V or empty, pin 2 = GND) so a mix-up
 # swaps signals and harms nothing.
+# Module sockets with two rows use the PinHeader footprint (pin 2 to the right seen from above, like the module's own
+# header seen from its top side): KiCad's 2-row PinSocket footprints are mirrored for board-to-board stacking.
 LBL = {}
 def label(ref, text): LBL[ref] = text
 RV = "Resistor_THT:R_Axial_DIN0204_L3.6mm_D1.6mm_P2.54mm_Vertical"
 ZV = "Diode_THT:D_DO-35_SOD27_P2.54mm_Vertical_KathodeUp"
 CV = "Capacitor_THT:C_Disc_D3.0mm_W1.6mm_P2.50mm"
-HDR = "Connector_PinHeader_2.54mm:PinHeader_1x%02d_P2.54mm_Vertical"     # modules soldered straight on
+HDR = "Connector_PinHeader_2.54mm:PinHeader_1x%02d_P2.54mm_Vertical"     # (pads only: fit a female socket for the modules)
 MFJ = "Connector_Molex:Molex_Mini-Fit_Jr_5569-%02dA2_2x%02d_P4.20mm_Horizontal"
 LED = "LED_THT:LED_D3.0mm"
 _n = {"R": 9, "D": 9, "C": 9}   # auto refs from R10 / D10 / C10
@@ -106,26 +110,37 @@ def plug(ref, title, pins, edge, at):
 # Seen from above with USB up: right column = J2 (3V3 ... 5V, pin 1 at the antenna end), left = J3 (GND ... CLK).
 part("J1", "DevKitC J3 (GND..CLK)", SOCK % 19, seq([(n, GPIO_NET.get(n)) for n in DEVKIT_J3]), 14, 54, 180); label("J1", "HUB DevKitC")
 part("J2", "DevKitC J2 (3V3..5V)", SOCK % 19, seq([(n, GPIO_NET.get(n)) for n in DEVKIT_J2]), 14 + 25.4, 54, 180)
-# ---- the gauge ESP32-S3 Super Mini (USB-C at the top edge) ----
-S3_L = [("TX43", None), ("RX44", None), ("GP1", "T_IN1"), ("GP2", "T_IN2"), ("GP3", "T_IN3"), ("GP4", "T_IN4"), ("GP5", "S_IN1"), ("GP6", "S_IN2"), ("GP7", "S_IN3")]
-S3_R = [("5V", "+5V_S3"), ("GND", "GND"), ("3V3", None), ("GP13", None), ("GP12", None), ("GP11", None), ("GP10", "GAUGE_RST"), ("GP9", "GAUGE_LED"), ("GP8", "S_IN4")]
-part("J3", "S3 Super Mini left (TX..GP7)", "Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical", seq(S3_L), 52, 6, 0); label("J3", "GAUGES S3")
-part("J4", "S3 Super Mini right (5V..GP8)", "Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical", seq(S3_R), 52 + 15.24, 6, 0)
-
-# ---- lights and the two factory reset buttons (seen and pressed through the lid) ----
+# ---- lights and the hub's factory reset button (seen and pressed through the lid) ----
 for k, (ref, col, net, rv, rnet) in enumerate((("LED1", "red 12V", "+12V", "4k7", "L1A"), ("LED2", "green 5V", "+5V", "1k", "L2A"),
-                                             ("LED3", "yellow CAN", "CAN_LED", "330R", "L3A"), ("LED4", "blue GAUGES", "GAUGE_LED", "150R", "L4A"))):
-    x = 76 + 6.5 * k
+                                             ("LED3", "yellow CAN", "CAN_LED", "330R", "L3A"))):
+    x = 52 + 6.5 * k
     part(ref, col, LED, {"1": ("K", "GND"), "2": ("A", rnet)}, x, 6, 0); label(ref, col.split()[1])
     R(rv, net, rnet, x + 1.27, 12, 0)
-part("SW1", "HUB RESET", "Button_Switch_THT:SW_PUSH_6mm", {"1": ("1", "HUB_RST"), "2": ("2", "GND")}, 76, 17, 0); label("SW1", "HUB RESET")
-part("SW2", "GAUGE RESET", "Button_Switch_THT:SW_PUSH_6mm", {"1": ("1", "GAUGE_RST"), "2": ("2", "GND")}, 89, 17, 0); label("SW2", "GAUGE RESET")
+part("SW1", "HUB RESET", "Button_Switch_THT:SW_PUSH_6mm", {"1": ("1", "HUB_RST"), "2": ("2", "GND")}, 52, 17, 0); label("SW1", "HUB RESET")
 
-# ---- EGT: MAX6675 module, its thermocouple screw terminal at the top edge (module body above its header) ----
-part("U5", "MAX6675 module (GND VCC SCK CS SO)", HDR % 5, seq([("GND", "GND"), ("VCC", "+3V3"), ("SCK", "EGT_SCK"), ("CS", "EGT_CS"), ("SO", "EGT_SO")]), 104, 28, 90); label("U5", "EGT: thermocouple on the module")
-# ---- GPS module (GY-GPS6MV2 type, header VCC RX TX GND) ----
-part("U6", "GPS module (VCC RX TX GND)", HDR % 4, seq([("VCC", "+5V"), ("RX", "GPS_RXD"), ("TX", "GPS_TXD"), ("GND", "GND")]), 127, 42, 90); label("U6", "GPS")
-# the GPS antenna: SMA bulkhead jack in the enclosure's top wall above the module, u.FL-to-SMA pigtail from the module
+# ---- EGT: Adafruit MAX31856 (3263, 24.13 x 21.59 mm) on sockets, its screw terminal left off: two single pins in its
+# + and - holes plug into J27 / J28; the thermocouple screws into J5 at the back edge (hub 81: SDI on GPIO 12) ----
+EX, EY = 72.0, 3.0                       # the module's top-left corner (Adafruit's board file, y flipped)
+part("U5", "Adafruit MAX31856 (VIN 3Vo GND SCK SDO SDI CS FLT DRDY)", HDR % 9, seq([("VIN", "+3V3"), ("3Vo", None), ("GND", "GND"),
+     ("SCK", "EGT_SCK"), ("SDO", "EGT_SO"), ("SDI", "EGT_SDI"), ("CS", "EGT_CS"), ("FLT", None), ("DRDY", None)]), EX + 1.905, EY + 19.05, 90); label("U5", "MAX31856")
+part("J27", "EGT + (module's + hole)", "Connector_PinSocket_2.54mm:PinSocket_1x01_P2.54mm_Vertical", {"1": ("T+", "EGT_TP")}, EX + 10.315, EY + 3.81, 0)
+part("J28", "EGT - (module's - hole)", "Connector_PinSocket_2.54mm:PinSocket_1x01_P2.54mm_Vertical", {"1": ("T-", "EGT_TN")}, EX + 13.815, EY + 3.81, 0)
+part("H5", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, EX + 2.54, EY + 2.413, 0)
+part("H6", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, EX + 21.59, EY + 2.413, 0)
+R("10k", "EGT_SDI", "GND", 56, 30)        # GPIO 12 held LOW at power-up (flash voltage strap)
+# the thermocouple terminal, wire entry to the back edge (rotated 180: entry side up)
+part("J5", "EGT thermocouple (+ left, - right)", TB % (2, 2), {"2": ("+", "EGT_TP"), "1": ("-", "EGT_TN")}, 105, 4.6, 180); EDGE_PARTS_PRE = ["J5"]; label("J5", "EGT + -")
+
+# ---- CC1101 (Ebyte E07-M1101D-SMA, 28 x 15 mm) on a 2x4 socket; rotated so the SMA points through the back wall ----
+CCX, CCY = 113.0, 26.84                  # pin 1; the module's SMA end flush with the board's top edge
+part("U4", "CC1101 E07-M1101D-SMA (GND VCC GDO0 CSN SCK MOSI MISO GDO2)", "Connector_PinHeader_2.54mm:PinHeader_2x04_P2.54mm_Vertical",
+     seq([("GND", "GND"), ("VCC", "+3V3"), ("GDO0", "RF_GDO0"), ("CSN", "RF_CSN"), ("SCK", "RF_SCK"), ("MOSI", "RF_MOSI"), ("MISO", "RF_MISO"), ("GDO2", None)]),
+     CCX, CCY, 90); label("U4", "CC1101 433")
+
+# ---- GPS: GT-U7, soldered flat by its edge pads (Daniel's footprint), u.FL-to-SMA pigtail to the back wall ----
+GPX, GPY = 122.0, 66.0
+part("U6", "GT-U7 GPS (VCC GND RXD TXD PPS)", "msp-dash:GT-U7_SMT", {"1": ("VCC", "+5V"), "2": ("GND", "GND"), "3": ("RXD", "GPS_RXD"), "4": ("TXD", "GPS_TXD"), "5": ("PPS", None)},
+     GPX, GPY, 0); label("U6", "GPS GT-U7")
 
 # ---- power: 12 V in, PTC fuse, reverse diode, TVS, bulk cap, Pololu D36V28F5 (5 V 3.2 A, 50 V in), 5 V to each ESP32
 # through a diode (USB and car power never feed each other) ----
@@ -136,31 +151,33 @@ part("C1", "470uF 35V", "Capacitor_THT:CP_Radial_D8.0mm_P3.50mm", {"1": ("+", "+
 part("U2", "Pololu D36V28F5 (EN VIN GND GND VOUT PG)", HDR % 6, seq([("EN", None), ("VIN", "+12V"), ("GND", "GND"), ("GND", "GND"), ("VOUT", "+5V"), ("PG", None)]), 150, 62, 90); label("U2", "POLOLU D36V28F5")
 part("C2", "100uF 10V", "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm", {"1": ("+", "+5V"), "2": ("-", "GND")}, 170, 48, 0)
 part("D3", "1N5819 (hub 5V)", "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal", {"1": ("K", "+5V_ESP"), "2": ("A", "+5V")}, 158, 68, 0)
-part("D4", "1N5819 (S3 5V)", "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal", {"1": ("K", "+5V_S3"), "2": ("A", "+5V")}, 158, 74, 0)
+# power outputs (J21): each group on its own resettable fuse, so a short outside trips only that group
+part("F2", "MF-RHT200 PTC 2A (12V out)", "Fuse:Fuse_Bourns_MF-RHT200", {"1": ("1", "+12V"), "2": ("2", "+12V_OUT")}, 130, 8, 0)
+part("F3", "MF-RHT200 PTC 2A (5V out)", "Fuse:Fuse_Bourns_MF-RHT200", {"1": ("1", "+5V"), "2": ("2", "+5V_OUT")}, 130, 14, 0)
+part("F4", "MF-RHT050 PTC 0.5A (3.3V out)", "Fuse:Fuse_Bourns_MF-RHT050", {"1": ("1", "3V3_BUCK"), "2": ("2", "+3V3_OUT")}, 130, 20, 0)
+# the outside 3.3 V: its own Pololu buck (D36V6F3, 600 mA) from the 5 V rail, so a short outside never resets the hub
+part("U3", "Pololu D36V6F3 3.3V (EN VIN GND VOUT PG)", HDR % 5, seq([("EN", None), ("VIN", "+5V"), ("GND", "GND"), ("VOUT", "3V3_BUCK"), ("PG", None)]), 130, 40, 90); label("U3", "POLOLU 3.3V")
 # sensor ground: its own traces, joined to GND at one point next to the hub's ground pin
 part("R2", "0R (sensor ground to ground)", "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal", {"1": ("1", "SGND"), "2": ("2", "GND")}, 4, 40, 90); label("R2", "SGND")
 
 # ---- CAN transceiver (SN65HVD230 module) + optional 120 ohm ----
-part("U7", "SN65HVD230 (3V3 GND CTX CRX)", HDR % 4, seq([("3V3", "+3V3"), ("GND", "GND"), ("CTX", "CAN_TX"), ("CRX", "CAN_RX")]), 160, 84, 90); label("U7", "CAN")
-part("U8", "SN65HVD230 (CANH CANL)", HDR % 2, seq([("CANH", "CANH"), ("CANL", "CANL")]), 160, 92, 90)
+# (CJMCU-230 board, 19 x 16.2 mm: one row VCC GND CTX CRX CANH CANL down its left edge, two holes on the right)
+part("U7", "SN65HVD230 (VCC GND CTX CRX CANH CANL)", HDR % 6, seq([("VCC", "+3V3"), ("GND", "GND"), ("CTX", "CAN_TX"), ("CRX", "CAN_RX"), ("CANH", "CANH"), ("CANL", "CANL")]), 152, 80, 0); label("U7", "CAN")
+part("H7", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, 152 + 14.3, 80 + 1.1, 0)
+part("H8", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, 152 + 14.3, 80 + 11.4, 0)
 part("R1", "120R", RES, {"1": ("1", "CANH"), "2": ("2", "CAN_T")}, 150, 100, 0)
 part("JP1", "CAN 120R", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", {"1": ("1", "CAN_T"), "2": ("2", "CANL")}, 166, 100, 90); label("JP1", "CAN 120R")
 
-# ---- gauge drivers: two DRV8833 modules (IN side: IN1 IN2 IN3 IN4 GND VCC; OUT side: OUT1 OUT2 OUT3 OUT4 nFAULT nSLEEP) ----
-def drv(refA, refB, title, pre, x):
-    part(refA, title + " IN", HDR % 6, seq([("IN1", pre + "_IN1"), ("IN2", pre + "_IN2"), ("IN3", pre + "_IN3"), ("IN4", pre + "_IN4"), ("GND", "GND"), ("VCC", "+5V")]), x, 78, 90)
-    part(refB, title + " OUT", HDR % 6, seq([("OUT1", pre + "_A1"), ("OUT2", pre + "_A2"), ("OUT3", pre + "_B1"), ("OUT4", pre + "_B2"), ("FAULT", None), ("SLEEP", "+5V")]), x, 78 + 15.24, 90)
-    label(refA, title)
-drv("U9", "U10", "DRV8833 TACH", "T", 98)
-drv("U11", "U12", "DRV8833 SPEEDO", "S", 120)
-Cc("+5V", 139, 80)
-
-# ---- MCP23017 (DIP-28, 0x27), 16 pins as inputs or outputs, each through 2.2k (12 V-safe in, 1.5 mA out) ----
-mcp = {"9": ("VDD", "+3V3"), "10": ("VSS", "GND"), "11": ("NC", None), "12": ("SCL", "I2C_SCL"), "13": ("SDA", "I2C_SDA"), "14": ("NC", None),
-       "15": ("A0", "+3V3"), "16": ("A1", "+3V3"), "17": ("A2", "+3V3"), "18": ("RESET", "+3V3"), "19": ("INTB", None), "20": ("INTA", None)}
-for i in range(8): mcp[str(1 + i)] = (f"GPB{i}", f"MCP_B{i}"); mcp[str(21 + i)] = (f"GPA{i}", f"MCP_A{i}")
-part("U1", "MCP23017 (DIP-28)", "Package_DIP:DIP-28_W7.62mm_Socket", mcp, 8, 98, 90); label("U1", "MCP23017")
-Cc("+3V3", 46, 92)
+# ---- MCP23017: SG-IO-E017 module (45 x 25 mm, 0x27 on its DIP switch) on sockets; its 16 pins as inputs or outputs,
+# each through 2.2k (12 V-safe in, 1.5 mA out). Seen from above, PH2.0 plug to the left: PA row at the top, PB row at
+# the bottom, I2C row (VCC GND SDA SCL INTA INTB) on the right. Positions from its STEP file. ----
+MX, MY = 3.0, 76.0                       # module's top-left corner
+def mxy(sx, sy): return MX + sx, MY + (25.0 - sy)   # STEP (y up) -> board
+part("J6", "SG-IO-E017 PA row (VCC GND PA7..PA0)", SOCK % 10, seq([("VCC", "+3V3"), ("GND", "GND")] + [(f"PA{i}", f"MCP_A{i}") for i in range(7, -1, -1)]), *mxy(11.07, 22.66), 90); label("J6", "MCP23017 SG-IO-E017")
+part("J7", "SG-IO-E017 PB row (VCC GND PB0..PB7)", SOCK % 10, seq([("VCC", "+3V3"), ("GND", "GND")] + [(f"PB{i}", f"MCP_B{i}") for i in range(8)]), *mxy(11.07, 2.34), 90)
+part("J8", "SG-IO-E017 I2C row (VCC GND SDA SCL INTA INTB)", SOCK % 6, seq([("VCC", "+3V3"), ("GND", "GND"), ("SDA", "I2C_SDA"), ("SCL", "I2C_SCL"), ("INTA", None), ("INTB", None)]), *mxy(43.61, 18.85), 0)
+for k, (sx, sy) in enumerate(((2, 2), (2, 23), (43, 2), (43, 23))):
+    part(f"H{11 + k}", "M2", "MountingHole:MountingHole_2.2mm_M2", {}, *mxy(sx, sy), 0)
 for i in range(8):
     R("2k2", f"MCP_A{i}_IN", f"MCP_A{i}", 5 + 3.0 * i, 106)
     R("2k2", f"MCP_B{i}_IN", f"MCP_B{i}", 29 + 3.0 * i, 106)
@@ -169,6 +186,8 @@ for i in range(8):
 # pull-up to 3.3 V (fit as needed: 5 V sensors, resistive senders) ----
 part("U13", "ADS1115 module", HDR % 10, seq([("VDD", "+3V3"), ("GND", "GND"), ("SCL", "I2C_SCL"), ("SDA", "I2C_SDA"), ("ADDR", "GND"), ("ALRT", None),
      ("A0", "ADS_A0"), ("A1", "ADS_A1"), ("A2", "ADS_A2"), ("A3", "ADS_A3")]), 66, 98, 90); label("U13", "ADS1115")
+part("H9", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, 66, 98 - 14.48, 0)          # Adafruit board: holes over pins 1 and 10
+part("H10", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, 66 + 22.86, 98 - 14.48, 0)
 for i in range(4):
     x = 86 + 5.5 * i
     R("1k", f"ADS_IN{i}", f"ADS_A{i}", x, 106)
@@ -176,7 +195,7 @@ for i in range(4):
     R("DNP", "+3V3", f"ADS_IN{i}", x + 2.6, 111.2)
 
 # ---- the hub's own inputs: series resistor + 3.3 V clamp; 12 V ones with a divider and filter ----
-x0, y0 = 48, 66
+x0, y0 = 52, 66
 def inp(net, rs, rd=None, clamp=True, cap=False):
     global x0
     R(rs, f"{net}_IN", net, x0, y0); x0 += 2.6
@@ -186,18 +205,16 @@ def inp(net, rs, rd=None, clamp=True, cap=False):
     x0 += 0.6
 inp("FUEL", "1k"); R("DNP", "+3V3", "FUEL_IN", x0, y0); x0 += 3.2
 inp("KNOB", "1k")
-x0, y0 = 48, 72
+x0, y0 = 52, 72
 inp("LIGHTS", "47k", "10k", cap=True)
 inp("DIMMER", "47k", "10k", cap=True)
-x0, y0 = 48, 78
+x0, y0 = 52, 78
 inp("BTN_NEXT", "1k", clamp=False)
 inp("BTN_PREV", "1k", clamp=False)
 
-# ---- outside modules: 100 ohm on each line (fast buses), pull-ups on the board ----
-for k, net in enumerate(("RF_SCK", "RF_MOSI", "RF_MISO", "RF_CSN", "RF_GDO0")):
-    R("100R", net, net + "_X", 112 + 3.0 * k, 112, 90)
+# ---- outside wires: 100 ohm on each I2C / DHT line, pull-ups on the board ----
 for k, net in enumerate(("I2C_SDA", "I2C_SCL", "DHT_DATA")):
-    R("100R", net, net + "_X", 174, 58 + 4.5 * k, 0)
+    R("100R", net, net + "_X", 171, 66 + 4.5 * k, 0)
 R("2k2", "+3V3", "I2C_SDA", 140, 102); R("2k2", "+3V3", "I2C_SCL", 142.6, 102); R("10k", "+3V3", "DHT_DATA", 145.2, 102)
 
 # ---- the plugs: bottom edge (left to right), right edge (top to bottom) ----
@@ -206,32 +223,33 @@ plug("J10", "MCP A0-A7 B0-B7", [(f"A{i}", f"MCP_A{i}_IN") for i in range(8)] + [
 plug("J11", "INPUTS", [("FUEL", "FUEL_IN"), ("KNOB", "KNOB_IN"), ("LIGHTS", "LIGHTS_IN"), ("DIMMER", "DIMMER_IN"), ("NEXT", "BTN_NEXT_IN"), ("PREV", "BTN_PREV_IN"),
      ("3V3", "+3V3"), ("5V", "+5V"), ("SGND", "SGND"), ("SGND", "SGND"), ("GND", "GND"), ("GND", "GND")], "B", 52)
 plug("J12", "ADS1115 A0-A3", [("A0", "ADS_IN0"), ("A1", "ADS_IN1"), ("A2", "ADS_IN2"), ("A3", "ADS_IN3"), ("5V", "+5V"), ("3V3", "+3V3"), ("SGND", "SGND"), ("SGND", "SGND")], "B", 84)
-plug("J13", "CC1101", [("3V3", "+3V3"), ("GND", "GND"), ("SCK", "RF_SCK_X"), ("MOSI", "RF_MOSI_X"), ("MISO", "RF_MISO_X"), ("CSN", "RF_CSN_X"), ("GDO0", "RF_GDO0_X"), ("GND", "GND")]
-     + [("NC", None)] * 6, "B", 108)
-plug("J14", "GAUGES (tach + speedo coils)", [("TACH A+", "T_A1"), ("TACH A-", "T_A2"), ("TACH B+", "T_B1"), ("TACH B-", "T_B2"),
-     ("SPEEDO A+", "S_A1"), ("SPEEDO A-", "S_A2"), ("SPEEDO B+", "S_B1"), ("SPEEDO B-", "S_B2"), ("NC", None), ("NC", None)], "B", 145)
 plug("J20", "12V IN", [("+12V", "12V_IN"), ("GND", "GND")], "R", 10)
-plug("J21", "POWER OUT 12V 5V 3V3", [("+12V", "+12V"), ("+5V", "+5V"), ("+3V3", "+3V3"), ("GND", "GND"), ("SGND", "SGND"), ("GND", "GND")], "R", 21)
-plug("J22", "CAN 1", [("NC", None), ("GND", "GND"), ("CANH", "CANH"), ("CANL", "CANL")], "R", 40)
-plug("J23", "CAN 2", [("NC", None), ("GND", "GND"), ("CANH", "CANH"), ("CANL", "CANL")], "R", 54)
-plug("J24", "OLED", [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "I2C_SDA_X"), ("SCL", "I2C_SCL_X")], "R", 68)
-plug("J25", "MPU6050", [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "I2C_SDA_X"), ("SCL", "I2C_SCL_X")], "R", 82)
-plug("J26", "DHT22", [("3V3", "+3V3"), ("GND", "GND"), ("DATA", "DHT_DATA_X"), ("NC", None)], "R", 96)
+plug("J21", "POWER OUT 3x 12V 5V 3V3", [("+12V", "+12V_OUT")] * 3 + [("+5V", "+5V_OUT")] * 3 + [("+3V3", "+3V3_OUT")] * 3 + [("GND", "GND")] * 9, "R", 21)
+_at = _extent(MFJ % (18, 9), 270); _at = 21 + (_at[3] - _at[1]) + 1.5
+for ref, title, pins in (("J22", "CAN 1", [("NC", None), ("GND", "GND"), ("CANH", "CANH"), ("CANL", "CANL")]),
+                         ("J23", "CAN 2", [("NC", None), ("GND", "GND"), ("CANH", "CANH"), ("CANL", "CANL")]),
+                         ("J24", "OLED", [("3V3", "+3V3_OUT"), ("GND", "GND"), ("SDA", "I2C_SDA_X"), ("SCL", "I2C_SCL_X")]),
+                         ("J25", "MPU6050", [("3V3", "+3V3_OUT"), ("GND", "GND"), ("SDA", "I2C_SDA_X"), ("SCL", "I2C_SCL_X")]),
+                         ("J26", "DHT22", [("3V3", "+3V3_OUT"), ("GND", "GND"), ("DATA", "DHT_DATA_X"), ("NC", None)])):
+    plug(ref, title, pins, "R", _at)
+    e = _extent(MFJ % (4, 2), 270); _at += (e[3] - e[1]) + 1.0
+EDGE_PARTS.update(EDGE_PARTS_PRE)
 
-for i, (x, y) in enumerate(((4, 4), (194, 4), (4, 114), (193, 133))):
+for i, (x, y) in enumerate(((4, 4), (194, 4), (4, 114), (172, 134))):
     part(f"H{i + 1}", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, x, y, 0)
 # Module bodies above their pin rows (mm on the board): nothing else may sit under them. Drawn on the silkscreen.
 MODULES = [
-    ("U5", 101.5, 3, 116.7, 29.5, "MAX6675 module, terminal to the top edge"),
-    ("U6", 118, 7, 143.5, 43.5, "GPS module (36 x 25)"),
+    ("U5", EX, EY, EX + 24.13, EY + 21.59, "Adafruit MAX31856"),
+    ("U4", CCX - 3.69, CCY - 26.34, CCX + 11.31, CCY + 1.66, "CC1101 E07-M1101D, SMA to the back wall"),
+    ("J6", MX, MY, MX + 45, MY + 25, "SG-IO-E017 MCP23017"),
     ("U13", 64, 81, 91.5, 99.5, "ADS1115 module"),
-    ("U9", 95.3, 76.2, 113.4, 95, "DRV8833 tach"),
-    ("U11", 117.3, 76.2, 135.4, 95, "DRV8833 speedo"),
     ("U2", 147.5, 39, 165.3, 63.4, "Pololu D36V28F5"),
-    ("U7", 157.5, 82.5, 170.5, 93.5, "SN65HVD230"),
+    ("U3", 128.5, 29, 141.5, 41.5, "Pololu 3.3 V"),
+    ("U7", 150.7, 77.7, 169.7, 93.9, "SN65HVD230"),
 ]
-POWER_NETS = ("12V_IN", "12V_F", "+12V", "+5V", "+5V_ESP", "+5V_S3")
-COIL_NETS = ("T_A1", "T_A2", "T_B1", "T_B2", "S_A1", "S_A2", "S_B1", "S_B2")
+MODULE_OWN = {"U5": ("U5", "J27", "J28", "H5", "H6"), "J6": ("J6", "J7", "J8", "H11", "H12", "H13", "H14"), "U13": ("U13", "H9", "H10"), "U7": ("U7", "H7", "H8")}
+POWER_NETS = ("12V_IN", "12V_F", "+12V", "+5V", "+5V_ESP", "+12V_OUT", "+5V_OUT")
+COIL_NETS = ()   # (the gauge coils left the board with the gauge driver)
 
 # ----------------------------------------------------------------------------------------------------------------
 
@@ -273,16 +291,24 @@ def build():
     ol = ko.Outline(); ol.NewOutline()
     for x, y in ((11, 56), (43, 56), (43, 64), (11, 64)): ol.Append(mm(OX + x), mm(OY + y))   # the DevKitC's antenna, past its pin 1
     b.Add(ko)
+    # under the GT-U7 (bare pads and vias on its underside): no tracks, vias or copper on the top layer
     ko2 = pcbnew.ZONE(b); ko2.SetIsRuleArea(True); ko2.SetDoNotAllowCopperPour(True); ko2.SetDoNotAllowTracks(True); ko2.SetDoNotAllowVias(True)
-    ko2.SetLayerSet(ls); ol2 = ko2.Outline(); ol2.NewOutline()
-    for x, y in ((50, 28), (70, 28), (70, 33), (50, 33)): ol2.Append(mm(OX + x), mm(OY + y))      # the S3's chip antenna, below its pins
+    ls2 = pcbnew.LSET(); ls2.AddLayer(pcbnew.F_Cu); ko2.SetLayerSet(ls2); ol2 = ko2.Outline(); ol2.NewOutline()
+    for x, y in ((-13.9, 2.4), (13.9, 2.4), (13.9, 26.6), (-6.2, 26.6), (-6.2, 19.8), (-13.9, 19.8)):   # (its M3 hole left out)
+        ol2.Append(mm(OX + GPX + x), mm(OY + GPY + y))
     b.Add(ko2)
+    # a 1 mm strip along the board edge: no tracks or vias (the router does not keep the edge clearance by itself)
+    for x0_, y0_, x1_, y1_ in ((0, 0, W, 1), (0, H - 1, W, H), (0, 0, 1, H), (W - 1, 0, W, H)):
+        ke = pcbnew.ZONE(b); ke.SetIsRuleArea(True); ke.SetDoNotAllowCopperPour(False); ke.SetDoNotAllowTracks(True); ke.SetDoNotAllowVias(True)
+        ke.SetLayerSet(ls); oe = ke.Outline(); oe.NewOutline()
+        for x, y in ((x0_, y0_), (x1_, y0_), (x1_, y1_), (x0_, y1_)): oe.Append(mm(OX + x), mm(OY + y))
+        b.Add(ke)
     return b
 
 def courtyard_overlaps(b):
     fps = [f for f in b.GetFootprints()]
     bad = []
-    own = {"U9": ("U9", "U10"), "U11": ("U11", "U12"), "U7": ("U7", "U8")}
+    own = MODULE_OWN
     for mref, x0_, y0_, x1_, y1_, _ in MODULES:   # nothing under a module's body but its own pins
         mb = pcbnew.BOX2I(P(x0_, y0_), pcbnew.VECTOR2I(mm(x1_ - x0_), mm(y1_ - y0_)))
         for f in fps:
@@ -292,6 +318,7 @@ def courtyard_overlaps(b):
     for i, a in enumerate(fps):
         ba = a.GetCourtyard(pcbnew.F_CrtYd).BBox() if a.GetCourtyard(pcbnew.F_CrtYd).OutlineCount() else a.GetBoundingBox(False, False)
         for c in fps[i + 1:]:
+            if any(a.GetReference() in g and c.GetReference() in g for g in MODULE_OWN.values()): continue   # one module's own pins and holes
             bc = c.GetCourtyard(pcbnew.F_CrtYd).BBox() if c.GetCourtyard(pcbnew.F_CrtYd).OutlineCount() else c.GetBoundingBox(False, False)
             if ba.Intersects(bc): bad.append((a.GetReference(), c.GetReference()))
     return bad
@@ -359,9 +386,9 @@ def write_schematic(path):
                 body.append(f'(wire (pts (xy {f(px)} {f(py)}) (xy {f(ex)} {f(py)})) (stroke (width 0) (type default)) (uuid {uid()}))')
                 body.append(f'(label {q(net)} (at {f(ex)} {f(py)} {0 if side > 0 else 180}) (fields_autoplaced) (effects (font (size 1.27 1.27)) (justify {"left" if side > 0 else "right"} bottom)) (uuid {uid()}))')
         y += hgt + 10
-    body.append(f'(text "MSP-DASH hub carrier rev C: generated by tools/gen_hub_board.py. Pins with the same label are connected." (at {f(20)} {f(18)} 0) (effects (font (size 2 2)) (justify left bottom)) (uuid {uid()}))')
+    body.append(f'(text "MSP-DASH hub carrier rev D: generated by tools/gen_hub_board.py. Pins with the same label are connected." (at {f(20)} {f(18)} 0) (effects (font (size 2 2)) (justify left bottom)) (uuid {uid()}))')
     sch = (f'(kicad_sch (version 20230121) (generator eeschema)\n  (uuid {ROOT_UUID})\n  (paper "A1")\n'
-           f'  (title_block (title "MSP-DASH hub carrier") (rev "C") (comment 1 "Generated by tools/gen_hub_board.py"))\n'
+           f'  (title_block (title "MSP-DASH hub carrier") (rev "D") (comment 1 "Generated by tools/gen_hub_board.py"))\n'
            '  (lib_symbols\n' + "\n".join(libs) + '\n  )\n' + "\n".join(body) + '\n  (sheet_instances (path "/" (page "1")))\n)\n')
     open(path, "w").write(sch)
     if col_x * G > 841: raise SystemExit("schematic wider than the A1 sheet")
@@ -435,7 +462,7 @@ def finish(pcb, ses):
         if f.GetReference() in SHORT:   # a short label on the silkscreen: what plugs in where
             v = f.Value(); v.SetText(SHORT[f.GetReference()]); v.SetLayer(pcbnew.F_SilkS); v.SetVisible(True)
             v.SetTextSize(pcbnew.VECTOR2I(mm(0.9), mm(0.9))); v.SetTextThickness(mm(0.15))
-    t = pcbnew.PCB_TEXT(b); t.SetText("MSP-DASH hub carrier rev C"); t.SetLayer(pcbnew.F_SilkS)
+    t = pcbnew.PCB_TEXT(b); t.SetText("MSP-DASH hub carrier rev D"); t.SetLayer(pcbnew.F_SilkS)
     t.SetTextSize(pcbnew.VECTOR2I(mm(1.5), mm(1.5))); t.SetTextThickness(mm(0.25)); t.SetPosition(P(40, 4)); b.Add(t)
     b.SetFileName(pcb); pcbnew.SaveBoard(pcb, b)
     rpt = os.path.join(OUT, "drc.rpt")
@@ -453,6 +480,7 @@ def dsn_classes(path):
     t = t[:m.start(1)] + rest + t[m.end(1):]
     extra = ""
     for cname, nets, w in (("power", POWER_NETS, 1500), ("coils", COIL_NETS, 800)):
+        if not nets: continue
         extra += (f'    (class {cname} ' + " ".join(nets) + '\n      (circuit\n        (use_via Via[0-1]_900:450_um)\n      )\n'
                   f'      (rule\n        (width {w})\n        (clearance 400)\n      )\n    )\n')
     i = t.index('(class kicad_default')

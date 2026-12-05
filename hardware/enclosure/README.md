@@ -1,4 +1,4 @@
-# Hub enclosure (for the hub carrier board rev C)
+# Hub enclosure (for the hub carrier board rev D)
 
 A printable case and lid made from the board file by `tools/gen_enclosure.py`, so every opening lines up with its
 plug, port or terminal. Outside 207 x 147 x 34.5 mm with the lid (plus the corner bosses and mounting tabs).
@@ -13,12 +13,14 @@ Files: `hub-case.stl`, `hub-lid.stl`, `hub-enclosure.scad` (OpenSCAD, generated)
 
 ## What is where
 
-- **Front wall:** MCP, INPUTS, ADS, CC1101 and GAUGES plugs. **Right wall:** 12V IN, POWER OUT, CAN 1, CAN 2, OLED,
+- **Front wall:** MCP, INPUTS and ADS plugs. **Right wall:** 12V IN, POWER OUT, CAN 1, CAN 2, OLED,
   MPU, DHT22. The plug openings are slots open at the top, so nothing has to bridge; tongues on the lid close each
   slot above its plug. Labels are raised under each opening.
-- **Back wall:** the hub's and the gauge S3's USB-C ports (flash with the lid off or through the slot), the thermocouple
-  terminal (EGT), and a 6.6 mm hole for the GPS antenna's SMA bulkhead jack.
-- **Lid:** holes over the four lights (12V, 5V, CAN, GAUGES), pin holes over the two reset buttons (press with a paper
+- **Back wall:** the hub's USB-C port (flash with the lid off or through the slot), the thermocouple terminal (EGT),
+  a slot for the CC1101's SMA jack (open at the top so the module plugs in from above; the lid's tongue closes it), and a
+  6.6 mm hole for the GPS antenna's SMA bulkhead jack.
+- **Lid:** holes over the three lights (12V, 5V, CAN), a pin hole over the reset button (press it with a paper clip, so
+  it cannot be pressed by accident), vents over the 5 V regulator.
   clip, so they cannot be pressed by accident), vents over the 5 V regulator.
 
 ## Hardware

@@ -1,0 +1,3 @@
+(fp_lib_table
+  (lib (name "msp-dash")(type "KiCad")(uri "${KIPRJMOD}/msp-dash.pretty")(options "")(descr "MSP-DASH footprints (GT-U7)"))
+)

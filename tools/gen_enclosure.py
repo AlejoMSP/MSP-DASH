@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 AlejoMSP
-"""Printable enclosure for the hub carrier board (rev C), made from the board file so every opening lines up.
+"""Printable enclosure for the hub carrier board (rev D), made from the board file so every opening lines up.
 
 Reads hardware/hub-board/hub-board.kicad_pcb (KiCad's Python, pcbnew), writes hardware/enclosure/hub-enclosure.scad,
 then OpenSCAD makes hub-case.stl and hub-lid.stl:
@@ -10,7 +10,7 @@ Print in PETG or ASA (PLA goes soft in a hot car), no supports: the case opening
 - Plug openings are slots from the top of the wall (nothing to bridge); tongues on the lid close them above the plugs.
 - Board on four standoffs with M3 heat-set inserts; lid on four corner bosses with M3 heat-set inserts.
 - Four mounting tabs at the floor, each with a slot for an M4 screw or a zip tie.
-- Lid: holes over the four lights, pin holes over the two reset buttons (a paper clip presses them), vents over the
+- Lid: holes over the three lights, a pin hole over the reset button (a paper clip presses it), vents over the
   regulator. Labels raised on the walls next to each opening, engraved on the lid.
 """
 import os, sys, subprocess
@@ -48,7 +48,7 @@ def pad(ref, num):
     for p in fp(ref).Pads():
         if p.GetNumber() == num: q = p.GetPosition(); return mmv(q.x) - OX, mmv(q.y) - OY
 
-SHORT = {"J10": "MCP", "J11": "INPUTS", "J12": "ADS", "J13": "CC1101", "J14": "GAUGES", "J20": "12V IN", "J21": "POWER OUT",
+SHORT = {"J10": "MCP", "J11": "INPUTS", "J12": "ADS", "J20": "12V IN", "J21": "POWER OUT",
          "J22": "CAN 1", "J23": "CAN 2", "J24": "OLED", "J25": "MPU", "J26": "DHT22"}
 # wall openings: (wall, start along wall, end along wall, z bottom, z top, label, slot from the top?)
 # walls: F front (board's bottom edge), R right, B back (board's top edge), L left; "along" = case X for F/B, case Y for L/R
@@ -59,19 +59,22 @@ for ref, name in SHORT.items():
         holes.append(("F", X(l), X(r), BOARD_TOP - 1, BOARD_TOP + PLUG_TOP, name))
     else:              # right edge -> right wall
         holes.append(("R", Y(btm), Y(t), BOARD_TOP - 1, BOARD_TOP + PLUG_TOP, name))
-# back wall: the two USB-C ports, the thermocouple terminal (MAX6675 module), the GPS antenna's SMA jack
+# back wall: the hub's USB-C, the thermocouple terminal (J5), the CC1101's SMA (straight through, in a slot from the top
+# so the module can be plugged in from above; the lid's tongue closes it), and a round hole for the GPS antenna's SMA
+# bulkhead jack (u.FL-to-SMA pigtail from the GT-U7)
 usb_z = BOARD_TOP + 11 + PCB_T + 1.6                  # socket 8.5 + header spacer 2.5, module board, half the USB-C
 hub_x = (pad("J1", "19")[0] + pad("J2", "19")[0]) / 2
-s3_x = (pad("J3", "1")[0] + pad("J4", "1")[0]) / 2
 holes.append(("B", X(hub_x) - 7, X(hub_x) + 7, usb_z - 6, usb_z + 6, "HUB USB"))
-holes.append(("B", X(s3_x) - 7, X(s3_x) + 7, usb_z - 6, usb_z + 6, "GAUGE USB"))
-holes.append(("B", X(101.0), X(117.2), BOARD_TOP + 1, BOARD_TOP + 17, "EGT"))     # the MAX6675 module's screw terminal
-gps_x = (pad("U6", "1")[0] + pad("U6", "4")[0]) / 2
-SMA = (X(gps_x), BOARD_TOP + 14, 6.6)                                            # round hole in the back wall: x, z, diameter
+el, et, er, eb = cy("J5")
+holes.append(("B", X(el), X(er), BOARD_TOP + 1, BOARD_TOP + 13, "EGT"))           # the screw terminal, wire entry at the wall
+rf_x = pad("U4", "1")[0] + 3.81                                                  # the E07 module's SMA (centre of its 15 mm side)
+rf_z = BOARD_TOP + 11 + 0.8                                                      # on the module board's mid-plane
+holes.append(("B", X(rf_x) - 3.4, X(rf_x) + 3.4, rf_z, rf_z + 3.4, "433 ANT"))
+SMA = (X(140.0), BOARD_TOP + 14, 6.6)                                            # GPS: round hole in the back wall: x, z, diameter
 
 mount = [pos(f"H{i}") for i in range(1, 5)]
-leds = [(pad(f"LED{i}", "1")[0] + 1.27, pad(f"LED{i}", "1")[1], n) for i, n in ((1, "12V"), (2, "5V"), (3, "CAN"), (4, "GAUGES"))]
-btns = [(pad(r, "1")[0] + 3.25, pad(r, "1")[1] + 2.25, n) for r, n in (("SW1", "HUB RESET"), ("SW2", "GAUGE RESET"))]
+leds = [(pad(f"LED{i}", "1")[0] + 1.27, pad(f"LED{i}", "1")[1], n) for i, n in ((1, "12V"), (2, "5V"), (3, "CAN"))]
+btns = [(pad(r, "1")[0] + 3.25, pad(r, "1")[1] + 2.25, n) for r, n in (("SW1", "HUB RESET"),)]
 vent = (147.5, 39.0, 165.3, 63.4)   # over the Pololu regulator
 
 def scad():
@@ -89,7 +92,10 @@ def scad():
         if wall == "F": w(f"  translate([{a:.2f}, -T-1, T+{z0:.2f}]) cube([{b_ - a:.2f}, T+2, {top}]);")
         if wall == "R": w(f"  translate([IW-1, {a:.2f}, T+{z0:.2f}]) cube([T+2, {b_ - a:.2f}, {top}]);")
         if wall == "B":
-            if name.endswith("USB") or name == "EGT": w(f"  translate([{a:.2f}, IH-1, T+{z0:.2f}]) cube([{b_ - a:.2f}, T+2, {top}]);")
+            if name == "433 ANT":   # round bottom for the SMA, open to the top
+                w(f"  translate([{(a + b_) / 2:.2f}, IH-1, T+{z0:.2f}]) rotate([-90,0,0]) cylinder(d={b_ - a:.2f}, h=T+2);")
+                w(f"  translate([{a:.2f}, IH-1, T+{z0:.2f}]) cube([{b_ - a:.2f}, T+2, {top}]);")
+            else: w(f"  translate([{a:.2f}, IH-1, T+{z0:.2f}]) cube([{b_ - a:.2f}, T+2, {top}]);")
     w(f"  translate([{SMA[0]:.2f}, IH-1, T+{SMA[1]:.2f}]) rotate([-90,0,0]) cylinder(d={SMA[2]}, h=T+2);   // GPS antenna SMA jack")
     w("}")
     # tongues on the lid: fill each slot from the top of its opening up to the case top
@@ -103,7 +109,7 @@ def scad():
     # raised labels on the outside of the walls, below each opening
     w("module wall_labels() {")
     for wall, a, b_, z0, z1, name in holes:
-        c = (a + b_) / 2; z = min(z0 - 3.2, 6) if wall != "B" else z0 - 3.5
+        c = (a + b_) / 2; z = min(z0 - 3.2, 6) if wall != "B" else (z0 - 3.5 if name != "433 ANT" else z0 - 7)
         hs = 3.2 if b_ - a < 16 else 4
         if wall == "F": w(f"  translate([{c:.2f}, -T, T+{z:.2f}]) rotate([90,0,0]) linear_extrude(0.6) label(\"{name}\", {hs});")
         if wall == "R": w(f"  translate([IW+T, {c:.2f}, T+{z:.2f}]) rotate([90,0,90]) linear_extrude(0.6) label(\"{name}\", {hs});")

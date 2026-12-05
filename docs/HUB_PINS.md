@@ -36,7 +36,7 @@ use. Every other GPIO is free for buttons, inputs (switches, analog sensors), ou
 | R21 | 15 | i2c_scl | I2C SCL (OLED, MPU6050, MCP23017) | shared bus |
 | L18 | 12 | egt_sdi | EGT MAX31856 SDI (chip in) | hub 81; must not be HIGH at power-up (the chip's SDI is an input, so it is not) |
 
-GPIO 2: the CAN light on the carrier board rev C (blinks with CAN traffic; the hub leaves it alone if an input,
+GPIO 2: the CAN light on the carrier board (rev C on) (blinks with CAN traffic; the hub leaves it alone if an input,
 button or output is put on GPIO 2). GPIO 0: the BOOT button and the board's hub reset button.
 
 Free GPIOs with the defaults: 0 (R19, the BOOT button: not LOW at power-up), 2 (R20, CAN light), 25 and 26 (unless the page buttons below are on them).
