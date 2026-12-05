@@ -53,6 +53,7 @@
 #include "oled_pages.h"      // its pages: lamps, big number, values, G-meter, clock (host-tested)
 #include "oled_ssd1306.h"    // its I2C driver (GPIO 5 / 15)
 #include "imu_math.h"         // accelerometer: mounting axes, zero, smoothing (host-tested)
+#include "max31856.h"         // EGT chip (hub 81): registers, degrees, fault text (host-tested)
 #include "imu_mpu6050.h"      // MPU6050 on the same I2C wires
 #include "mcp23017.h"         // MCP23017 16-pin expanders on the same wires (inputs, outputs)
 #include "ads1115.h"          // ADS1115 analog channels on the same wires (pins 140..155)
@@ -60,7 +61,7 @@
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 
-#define INPUT_BUILD 80
+#define INPUT_BUILD 81
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -84,7 +85,7 @@ static volatile uint32_t s_seenMs[SIG_COUNT];
 #define STALE_MS 2000   // same as the screens: a signal not heard for 2 s shows "--"
 
 // Where each signal last came from, for the /sensors page: a CAN ID, or one of the hub's own sensors.
-#define SRC_HUB_EGT  0xFFFF0001u   // MAX6675
+#define SRC_HUB_EGT  0xFFFF0001u   // MAX31856 (MAX6675 before hub 81)
 #define SRC_HUB_DHT  0xFFFF0002u   // DHT22
 #define SRC_HUB_FUEL 0xFFFF0003u   // fuel pot / sender
 #define SRC_HUB_SIM  0xFFFF0004u   // the bench simulator
@@ -123,6 +124,14 @@ static void pinsLoad() {
       got = true;
       if (pin_map_valid(m)) p.putBytes("map", m, sizeof m); else p.remove("map");
       Serial.printf("Pin map upgraded: page buttons on %d / %d go to the Buttons page\n", s_oldBtnPrev, s_oldBtnNext);
+    }
+  } else if (len == PIN_MAP_PRE81_COUNT) {   // saved by hub 53-80: egt_sdi (MAX31856, hub 81) goes on its default
+    uint8_t old[PIN_MAP_PRE81_COUNT];
+    if (p.getBytes("map", old, sizeof old) == sizeof old) {
+      pin_map_upgrade_81(old, m);
+      got = true;
+      if (pin_map_valid(m)) p.putBytes("map", m, sizeof m); else p.remove("map");
+      Serial.printf("Pin map upgraded: EGT SDI on GPIO %d\n", m[PR_EGT_SDI]);
     }
   } else if (len == sizeof m) got = p.getBytes("map", m, sizeof m) == sizeof m;
   p.end();
@@ -452,36 +461,61 @@ static int finalPct() {
 
 #include "can_parsing.h"   // copied in at compile time; uses the values and functions above
 
-// ---- EGT: MAX6675 + K-type thermocouple, read by hand (bit-banged SPI) ----
-// Wiring: SCK GPIO18, SO GPIO19, CS GPIO23, VCC 3V3. The chip needs ~220 ms per reading, so read every 250 ms.
+// ---- EGT: MAX31856 (Adafruit 3263) + K-type thermocouple, bit-banged SPI mode 1 (max31856.h) ----
+// Wiring: SCK GPIO18, SDO (chip out) GPIO19, CS GPIO23, SDI (chip in) GPIO12, VIN 3V3 (hub 81; the MAX6675 had no SDI).
+// The chip converts on its own (about every 200 ms); the hub reads it every 250 ms and sets it up again if it comes back.
 // Each good reading goes on the CAN bus as ID 0x7F0 (CAN_ID_EGT_PLACEHOLDER in can_parsing.h) for rusEFI:
-//   bytes 0-1 = EGT deg C, unsigned little endian; byte 2 = 1 if the thermocouple is open (not connected).
+//   bytes 0-1 = EGT deg C, unsigned little endian; byte 2 = 1 if there is no good reading (open, shorted, no chip).
 #define EGT_PERIOD_MS 250
 #define EGT_HOLD_MS 1000   // send EGT only if the ECU was heard in the last second (an unanswered frame pushes the hub to bus-off)
 static volatile float s_egtC = 0; static volatile bool s_egtOpen = true; static volatile uint32_t s_egtSent = 0; static volatile bool s_egtHeld = true;
-static uint16_t max6675Read() {
-  uint16_t v = 0;
-  digitalWrite(EGT_CS, LOW); delayMicroseconds(2);
-  for (int i = 15; i >= 0; i--) {
-    digitalWrite(EGT_SCK, HIGH); delayMicroseconds(1);
-    if (digitalRead(EGT_SO)) v |= 1u << i;
-    digitalWrite(EGT_SCK, LOW); delayMicroseconds(1);
+static volatile float s_egtCjC = 0;                 // the chip's own temperature (cold junction)
+static const char *volatile s_egtFault = "no MAX31856 found";
+static uint8_t max31856Byte(uint8_t out) {          // mode 1: change on the rising edge, read on the falling edge
+  uint8_t in = 0;
+  for (int i = 7; i >= 0; i--) {
+    digitalWrite(EGT_SCK, HIGH);
+    digitalWrite(EGT_SDI, (out >> i) & 1);
+    delayMicroseconds(1);
+    digitalWrite(EGT_SCK, LOW);
+    if (digitalRead(EGT_SO)) in |= 1u << i;
+    delayMicroseconds(1);
   }
-  digitalWrite(EGT_CS, HIGH);
-  return v;
+  return in;
 }
+static void max31856Read(uint8_t reg, uint8_t *buf, int n) {
+  digitalWrite(EGT_CS, LOW); delayMicroseconds(1);
+  max31856Byte(reg);
+  for (int i = 0; i < n; i++) buf[i] = max31856Byte(0);
+  digitalWrite(EGT_CS, HIGH); delayMicroseconds(1);
+}
+static void max31856Write(uint8_t reg, uint8_t v) {
+  digitalWrite(EGT_CS, LOW); delayMicroseconds(1);
+  max31856Byte(reg | MAX31856_WRITE); max31856Byte(v);
+  digitalWrite(EGT_CS, HIGH); delayMicroseconds(1);
+}
+static void max31856Setup() { max31856Write(MAX31856_CR1, MAX31856_CR1_K); max31856Write(MAX31856_CR0, MAX31856_CR0_RUN); }
 static void egtTask(void *) {
   pinMode(EGT_CS, OUTPUT); digitalWrite(EGT_CS, HIGH);
   pinMode(EGT_SCK, OUTPUT); digitalWrite(EGT_SCK, LOW);
+  pinMode(EGT_SDI, OUTPUT); digitalWrite(EGT_SDI, LOW);
   pinMode(EGT_SO, INPUT);
-  vTaskDelay(pdMS_TO_TICKS(500));                   // first conversion after power-up
+  vTaskDelay(pdMS_TO_TICKS(100));
+  max31856Setup();
+  vTaskDelay(pdMS_TO_TICKS(300));                   // first conversion
   for (;;) {
-    uint16_t raw = max6675Read();
-    bool open = (raw & 0x0004) || raw == 0xFFFF;    // bit 2 = no thermocouple; all ones = chip missing
-    float c = (raw >> 3) * 0.25f;
-    s_egtOpen = open;
-    if (!open) s_egtC = c;
-    if (!open && !simOwns()) {
+    uint8_t cr1 = 0; max31856Read(MAX31856_CR1, &cr1, 1);
+    bool present = max31856_present(cr1);
+    uint8_t b[4] = { 0, 0, 0, 0 }, cj[2] = { 0, 0 };
+    if (present) { max31856Read(MAX31856_LTCBH, b, 4); max31856Read(MAX31856_CJTH, cj, 2); }
+    else max31856Setup();                           // missing, or lost its settings (power blip): set it up again
+    bool bad = !present || max31856_bad(b[3]);
+    float c = max31856_tc_c(b[0], b[1], b[2]);
+    s_egtFault = max31856_fault_text(present, b[3]);
+    if (present) s_egtCjC = max31856_cj_c(cj[0], cj[1]);
+    s_egtOpen = bad;
+    if (!bad) s_egtC = c;
+    if (!bad && !simOwns()) {
       g_egt_f = c * 9.0f / 5.0f + 32.0f;            // the hub does not hear its own frame, so set the value here too
       g_egt_has_data = true;
       markLocal(SIG_EGT, SRC_HUB_EGT);
@@ -1783,7 +1817,7 @@ static void setupWeb() {
     server.send(200, "application/json", j);
   });
   server.on("/state", HTTP_GET, []() {
-    char egtTxt[56]; if (s_egtOpen) strcpy(egtTxt, "open / not connected"); else snprintf(egtTxt, sizeof egtTxt, "%.0f C / %.0f F", s_egtC, s_egtC * 1.8f + 32);
+    char egtTxt[96]; if (s_egtOpen) strcpy(egtTxt, s_egtFault); else snprintf(egtTxt, sizeof egtTxt, "%.0f C / %.0f F (chip %.0f C)", s_egtC, s_egtC * 1.8f + 32, s_egtCjC);
     if (s_egtHeld) strcat(egtTxt, " (not sent: ECU not heard)");
     char simTxt[80];
     if (sim_is_active()) snprintf(simTxt, sizeof simTxt, "<b style='color:#f5a623'>ON (%s), %d s left</b>", sim_is_manual() ? "manual" : "demo", sim_seconds_left());

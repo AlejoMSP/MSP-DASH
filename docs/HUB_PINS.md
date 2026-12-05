@@ -24,22 +24,22 @@ use. Every other GPIO is free for buttons, inputs (switches, analog sensors), ou
 | L16 | 27 | rf_cs | CC1101 CSN |  |
 | L17 | 14 | rf_sck | CC1101 SCK |  |
 | L20 | 13 | rf_mosi | CC1101 MOSI |  |
-| R7 | 23 | egt_cs | EGT MAX6675 CS |  |
+| R7 | 23 | egt_cs | EGT MAX31856 CS |  |
 | R8 | 22 | can_rx | CAN RX (SN65HVD230 CRX) |  |
 | R11 | 21 | can_tx | CAN TX (SN65HVD230 CTX) |  |
-| R13 | 19 | egt_so | EGT MAX6675 SO |  |
-| R14 | 18 | egt_sck | EGT MAX6675 SCK |  |
+| R13 | 19 | egt_so | EGT MAX31856 SDO (chip out) |  |
+| R14 | 18 | egt_sck | EGT MAX31856 SCK |  |
 | R15 | 5 | i2c_sda | I2C SDA (OLED, MPU6050, MCP23017) | shared bus |
 | R16 | 17 | gps_tx | GPS: hub TX to GPS RX | Serial2, 9600 |
 | R17 | 16 | gps_rx | GPS: GPS TX to hub RX | Serial2, 9600 |
 | R18 | 4 | dht | DHT22 cabin temp/humidity |  |
 | R21 | 15 | i2c_scl | I2C SCL (OLED, MPU6050, MCP23017) | shared bus |
+| L18 | 12 | egt_sdi | EGT MAX31856 SDI (chip in) | hub 81; must not be HIGH at power-up (the chip's SDI is an input, so it is not) |
 
 GPIO 2: the CAN light on the carrier board rev C (blinks with CAN traffic; the hub leaves it alone if an input,
 button or output is put on GPIO 2). GPIO 0: the BOOT button and the board's hub reset button.
 
-Free GPIOs with the defaults: 0 (R19, the BOOT button: not LOW at power-up), 2 (R20, CAN light), 12 (L18, not HIGH at power-up),
-25 and 26 (unless the page buttons below are on them).
+Free GPIOs with the defaults: 0 (R19, the BOOT button: not LOW at power-up), 2 (R20, CAN light), 25 and 26 (unless the page buttons below are on them).
 
 ## BOOT button (factory reset)
 

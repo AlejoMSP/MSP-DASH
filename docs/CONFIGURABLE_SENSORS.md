@@ -22,7 +22,7 @@ Pick a GPIO from a list of usable pins, then a type:
 - Analog table: up to 8 points volts to value (fuel senders, pressure senders).
 - Digital on/off: pull-up or pull-down, active high or low.
 - Frequency: pulses to value (speed, Hall, RPM), pulses per unit setting.
-- Chip drivers: DHT22 (temp + humidity), MAX6675 (EGT, 3 pins).
+- Chip drivers: DHT22 (temp + humidity), MAX31856 (EGT, 4 pins; MAX6675 before hub 81).
 - Input range: 0-3.3 V, or 0-5 V / 0-12 V with a divider; the page corrects for the divider.
 - Templates fill in the settings: GM coolant temp, Bosch 0-5 V pressure, Hall speed, fuel sender, brake switch.
 

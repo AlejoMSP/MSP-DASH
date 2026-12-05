@@ -35,9 +35,11 @@ static inline const char *gpio_note(int g) {
 // Hub 53 took the two page buttons out of this list (they are ordinary buttons on the Buttons page now). A map saved
 // before that has 21 entries: PIN_MAP_OLD_COUNT, buttons first (next, previous), then the rest in this order.
 #define PIN_MAP_OLD_COUNT 21
+// Hub 81 added egt_sdi at the end (MAX31856 in place of the MAX6675): a map saved by hub 53-80 has 19 entries.
+#define PIN_MAP_PRE81_COUNT 19
 enum HubPinRole {
   PR_FUEL, PR_POT, PR_LIGHTS, PR_DIMMER, PR_CAN_TX, PR_CAN_RX, PR_EGT_SCK, PR_EGT_SO, PR_EGT_CS,
-  PR_GPS_RX, PR_GPS_TX, PR_DHT, PR_RF_GDO0, PR_RF_CS, PR_RF_SCK, PR_RF_MOSI, PR_RF_MISO, PR_I2C_SDA, PR_I2C_SCL, PR_COUNT
+  PR_GPS_RX, PR_GPS_TX, PR_DHT, PR_RF_GDO0, PR_RF_CS, PR_RF_SCK, PR_RF_MOSI, PR_RF_MISO, PR_I2C_SDA, PR_I2C_SCL, PR_EGT_SDI, PR_COUNT
 };
 typedef struct { const char *key; const char *name; uint8_t def; uint8_t need; const char *term; } HubPinRoleInfo;
 // key: short id for the web page and NVS; def: default GPIO; need: CAP_ bits the pin must have; term: default terminal.
@@ -48,9 +50,9 @@ static const HubPinRoleInfo HUB_PIN_ROLES[PR_COUNT] = {
   { "dimmer",   "Dash dimmer (divider)",        32, CAP_ADC,             "L12" },
   { "can_tx",   "CAN TX (SN65HVD230 CTX)",      21, CAP_OUT,             "R11" },
   { "can_rx",   "CAN RX (SN65HVD230 CRX)",      22, CAP_IN,              "R8"  },
-  { "egt_sck",  "EGT MAX6675 SCK",              18, CAP_OUT,             "R14" },
-  { "egt_so",   "EGT MAX6675 SO",               19, CAP_IN,              "R13" },
-  { "egt_cs",   "EGT MAX6675 CS",               23, CAP_OUT,             "R7"  },
+  { "egt_sck",  "EGT MAX31856 SCK",             18, CAP_OUT,             "R14" },
+  { "egt_so",   "EGT MAX31856 SDO (chip out)",  19, CAP_IN,              "R13" },
+  { "egt_cs",   "EGT MAX31856 CS",              23, CAP_OUT,             "R7"  },
   { "gps_rx",   "GPS: GPS TX to hub RX",        16, CAP_IN,              "R17" },
   { "gps_tx",   "GPS: hub TX to GPS RX",        17, CAP_OUT,             "R16" },
   { "dht",      "DHT22 cabin temp/humidity",     4, CAP_IN | CAP_OUT,    "R18" },
@@ -61,6 +63,7 @@ static const HubPinRoleInfo HUB_PIN_ROLES[PR_COUNT] = {
   { "rf_miso",  "CC1101 MISO",                  39, CAP_IN,              "L9"  },
   { "i2c_sda",  "I2C SDA (OLED, MPU6050, MCP23017)", 5, CAP_IN | CAP_OUT, "R15" },
   { "i2c_scl",  "I2C SCL (OLED, MPU6050, MCP23017)", 15, CAP_IN | CAP_OUT, "R21" },
+  { "egt_sdi",  "EGT MAX31856 SDI (chip in)",   12, CAP_OUT,             "L18" },   // hub 81; GPIO 12 must be LOW at power-up: the chip's SDI is an input
 };
 // Pins 100.. are MCP23017 expander pins: board 1 PA0..PB7 = 100..115, board 2 = 116..131 (used by buttons, inputs and
 // outputs; none of the fixed functions can run through the expander).
@@ -91,7 +94,13 @@ static inline void pin_map_defaults(uint8_t map[PR_COUNT]) { for (int r = 0; r <
 // A map saved before hub 53: the two button pins out (for the Buttons page), the rest in the new order.
 static inline void pin_map_upgrade(const uint8_t old[PIN_MAP_OLD_COUNT], uint8_t map[PR_COUNT], uint8_t *btnNext, uint8_t *btnPrev) {
   *btnNext = old[0]; *btnPrev = old[1];
-  for (int r = 0; r < PR_COUNT; r++) map[r] = old[r + 2];
+  pin_map_defaults(map);
+  for (int r = 0; r < PIN_MAP_PRE81_COUNT; r++) map[r] = old[r + 2];
+}
+// A map saved by hub 53-80: the same roles in the same order, egt_sdi (added at the end) on its default.
+static inline void pin_map_upgrade_81(const uint8_t old[PIN_MAP_PRE81_COUNT], uint8_t map[PR_COUNT]) {
+  pin_map_defaults(map);
+  for (int r = 0; r < PIN_MAP_PRE81_COUNT; r++) map[r] = old[r];
 }
 #define PIN_BOOT_BTN 0       // the DevKitC's BOOT button: factory reset (first 15 s after power-up), unless GPIO 0 is given to something
 #define PIN_CAN_LED 2         // CAN light on the carrier board (rev C): blinks while CAN frames come in; skipped if GPIO 2 is given to something
@@ -111,6 +120,7 @@ extern uint8_t g_pins[PR_COUNT];
 #define EGT_SCK    (g_pins[PR_EGT_SCK])
 #define EGT_SO     (g_pins[PR_EGT_SO])
 #define EGT_CS     (g_pins[PR_EGT_CS])
+#define EGT_SDI    (g_pins[PR_EGT_SDI])
 #define GPS_RX_PIN (g_pins[PR_GPS_RX])
 #define GPS_TX_PIN (g_pins[PR_GPS_TX])
 #define DHT_PIN    (g_pins[PR_DHT])

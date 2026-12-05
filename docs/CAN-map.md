@@ -141,6 +141,10 @@ integration deferred until a field/page is designated for it. Reads every
 Reports NAN / "thermocouple open/disconnected" if bit 2 of the raw read
 is set, per MAX6675's open-circuit detection.
 
+**Since hub 81** the EGT chip is a MAX31856 (Adafruit 3263): SCK GPIO18, SDO GPIO19, CS GPIO23, SDI GPIO12,
+K-type, read every 250 ms. The 0x7F0 frame is unchanged; byte 2 = 1 now also covers a thermocouple shorted to 12 V or
+ground and a missing chip.
+
 ## Web dashboard added (2026-09-06)
 Hosts a live WebSocket-based dashboard over WiFi (STA mode, joins existing
 network - credentials in a git-ignored esp32-main/wifi_config.h, copy from

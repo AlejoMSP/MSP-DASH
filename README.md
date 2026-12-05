@@ -21,7 +21,7 @@ Current builds: **screens 251**, **hub 80**.
 | same | **Center** screen (also logs to its SD card) | 192.168.55.202 |
 | same | **Right** screen | 192.168.55.203 |
 
-Hub peripherals: SN65HVD230 CAN transceiver, MAX6675 (EGT), DHT22 (cabin temp/humidity), fuel level sender, GT-U7 GPS,
+Hub peripherals: SN65HVD230 CAN transceiver, MAX31856 (EGT, hub 81; MAX6675 before), DHT22 (cabin temp/humidity), fuel level sender, GT-U7 GPS,
 CC1101 433 MHz receiver (TPMS, in progress), 0.96" SSD1306 OLED, MPU6050 accelerometer, optional MCP23017 input
 expanders, optional ADS1115 analog expanders, two page buttons, dash dimmer and lights-on inputs. Every GPIO with its terminal:
 [docs/HUB_PINS.md](docs/HUB_PINS.md) (kept in step with `esp32-input/hub_pins.h` by a test).

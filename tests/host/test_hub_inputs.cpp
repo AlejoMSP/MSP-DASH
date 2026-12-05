@@ -63,10 +63,19 @@ int main() {
     pin_map_defaults(mm); mm[PR_DHT] = PIN_ADS_BASE; CHECK(!pin_map_valid(mm), "the DHT22 cannot (analog only)"); }
   printf("7. a pin map saved before hub 53\n");
   { uint8_t old[PIN_MAP_OLD_COUNT], mm[PR_COUNT], nx = 0, pv = 0; old[0] = PIN_MCP_BASE + 2; old[1] = 26;
-    uint8_t d[PR_COUNT]; pin_map_defaults(d); for (int r = 0; r < PR_COUNT; r++) old[r + 2] = d[r]; old[2 + PR_DHT] = 2;
+    uint8_t d[PR_COUNT]; pin_map_defaults(d); for (int r = 0; r < PIN_MAP_PRE81_COUNT; r++) old[r + 2] = d[r]; old[2 + PR_DHT] = 2;
     pin_map_upgrade(old, mm, &nx, &pv);
-    CHECK(PR_COUNT + 2 == PIN_MAP_OLD_COUNT, "the old map had the two buttons on top of today's 19");
+    CHECK(PIN_MAP_PRE81_COUNT + 2 == PIN_MAP_OLD_COUNT, "the old map had the two buttons on top of hub 53-80's 19");
+    CHECK(mm[PR_EGT_SDI] == 12, "egt_sdi (hub 81) on its default");
     CHECK(nx == PIN_MCP_BASE + 2 && pv == 26 && mm[PR_DHT] == 2 && mm[PR_CAN_TX] == 21 && pin_map_valid(mm), "buttons taken out (next on the expander kept), the rest in order, moves kept"); }
+  printf("8. a pin map saved by hub 53-80 (before egt_sdi)\n");
+  { uint8_t old[PIN_MAP_PRE81_COUNT], mm[PR_COUNT], d[PR_COUNT]; pin_map_defaults(d);
+    for (int r = 0; r < PIN_MAP_PRE81_COUNT; r++) old[r] = d[r]; old[PR_DHT] = 2;
+    pin_map_upgrade_81(old, mm);
+    CHECK(PR_COUNT == PIN_MAP_PRE81_COUNT + 1, "hub 81 adds one role");
+    CHECK(mm[PR_DHT] == 2 && mm[PR_EGT_SDI] == 12 && pin_map_valid(mm), "moves kept, egt_sdi on GPIO 12");
+    old[PR_DHT] = 12; pin_map_upgrade_81(old, mm);
+    CHECK(!pin_map_valid(mm), "a saved map that already used GPIO 12 does not check out (the hub then starts on the defaults)"); }
   CHECK(input_pin_fits(IN_ANALOG, PIN_ADS_BASE + 7) && !input_pin_fits(IN_SWITCH, PIN_ADS_BASE) && !output_pin_fits(PIN_ADS_BASE), "ADS channels: analog sensors only, not switches or outputs");
   printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;

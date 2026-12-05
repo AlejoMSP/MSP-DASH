@@ -49,6 +49,7 @@ ctest test_hub_inputs      "" "${CXX[@]}" -I"$H" test_hub_inputs.cpp
 ctest test_hub_wifi        "" "${CXX[@]}" -I"$H" test_hub_wifi.cpp
 ctest test_hubnet          "" "${CXX[@]}" -I"$S" test_hubnet.cpp
 ctest test_imu_math        "" "${CXX[@]}" -I"$H" test_imu_math.cpp
+ctest test_max31856       "" "${CXX[@]}" -I"$H" test_max31856.cpp
 ctest test_ota_guard       "" "${CXX[@]}" -I"$S" test_ota_guard.cpp
 ctest test_link_pair       "" "${CXX[@]}" -I"$S" test_link_pair.cpp
 ctest test_sd_file_name    "" "${CXX[@]}" -I"$S" test_sd_file_name.cpp

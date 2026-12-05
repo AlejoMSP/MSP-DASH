@@ -88,7 +88,7 @@ How the code fits together. Plain words, no history (see TIMELINE.md for that).
   - Brightness: Auto (lights wire GPIO35, dimmer GPIO32, both through 47k/10k dividers) or Knob (pot on GPIO34). Settings saved in NVS `bri`.
   - CAN: TWAI on GPIO21 (TX) and GPIO22 (RX) through an SN65HVD230, 500 kbit/s.
   - Data task: builds the same `MSD1` packet the screens already understand and broadcasts it every 50 ms.
-  - EGT: MAX6675 on GPIO18 (SCK), 19 (SO), 23 (CS), every 250 ms; sent on CAN as 0x7F0 for rusEFI.
+  - EGT (hub 81): MAX31856 on GPIO18 (SCK), 19 (SDO), 23 (CS), 12 (SDI), K-type, read every 250 ms (`max31856.h`, host-tested); sent on CAN as 0x7F0 for rusEFI. Faults (open, shorted, no chip) show on the status page and set byte 2.
   - Ambient temp + humidity: DHT22 on GPIO4, every 2.5 s; signals Ambient Temp and Humidity.
   - Fuel level: pot (mock sender) on GPIO36, 0-100 %, signal Fuel Level.
   - Web pages live in `hub_pages.h` (HOME_HTML, SENSORS_HTML, SIM_HTML), never as raw strings in the .ino: the Arduino builder mangled them ("'asyncfunction' does not name a type", hub build 18/19). A test checks the .ino has none.
