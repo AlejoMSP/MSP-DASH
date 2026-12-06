@@ -28,7 +28,7 @@ const settle = () => new Promise(r => setImmediate(r));
   check(/AA:BB:CC:00:00:10/.test(rows) && /<td>13<\/td>/.test(rows) && /online/.test(rows), 'its address, build 13, online');
   el('gbin').files = [{ name: 'aircore.ino.bin' }]; el('otapw').value = 'pw 1';
   vm.runInContext('updGauges()', ctx); await settle();
-  check(sent.length === 1 && sent[0] === '/aircore/update?mac=B4%3ABF%3AE9%3A60%3AC0%3A30&pw=pw%201', 'sent to /aircore/update with the address and password');
+  check(sent.length === 1 && sent[0] === '/aircore/update?mac=AA%3ABB%3ACC%3A00%3A00%3A10&pw=pw%201', 'sent to /aircore/update with the address and password');
   data['/aircore.json'].gauges.forEach(g => g.age = 9000); sent.length = 0; ctx._alert = '';
   vm.runInContext('load()', ctx); await settle(); await settle();
   check(/not heard/.test(el('b').innerHTML), 'a quiet board shows "not heard"');
