@@ -9,9 +9,9 @@ const check = (c, m) => { if (c) { pass++; console.log('  ok   ' + m); } else { 
 const els = {};
 const el = id => els[id] || (els[id] = { id, innerHTML: '', textContent: '', value: '', checked: false, disabled: false, style: {}, files: [] });
 const data = {
-  '/state': { ip: '192.168.55.23', build: 79 },
-  '/screens.json': [{ name: 'Left', ip: '192.168.55.78', build: 251, online: true }],
-  '/aircore.json': { gauges: [{ mac: 'B4:BF:E9:60:C0:30', g: 0, build: 13, age: 300 }, { mac: 'B4:BF:E9:60:C0:30', g: 1, build: 13, age: 200 }] },
+  '/state': { ip: '192.168.1.23', build: 79 },
+  '/screens.json': [{ name: 'Left', ip: '192.168.1.78', build: 251, online: true }],
+  '/aircore.json': { gauges: [{ mac: 'AA:BB:CC:00:00:10', g: 0, build: 13, age: 300 }, { mac: 'AA:BB:CC:00:00:10', g: 1, build: 13, age: 200 }] },
 };
 const sent = [];
 class XHR { constructor() { this.upload = {}; } open(m, u) { this.url = u; } send(b) { sent.push(this.url); } }
@@ -25,7 +25,7 @@ const settle = () => new Promise(r => setImmediate(r));
   vm.runInContext(hubScript('FIRMWARE_HTML'), ctx); await settle(); await settle();
   const rows = el('b').innerHTML;
   check((rows.match(/Gauge board/g) || []).length === 1, 'one row for the board (both gauges report the same address)');
-  check(/B4:BF:E9:60:C0:30/.test(rows) && /<td>13<\/td>/.test(rows) && /online/.test(rows), 'its address, build 13, online');
+  check(/AA:BB:CC:00:00:10/.test(rows) && /<td>13<\/td>/.test(rows) && /online/.test(rows), 'its address, build 13, online');
   el('gbin').files = [{ name: 'aircore.ino.bin' }]; el('otapw').value = 'pw 1';
   vm.runInContext('updGauges()', ctx); await settle();
   check(sent.length === 1 && sent[0] === '/aircore/update?mac=B4%3ABF%3AE9%3A60%3AC0%3A30&pw=pw%201', 'sent to /aircore/update with the address and password');

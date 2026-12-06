@@ -14,7 +14,7 @@ cd "$HERE"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 JOBS="$(nproc 2>/dev/null || echo 4)"
 
-for d in "$HOME/Arduino/libraries" "$HOME/Documents/Arduino/libraries" /mnt/c/Users/*/OneDrive/Documents/Arduino/libraries /mnt/c/Users/*/Documents/Arduino/libraries; do
+for d in "$HOME/Arduino/libraries" "$HOME/Documents/Arduino/libraries" /mnt/c/Users/*/*/Documents/Arduino/libraries /mnt/c/Users/*/Documents/Arduino/libraries; do
   [ -z "$ARDUINOJSON" ] && [ -f "$d/ArduinoJson/src/ArduinoJson.h" ] && ARDUINOJSON="$d/ArduinoJson/src"
   [ -z "$LVGL" ] && [ -f "$d/lvgl/lvgl.h" ] && LVGL="$d/lvgl"
 done

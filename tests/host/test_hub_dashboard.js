@@ -16,9 +16,9 @@ const tileOf = (h, name) => { const m = h.match(new RegExp('<a class="tile ([a-z
   const good = {
     "/state": { ecu: "rusEFI", bri: 80 }, "/can.json": { state: 1, total: 5000 }, "/speed.json": { gpsok: true, fix: true, sats: 9 },
     "/sim.json": { active: false }, "/time.json": { known: true, local: "2026-11-15 14:32:05" },
-    "/screens.json": [{ name: "Right", online: true, ip: "192.168.55.203", build: 194 }, { name: "Left", online: true, ip: "192.168.55.201", build: 194 }, { name: "Center", online: true, ip: "192.168.55.202", build: 194 }],
+    "/screens.json": [{ name: "Right", online: true, ip: "192.168.1.203", build: 194 }, { name: "Left", online: true, ip: "192.168.1.201", build: 194 }, { name: "Center", online: true, ip: "192.168.1.202", build: 194 }],
     "/oled.json": { lamps: [{ state: 0, sig: 14, op: 0 }, { state: 0, sig: 10, op: 2 }] },
-    "http://192.168.55.202/status.json": { logging: "Logging to 2026-11-15_14-32-05.csv" },
+    "http://192.168.1.202/status.json": { logging: "Logging to 2026-11-15_14-32-05.csv" },
     "/sensors.json": [{ sig: 1, v: 3250.4, age: 50 }, { sig: 3, v: 7.26, age: 50 }, { sig: 2, v: 188, age: 9000 }, { sig: 45, v: -0.42, age: 20 }] };
   let el = run(good); await settle();
   let h = el("tiles").innerHTML;

@@ -16,10 +16,13 @@ Current builds: **screens 251**, **hub 80**.
 
 | Board | Role | Address |
 |---|---|---|
-| ESP32 DevKitC (Freenove terminal board) | **Hub**: CAN, sensors, buttons, brightness, OLED, GPS, accelerometer, 433 MHz | 192.168.55.204 |
-| Waveshare ESP32-S3-Touch-AMOLED-1.43 (466x466) | **Left** screen | 192.168.55.201 |
-| same | **Center** screen (also logs to its SD card) | 192.168.55.202 |
-| same | **Right** screen | 192.168.55.203 |
+| ESP32 DevKitC (Freenove terminal board) | **Hub**: CAN, sensors, buttons, brightness, OLED, GPS, accelerometer, 433 MHz | DHCP |
+| Waveshare ESP32-S3-Touch-AMOLED-1.43 (466x466) | **Left** screen | DHCP |
+| same | **Center** screen (also logs to its SD card) | DHCP |
+| same | **Right** screen | DHCP |
+
+Every board gets its address from your router (DHCP). Each one shows it on its status overlay, and
+`.\tools\find-boards.ps1` lists them all.
 
 Hub peripherals: SN65HVD230 CAN transceiver, MAX31856 (EGT, hub 81; MAX6675 before), DHT22 (cabin temp/humidity), fuel level sender, GT-U7 GPS,
 CC1101 433 MHz receiver (TPMS, in progress), 0.96" SSD1306 OLED, MPU6050 accelerometer, optional MCP23017 input

@@ -2057,7 +2057,7 @@ Later: configure remotes from the main board; EGT and IAT signals. Build 120: se
 
 ## Static IP per board (build 118)
 
-`/net?ip=192.168.55.103&gw=192.168.55.1&mask=255.255.255.0` (`&dns=` optional, default = gateway) saves a static IP in NVS
+`/net?ip=192.168.1.103&gw=192.168.1.1&mask=255.255.255.0` (`&dns=` optional, default = gateway) saves a static IP in NVS
 (`net`) and reboots; `/net?dhcp=1` goes back to DHCP. ip and gw must share the subnet. Applied with `WiFi.config()` before
 `WiFi.begin()`. `/status.json` shows `static_ip` and `ip`. Recovery if a board is unreachable: type `dhcp` + Enter in the
 USB serial monitor. Survives OTA and USB reflashes (NVS is not erased).
@@ -2176,7 +2176,7 @@ Test: `test_dial_text peakhold`.
 New sketch `esp32-input/` (bench: ESP32-D, `esp32:esp32:esp32`; later the S2 Mini). Buttons on GPIO 25 / 26 (next /
 previous page, to GND), 10k knob on GPIO 34 (brightness 5-100 %). Sends `LinkCmdPacket` ("MSC1": seq, cmd, value, target
 name, "" = all) over ESP-NOW broadcast, each command 3 times; brightness when the knob moves 2 % or every 2 s. Same WiFi
-rule as the screens (scan, join home network or park on channel 1); fixed IP 192.168.55.204; `/` status, `/update` for
+rule as the screens (scan, join home network or park on channel 1); fixed IP 192.168.1.204; `/` status, `/update` for
 the same curl flashing. Screens: both roles accept commands (deduped by seq, filtered by target name); page commands use
 `g_page_nav_delta`; brightness is SH8601 command 0x51, sent from the LVGL task between frames. `/status.json` `brightness`.
 Brightness isn't saved: the input board's 2 s repeat restores it after a reboot.

@@ -62,7 +62,7 @@ if ($extra) {   # a second LVGL (old backup, v9) makes the compiler pick the wro
   foreach ($d in $extra) { Move-Item $d.FullName $dest -Force; Write-Host "moved $($d.Name) out of libraries (to $dest)" -ForegroundColor Yellow }
 }
 
-Step "Git settings for this repo (safe in synced folders such as OneDrive)"
+Step "Git settings for this repo (safe in cloud-synced folders)"
 git -C $repo config windows.appendAtomically false
 git -C $repo config gc.auto 0
 git -C $repo config core.autocrlf true

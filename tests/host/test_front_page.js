@@ -25,7 +25,7 @@ function advance(ms) {
 const els = { build: { id: 'build', textContent: 'build ...', innerHTML: '', className: '' } }; const docListeners = {};
 const getEl = id => els[id] || (els[id] = { id, innerHTML: "", textContent: "", className: "", classList: { toggle() {} } });
 global.document = { getElementById: getEl, hidden: false, addEventListener: (ev, fn) => { docListeners[ev] = fn; } };
-global.location = { host: "192.168.55.102" };
+global.location = { host: "192.168.1.102" };
 class FakeWS {
   constructor(url) { this.url = url; this.readyState = 0; FakeWS.all.push(this); }
   close() { if (this.readyState === 3) return; this.readyState = 3; if (this.onclose) this.onclose(); }
@@ -65,7 +65,7 @@ const check = (c, m) => { if (c) pass++; else { fail++; console.log("  FAIL:", m
   check(els.build.textContent === "build ...", "while /status.json fails the page still loads");
   statusFail = false; advance(5100); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
   check(els.build.textContent === "build 102 - Oct  6 2026 14:32:10", "then shows the build: " + els.build.textContent);
-  check(FakeWS.all.length === 1 && FakeWS.all[0].url === "ws://192.168.55.102/ws", "opens ws://<board>/ws");
+  check(FakeWS.all.length === 1 && FakeWS.all[0].url === "ws://192.168.1.102/ws", "opens ws://<board>/ws");
   check(/Connecting/.test(status()), "says Connecting: " + status());
 
   console.log("2. one line per sensor, grouped by page");

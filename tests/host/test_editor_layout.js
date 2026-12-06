@@ -17,12 +17,12 @@ const box = {
   confirm: () => true, console, setTimeout, Date, JSON, Math, Number, String, parseInt, parseFloat, isNaN, Object, Array,
   fetch: async (url, opts) => {
     gets.push([url, opts && opts.method, opts && opts.headers]);
-    if (opts && opts.method === "POST") { posts.push({ url, body: opts.body }); if (url === "http://192.168.55.203/gauges") remote = JSON.parse(opts.body); return { ok: true, status: 200, text: async () => "OK" }; }
+    if (opts && opts.method === "POST") { posts.push({ url, body: opts.body }); if (url === "http://192.168.1.203/gauges") remote = JSON.parse(opts.body); return { ok: true, status: 200, text: async () => "OK" }; }
     if (url === "/gauges.json") return { json: async () => JSON.parse(JSON.stringify(local)) };
     if (url === "/signals.json") return { json: async () => [] };
-    if (url === "/status.json") return { json: async () => ({ ip: "192.168.55.202", link: { boards: [
-      { name: "Right", ip: "192.168.55.203", age_ms: 500 }, { name: "Left", ip: "192.168.55.201", age_ms: 600 }, { name: "Old", ip: "192.168.55.209", age_ms: 99000 }, { name: "Center", ip: "192.168.55.202", age_ms: 10 }] } }) };
-    if (url === "http://192.168.55.203/gauges.json") return { ok: true, json: async () => JSON.parse(JSON.stringify(remote)) };
+    if (url === "/status.json") return { json: async () => ({ ip: "192.168.1.202", link: { boards: [
+      { name: "Right", ip: "192.168.1.203", age_ms: 500 }, { name: "Left", ip: "192.168.1.201", age_ms: 600 }, { name: "Old", ip: "192.168.1.209", age_ms: 99000 }, { name: "Center", ip: "192.168.1.202", age_ms: 10 }] } }) };
+    if (url === "http://192.168.1.203/gauges.json") return { ok: true, json: async () => JSON.parse(JSON.stringify(remote)) };
     throw new Error("unexpected fetch " + url);
   } };
 box.window = box;
@@ -52,7 +52,7 @@ const el = id => box.document.getElementById(id);
   check(/<div class="cellside"><div class="screenwrap" id="prev_0_2">/.test(h), "the screen preview sits beside the settings");
   console.log("3. copying a cell on this screen");
   { const row = (h.match(/Copy this cell to <select id="cs_0_2">([\s\S]*?)<\/select>/) || ["", ""])[1];
-    check(/<option value="192.168.55.203">Right<\/option>/.test(row) && /<option value="192.168.55.201">Left<\/option>/.test(row) && !/Old/.test(row) && !/Center/.test(row), "copy targets: the other screens heard recently (not this one, not stale ones)"); }
+    check(/<option value="192.168.1.203">Right<\/option>/.test(row) && /<option value="192.168.1.201">Left<\/option>/.test(row) && !/Old/.test(row) && !/Center/.test(row), "copy targets: the other screens heard recently (not this one, not stale ones)"); }
   el("cs_0_2").value = ""; el("cp_0_2").value = "1"; el("cc_0_2").value = "1";
   await R('copyCell(0, 2)');
   check(R('pages[1].cells[1].caption') === "OILP" && /Copied to page 2, cell 2. Save to keep it/.test(els.status.innerHTML), "copy cell 3 of page 1 onto page 2 cell 2, then Save");
@@ -61,17 +61,17 @@ const el = id => box.document.getElementById(id);
   el("cc_0_2").value = "3"; await R('copyCell(0, 2)');
   check(/no gauge page 2 with a cell 4/.test(els.status.innerHTML), "a cell the target layout does not have: refused");
   console.log("4. copying to another screen");
-  el("cs_0_2").value = "192.168.55.203"; el("cp_0_2").value = "0"; el("cc_0_2").value = "1";
+  el("cs_0_2").value = "192.168.1.203"; el("cp_0_2").value = "0"; el("cc_0_2").value = "1";
   await R('copyCell(0, 2)');
   check(remote[0].cells[1].caption === "OILP" && remote[0].cells[0].caption === "R1" && remote[1].kind === 1, "Right's page 1 cell 2 replaced, everything else on Right kept");
-  check(/Copied to Right, page 1, cell 2/.test(els.status.innerHTML) && /restartPeer\('192.168.55.203','Right'\)/.test(els.status.innerHTML), "says where it went, offers to restart Right");
+  check(/Copied to Right, page 1, cell 2/.test(els.status.innerHTML) && /restartPeer\('192.168.1.203','Right'\)/.test(els.status.innerHTML), "says where it went, offers to restart Right");
   el("cp_0_2").value = "1"; el("cc_0_2").value = "0"; await R('copyCell(0, 2)');
   check(/Right has no gauge page 2 with a cell 1/.test(els.status.innerHTML), "Right's page 2 is a lamps page: refused");
-  els.pc_1 = { value: "192.168.55.203" };
+  els.pc_1 = { value: "192.168.1.203" };
   await R('copyPage(1)');
   check(remote.length === 3 && remote[2].cells[0].caption === "BOOST" && /added to Right as its page 3/.test(els.status.innerHTML), "copy a whole page: added as Right's last page");
-  await R("restartPeer('192.168.55.203','Right')");
-  const rb = gets.find(g => g[0] === "http://192.168.55.203/reboot");
+  await R("restartPeer('192.168.1.203','Right')");
+  const rb = gets.find(g => g[0] === "http://192.168.1.203/reboot");
   check(rb && rb[1] === "POST" && rb[2]["X-MSP"] === "1", "restart button: POST /reboot with the X-MSP header");
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

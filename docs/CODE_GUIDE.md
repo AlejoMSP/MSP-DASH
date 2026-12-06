@@ -5,7 +5,7 @@ How the code fits together. Plain words, no history (see TIMELINE.md for that).
 ## 1. The system
 
 ```
- ECU --CAN--> HUB (ESP32 DevKitC, 192.168.55.204, esp32-input/)
+ ECU --CAN--> HUB (ESP32 DevKitC, 192.168.1.204, esp32-input/)
                |  reads CAN, buttons, dimmer, lights wire
                |  ESP-NOW broadcast, channel 10
                v

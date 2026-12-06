@@ -5,7 +5,7 @@
 #   .\tools\build-screens.ps1                                  build only
 #   .\tools\build-screens.ps1 -Upload                          build, upload to every screen the hub lists as online
 #   .\tools\build-screens.ps1 -Upload -Names Left               one screen, by name
-#   .\tools\build-screens.ps1 -Upload -Ips 192.168.55.202      by address
+#   .\tools\build-screens.ps1 -Upload -Ips 192.168.1.202      by address
 #   .\tools\build-screens.ps1 -List                            show the screens the hub knows, and stop
 #   .\tools\build-screens.ps1 -Port COM4                       build and upload over USB
 param([switch]$Upload, [string[]]$Ips = @(), [string[]]$Names = @(), [string]$Port = "", [switch]$List)

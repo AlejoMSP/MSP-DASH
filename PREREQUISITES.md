@@ -8,7 +8,7 @@ arduino-cli.
 
 **One script does it all:** `tools\setup-pc.ps1` installs Git, Arduino CLI, the ESP32 core 3.3.11 and the pinned
 libraries (lvgl 8.4.0, ArduinoJson 7.2.0, GFX Library for Arduino 1.6.9, ESP Async WebServer 3.12.1), copies
-`lv_conf.h`, moves a second LVGL copy out of the libraries folder, and sets git settings that keep a repo in a OneDrive (or other synced) folder working.
+`lv_conf.h`, moves a second LVGL copy out of the libraries folder, and sets git settings that keep a repo in a cloud-synced folder working.
 `-Hardware` adds KiCad, Python and Java; `-Tests` adds WSL Ubuntu with g++ and Node; `-Esp8266` the ESP8266 core.
 
 From the repo folder:
@@ -55,7 +55,7 @@ arduino-cli lib install "ArduinoJson@7.2.0"
 arduino-cli lib install "ESP Async WebServer@3.12.1"
 
 # --- 5. lv_conf.h: the project's own copy (Waveshare's settings for this display + the big Montserrat fonts) ---
-# (run from the repo folder; arduino-cli says where its libraries folder is, OneDrive-redirected or not)
+# (run from the repo folder; arduino-cli says where its libraries folder is, even when Documents is redirected)
 $libPath = Join-Path (arduino-cli config get directories.user) "libraries"
 Copy-Item "lvgl-config\lv_conf.h" "$libPath\lv_conf.h" -Force   # never the template: it compiles but the colours come out wrong
 
@@ -66,9 +66,9 @@ If step 2 (`arduino-cli version`) shows "not recognized," close the
 PowerShell window and open a fresh one before continuing - winget's PATH
 update sometimes doesn't apply to an already-open session.
 
-## Known Git/OneDrive quirk
+## Known Git quirk in synced folders
 
-If this repo lives inside a OneDrive-synced folder, `git pull`/`git commit`
+If this repo lives inside a cloud-synced folder, `git pull`/`git commit`
 may intermittently fail with:
 ```
 fatal: update_ref failed for ref 'HEAD': cannot update the ref 'refs/heads/main': unable to append to '.git/logs/refs/heads/main': Invalid argument

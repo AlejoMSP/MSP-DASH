@@ -6,11 +6,11 @@ const vm = require('vm'), { hubPage, hubScript } = require('./hub_page.js');
 let pass = 0, fail = 0; const check = (c, m) => { if (c) pass++; else { fail++; console.log("  FAIL:", m); } };
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
 const els = {}; const el = id => els[id] || (els[id] = { innerHTML: "", textContent: "", value: "" });
-const state = { lightsV: 4.5, lightsOn: false, dimV: 4.5, bri: 100, build: 30, ip: "192.168.55.204", ch: 10, last: "brightness 100", ecu: "rusEFI",
+const state = { lightsV: 4.5, lightsOn: false, dimV: 4.5, bri: 100, build: 30, ip: "192.168.1.204", ch: 10, last: "brightness 100", ecu: "rusEFI",
   live: 25, sent: 7, sim: "off", dht: "77 F, 40% humidity", fuel: 38, egt: "26 C / 78 F", egtsent: 5, cfg: { mode: 1, day: 100, nmin: 20, nmax: 60, dlo: 2, dhi: 12, lon: 6 } };
-const screens = [{ name: "Right", online: true, ip: "192.168.55.233", build: 185, mac: "80:45:6B:33:94:68", age: 100 },
-                 { name: "Center", online: true, ip: "192.168.55.231", build: 185, mac: "80:45:6B:33:96:CC", age: 100 },
-                 { name: "Left", online: false, ip: "192.168.55.232", build: 184, mac: "80:45:6B:33:94:40", age: 90000 }];
+const screens = [{ name: "Right", online: true, ip: "192.168.1.233", build: 185, mac: "AA:BB:CC:00:00:01", age: 100 },
+                 { name: "Center", online: true, ip: "192.168.1.231", build: 185, mac: "AA:BB:CC:00:00:02", age: 100 },
+                 { name: "Left", online: false, ip: "192.168.1.232", build: 184, mac: "AA:BB:CC:00:00:03", age: 90000 }];
 const ctx = { document: { getElementById: el }, setInterval: () => 0, console,
   fetch: async u => ({ json: async () => u === "/state" ? state : u === "/screens.json" ? screens : u === "/speed.json" ? { ecuok: true, ecumph: 0, gpsok: true, fix: false, sats: 3 } : u === "/i2c.json" ? { found: [0x27, 0x3C, 0x68, 0x55] } : u === "/imu.json" ? { found: true, fwd: -1, left: 3, zeroed: false, zeroing: false, lat: 0.82, lon: -0.31, vert: 0.02, yaw: 24.5, raw: [0, 0, 1, 0] } : null, text: async () => "" }) };
 vm.createContext(ctx); vm.runInContext(hubScript('SETUP_HTML'), ctx);

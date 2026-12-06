@@ -2,7 +2,7 @@
 
 Drives the original Miata tach and speedometer (air-core gauges) from the hub's data. The gauge board only listens:
 it picks up the hub's ESP-NOW data packet (RPM and speed) on whatever Wi-Fi channel the hub is on, so it needs no
-network. It is set up from the hub's **Stock gauges** page (`http://192.168.55.204/aircore`) or over USB serial.
+network. It is set up from the hub's **Stock gauges** page (`http://192.168.1.204/aircore`) or over USB serial.
 
 Current firmware: **aircore build 11** (hub 68 or later for the Stock gauges page).
 

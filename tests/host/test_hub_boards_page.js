@@ -6,11 +6,11 @@ const vm = require('vm'), { hubScript, hubPage } = require('./hub_page.js');
 let pass = 0, fail = 0; const check = (c, m) => { if (c) pass++; else { fail++; console.log("  FAIL:", m); } };
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
 const base = { cpu0: 20, cpu1: 35, heap: 120, heapMin: 90, heapBig: 64, temp: 45, rssi: -60, mhz: 240, uptime: 3725 };
-const D = { hub: Object.assign({ name: "Hub", build: 58, ip: "192.168.55.204", loops: 900, canFps: 320, canState: "running", canRxMissed: 0, canBusErr: 0, canTxFail: 0, sentPs: 25, apClients: 0 }, base),
+const D = { hub: Object.assign({ name: "Hub", build: 58, ip: "192.168.1.204", loops: 900, canFps: 320, canState: "running", canRxMissed: 0, canBusErr: 0, canTxFail: 0, sentPs: 25, apClients: 0 }, base),
   screens: [
-    Object.assign({ name: "Right", build: 220, ip: "192.168.55.203", age: 800, online: true, stats: true, fps: 30, draw: 40, rxPs: 25, rxAge: 1, psram: 7000, logging: false }, base, { heap: 12 }),
-    { name: "Center", build: 215, ip: "192.168.55.202", age: 1200, online: true, stats: false },
-    Object.assign({ name: "Left", build: 220, ip: "192.168.55.201", age: 30000, online: false, stats: true, fps: 5, draw: 97, rxPs: 0, rxAge: -1, psram: 7000, logging: true }, base, { temp: 82 }) ] };
+    Object.assign({ name: "Right", build: 220, ip: "192.168.1.203", age: 800, online: true, stats: true, fps: 30, draw: 40, rxPs: 25, rxAge: 1, psram: 7000, logging: false }, base, { heap: 12 }),
+    { name: "Center", build: 215, ip: "192.168.1.202", age: 1200, online: true, stats: false },
+    Object.assign({ name: "Left", build: 220, ip: "192.168.1.201", age: 30000, online: false, stats: true, fps: 5, draw: 97, rxPs: 0, rxAge: -1, psram: 7000, logging: true }, base, { temp: 82 }) ] };
 const els = {}; const el = id => els[id] || (els[id] = { innerHTML: "" });
 const ctx = { document: { getElementById: el }, setInterval: () => 0, console, Math, String, fetch: async u => ({ json: async () => JSON.parse(JSON.stringify(D)) }) };
 vm.createContext(ctx); vm.runInContext(hubScript('BOARDS_HTML'), ctx);

@@ -1391,8 +1391,8 @@ R"rawliteral(<div class="pad">
   <div class="card"><h2>Network</h2>
     <label class="chk"><input type="checkbox" id="static" onchange="showNet()"> Static IP</label>
     <div id="netFields">
-      <label>IP address<input type="text" id="ip" placeholder="192.168.55.201"></label>
-      <label>Gateway<input type="text" id="gw" placeholder="192.168.55.1"></label>
+      <label>IP address<input type="text" id="ip" placeholder="192.168.1.201"></label>
+      <label>Gateway<input type="text" id="gw" placeholder="192.168.1.1"></label>
       <label>Subnet mask<input type="text" id="mask" placeholder="255.255.255.0"></label>
     </div>
     <button type="button" onclick="saveNet()">Save network and reboot</button>
@@ -1632,7 +1632,7 @@ static void recomputeCanHz() {
 
 
 // ---- static IP (per board, saved in NVS "net"; empty = DHCP) ----
-// Set: /net?ip=192.168.55.201&gw=192.168.55.1&mask=255.255.255.0 (&dns= optional, default = gw). Back to DHCP: /net?dhcp=1
+// Set: /net?ip=192.168.1.201&gw=192.168.1.1&mask=255.255.255.0 (&dns= optional, default = gw). Back to DHCP: /net?dhcp=1
 // Recovery if a board becomes unreachable: type "dhcp" + Enter in the USB serial monitor.
 static bool parseIp(const String &s, IPAddress &out) { return s.length() && out.fromString(s); }
 
@@ -1827,7 +1827,7 @@ void web_monitor_init(void) {
     String ip = P("ip"), gw = P("gw"), mask = P("mask"), dns = P("dns");
     IPAddress a, g, m, d;
     if (!parseIp(ip, a) || !parseIp(gw, g) || !parseIp(mask, m) || (dns.length() && !parseIp(dns, d))) {
-      request->send(400, "text/plain", "use /net?ip=192.168.55.201&gw=192.168.55.1&mask=255.255.255.0 (&dns= optional) or /net?dhcp=1");
+      request->send(400, "text/plain", "use /net?ip=192.168.1.201&gw=192.168.1.1&mask=255.255.255.0 (&dns= optional) or /net?dhcp=1");
       return;
     }
     if (((uint32_t)a & (uint32_t)m) != ((uint32_t)g & (uint32_t)m) || a == g) {
@@ -2312,7 +2312,7 @@ void web_monitor_loop(void) {
       if (!strcmp(cmd, "dhcp")) { netSave("", "", "", ""); Serial.println("OK: DHCP, rebooting"); delay(100); ESP.restart(); }
       else if (!strcmp(cmd, "ip")) {
         IPAddress i, g, m, x;
-        if (k < 4 || !parseIp(a, i) || !parseIp(b, g) || !parseIp(c, m) || (k == 5 && !parseIp(d, x))) Serial.println("usage: ip 192.168.55.231 192.168.55.1 255.255.255.0 [dns]");
+        if (k < 4 || !parseIp(a, i) || !parseIp(b, g) || !parseIp(c, m) || (k == 5 && !parseIp(d, x))) Serial.println("usage: ip 192.168.1.231 192.168.1.1 255.255.255.0 [dns]");
         else if (((uint32_t)i & (uint32_t)m) != ((uint32_t)g & (uint32_t)m) || i == g) Serial.println("ERROR: ip and gateway must be in the same subnet and not equal; nothing saved");
         else { netSave(a, b, c, k == 5 ? d : ""); Serial.printf("OK: static IP %s, rebooting\n", a); delay(100); ESP.restart(); }
       }
