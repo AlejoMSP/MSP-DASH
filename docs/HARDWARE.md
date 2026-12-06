@@ -16,7 +16,6 @@ Each firmware is built for one exact board. The wrong board does not run it.
 |---|---|---|
 | **Hub** (CAN, sensors, OLED, GPS, links the screens) | **ESP32 DevKitC, original ESP32** (ESP32-WROOM-32E or -32D module), 38 pins, 4 MB flash or more. Not an S2, S3, C3 or C6. | The hub firmware uses the original ESP32's CAN controller and its GPIO 34-39, built with `esp32:esp32:esp32`. On the hub carrier board (rev D) its sockets are two 19-pin rows **25.4 mm (1.0") apart**: measure before you buy, some 38-pin clones are 22.9 mm. |
 | **Screens** (the round gauges) | **Waveshare ESP32-S3-Touch-AMOLED-1.43** (466 x 466, ESP32-S3R8, 8 MB PSRAM, 16 MB flash) | The only screen the firmware runs on today (SH8601 display). Waveshare's 1.75" (CO5300) is the next one being added; other Waveshare AMOLED boards come one at a time as someone tests them. Some newer 1.43" batches ship with a CO5300 display instead of the SH8601: until that board profile exists, ask the seller which display it has. |
-| **Nextion screen driver** (optional 5" screen) | **ESP32 DevKitC, original ESP32** (same as the hub) | Talks to the Nextion over serial and to the hub over ESP-NOW. |
 | **Stock gauge driver** (the Miata's tach and speedo) | **ESP32-S3 Super Mini** (`build-aircore.ps1 -S3`) or an **ESP32 DevKitC** (`build-aircore.ps1`), each with two **DRV8833** boards | The aircore firmware builds for either. FUTURE gauge board: **ESP32-S3-DevKitC-1 N16R8**. |
 
 ## Screens
@@ -61,13 +60,6 @@ Each firmware is built for one exact board. The wrong board does not run it.
 | **ESP32-S3 Super Mini** | 1 | [Amazon (5 pack)](https://www.amazon.com/dp/B0FW4X3NRY?tag=alejomsp-20) |
 | **DRV8833 dual H-bridge board** | 2 | [Amazon (5 pack)](https://www.amazon.com/dp/B08ZSM5ZC1?tag=alejomsp-20) |
 | FUTURE: **ESP32-S3-DevKitC-1 N16R8** | 1 | [Amazon](https://www.amazon.com/dp/B0GVSQXBK3?tag=alejomsp-20) |
-
-## Optional 5" screen
-
-| Part | Qty | Link |
-|---|---|---|
-| **Nextion NX8048P050-011C** (5" Intelligent, capacitive) | 1 | [Amazon](https://www.amazon.com/dp/B0B95TRTRD?tag=alejomsp-20) |
-| ESP32 DevKitC to drive it | 1 | [Amazon](https://www.amazon.com/dp/B09MQJWQN2?tag=alejomsp-20) |
 
 ## Wiring, connectors, enclosures
 

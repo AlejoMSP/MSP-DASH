@@ -167,7 +167,7 @@ All of them in one go (Linux or WSL; ArduinoJson and LVGL are found in the repo'
 Working on the bench: screens, hub, CAN from rusEFI, brightness, buttons, simulator, logging, OLED panel and pages, GPS,
 accelerometer, the web app. Everything still open is in [docs/TODO.md](docs/TODO.md).
 
-The old WROOM + Nextion firmware was removed in build 149 and early bring-up sketches in build 114; both are in git history.
+The old WROOM firmware was removed in build 149 and early bring-up sketches in build 114; both are in git history.
 
 ## License
 

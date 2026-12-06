@@ -1,7 +1,6 @@
 # Waveshare ESP32-S3-Touch-AMOLED-1.43 (round display target)
 
-Second hardware target for this project, alongside the original
-ESP32+Nextion build. Goal: display rusEFI CAN data on this round AMOLED
+Goal: display rusEFI CAN data on this round AMOLED
 screen, mounted in the Miata.
 
 ## Confirmed hardware (from Waveshare's product page)
@@ -68,12 +67,12 @@ Status: not yet bench-tested on the actual unit as of this writing.
 ## Architecture plan (once display bring-up succeeds)
 - CAN/GPS/EGT pin re-mapping needed: this board's GPIO9-14, 21, 42, 47,
   48 are all committed to the display/touch, so the ESP32-main sketch's
-  existing pin assignments (CAN on 21/22, Nextion on 16/17, GPS on 4/5,
+  existing pin assignments (CAN on 21/22, GPS on 4/5,
   EGT on 32/33/34) will need to be re-evaluated against what's actually
   free on THIS board - not yet done.
 - The existing rusEFI CAN parsing logic (handleRusefiFrame et al.) should
   be largely reusable as-is; only the OUTPUT side (rendering to this
-  round AMOLED instead of Nextion serial commands) is new work.
+  round AMOLED) is new work.
 - This board also has WiFi, so it could potentially also host the same
   web dashboard code, or just render locally via Arduino_GFX/LVGL -
   approach not yet decided.
@@ -153,13 +152,12 @@ Per project decision, the round display no longer reads CAN directly.
 Instead, the WROOM board (esp32-main.ino) owns ALL CAN decoding - rusEFI
 (auto-detected, own ID range) AND MegaSquirt/LinkECU (shared parser,
 selector on /config, per project decision to support all three ECUs) -
-and forwards the same field/value data it already sends to the physical
-Nextion display, over a new separate UART link, to this round AMOLED
-board.
+and forwards the field/value data over a new separate UART link to this
+round AMOLED board.
 
 **Why:** avoids duplicating a CAN transceiver + voltage divider + 5V
 power sharing on the AMOLED board entirely; single source of truth for
-CAN parsing; reuses the UART-based approach already proven with Nextion.
+CAN parsing.
 
 ### WROOM side changes (esp32-main.ino)
 - MegaSquirt/LinkECU support RE-ADDED (was removed earlier to focus on
@@ -169,17 +167,15 @@ CAN parsing; reuses the UART-based approach already proven with Nextion.
   labeling. Fixed a gap in the restored code: BATT (word1 of block 3)
   was being read from the CAN frame but never actually sent - needed for
   the round display's BATT field, now fixed.
-- New UART1 link (Serial1, GPIO25=TX/GPIO26=RX, 115200 baud) added
-  alongside the existing Nextion UART2 - nextionSend() now writes to
-  BOTH UART2 (Nextion) and UART1 (AMOLED board) with the same command
-  string and terminator convention.
+- New UART1 link (Serial1, GPIO25=TX/GPIO26=RX, 115200 baud) to the
+  AMOLED board.
 
 ### ESP32-S3 AMOLED side (esp32s3-amoled-uart-display/ - NEW, replaces
 esp32s3-amoled-linkecu-numbers/ as the current approach)
 - No CAN code at all anymore - just a UART receiver (GPIO2=RX from
   WROOM's GPIO25, GPIO1=TX to WROOM's GPIO26 though not used yet)
 - Parses the same "field.txt=\"value\"" / "field.val=value" +
-  0xFF-terminated protocol Nextion already uses
+  0xFF-terminated protocol
 - Same 7-field numbers-only layout as before (RPM/MAP/CLT/TPS/AFR/
   BATT/MAT), same confirmed display config (CO5300, 10MHz, offset
   7,7,7,7, opaque-text tearing fix) - only the DATA SOURCE changed

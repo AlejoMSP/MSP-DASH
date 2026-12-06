@@ -52,12 +52,10 @@ confirmed and ready to use the moment real sensors are connected - no
 further reverse-engineering needed for these signals. TPS1, MAP, RPM,
 BattVolt, and MCUTemp are already wired, confirmed, and correct.
 
-## HMI realignment (2026-09-06)
-The real Nextion HMI is a 12-field digital 7-segment dashboard (not analog
-dials as originally planned). Component names and sources, confirmed
-against the actual Editor build:
+## Gauge fields (2026-09-06)
+The first 12 gauge fields and where each comes from:
 
-| Component | Signal | Block | Formula |
+| Field | Signal | Block | Formula |
 |---|---|---|---|
 | rpm | RPM | 0x201 | raw x 1 |
 | mph | VehicleSpeed | 0x201 | raw x 0.621371 (DBC gives kph) |
@@ -72,14 +70,9 @@ against the actual Editor build:
 | mat | IntakeTemp | 0x203 | raw - 40 (degC) |
 | vvt | Cam1I | 0x208 | raw x 1 (deg, signed) - closest DBC signal to VVT angle |
 
-esp32-main.ino rewritten to push these 12 fields directly via .txt/.val
-commands - no gauge-angle math needed since the display is digital readouts,
-not analog dials.
-
 ## GPS speed (2026-09-06)
 Added a GT-U7 (NEO-6M chipset) GPS module on ESP32 UART1 (pins 4/5,
-9600 baud NMEA), parsed via TinyGPSPlus. The `mph` field on the Nextion
-dashboard is now sourced from GPS speed instead of rusEFI's VehicleSpeed
+9600 baud NMEA), parsed via TinyGPSPlus. The `mph` field is now sourced from GPS speed instead of rusEFI's VehicleSpeed
 (VSS) signal - the VSS byte is still read from CAN but no longer pushed
 to the display. Sent to the display at a steady ~4Hz regardless of the
 GPS module's actual fix update rate; shows "--" until a valid fix is
@@ -123,7 +116,7 @@ accurate than the rusEFI fixed-constant approach.
 ## esp32-main.ino reorganized into clear sections
 File is now split into labeled banner sections: includes, pin/wiring
 config, rusEFI CAN IDs, MegaSquirt CAN IDs, globals, byte-reading helpers,
-Nextion output, rusEFI frame handling, MegaSquirt frame handling, GPS
+display output, rusEFI frame handling, MegaSquirt frame handling, GPS
 handling, setup/loop. Frame parsing for each ECU lives in its own function
 (handleRusefiFrame / handleMegasquirtFrame) called from loop() based on
 the incoming CAN ID range.
@@ -135,8 +128,7 @@ HiLetgo MAX6675 module + K-type thermocouple, bit-banged 3-wire interface
 Wiring: SCK->GPIO33, CS->GPIO32, SO->GPIO34 (input-only pin, fits since
 this is a read-only data line).
 
-Console-only for now (Serial.printf, not pushed to Nextion) - display
-integration deferred until a field/page is designated for it. Reads every
+Console-only at first (Serial.printf). Reads every
 500ms (MAX6675 needs ~220ms minimum between conversions per datasheet).
 Reports NAN / "thermocouple open/disconnected" if bit 2 of the raw read
 is set, per MAX6675's open-circuit detection.
@@ -152,13 +144,9 @@ wifi_config.h.example). Libraries: "ESP Async WebServer" + "Async TCP"
 (both by ESP32Async, the actively maintained fork family - not the older
 dvarrel/me-no-dev forks, to avoid version mismatches).
 
-Implementation: nextionSend() was extended to also parse the same command
-it sends to the Nextion display and broadcast it as JSON over WebSocket -
-every existing call site gets web support for free, no other code changes
-needed. The web page (served at http://<esp32-ip>/) shows MORE fields than
-the physical 12-slot Nextion display: egt and battv are included on the
-web dashboard even though neither has a Nextion component yet (Nextion
-silently ignores field names it doesn't recognize, so this is safe).
+Implementation: the send function broadcasts every field as JSON over
+WebSocket, so every existing call site gets web support for free. The web
+page (served at http://<esp32-ip>/) shows every field, egt and battv included.
 
 Web page auto-reconnects on WebSocket disconnect (2s retry loop).
 
@@ -173,8 +161,7 @@ Replaced the plain grid-of-boxes web page with a proper dashboard:
 Added a "boost" field broadcast (computed internally before, but never
 actually sent) alongside "map" in both the rusEFI and MegaSquirt MAP
 handlers, specifically so the new dashboard has a value to drive the
-boost dial. No Nextion component for "boost" exists yet - web-only for now,
-same pattern as egt/battv.
+boost dial.
 
 Dial ranges (in dashboard JS, easy to adjust): RPM 0-8000, Boost -15 to 25.
 
@@ -184,9 +171,8 @@ each of the 16 currently-implemented gauges on/off with checkboxes.
 Settings persist across reboots via ESP32's Preferences (NVS flash), so
 they survive power cycles.
 
-Disabling a gauge suppresses it entirely - both the Nextion display push
-AND the web dashboard update stop, since they share the same
-nextionSend() output path. The gauge's tile/dial on the web page simply
+Disabling a gauge suppresses it entirely - every output stops, since they
+share the same send function. The gauge's tile/dial on the web page simply
 stops updating (stays at its last value or default) rather than being
 removed from the page layout.
 
@@ -228,12 +214,11 @@ div overlaid on the SVG face, updated per WebSocket message.
 ## GPS status light + all temps converted to Fahrenheit (2026-09-06)
 GPS status dot added on the dashboard's speedometer gauge (top of the
 dial): gray when no fix, glowing green when gps.speed.isValid(). Sent via
-a new broadcastStatus() helper that skips both the Nextion write and the
-/config on/off gate - this is a system status indicator, not a
-user-toggleable sensor gauge, and has no Nextion component.
+a new broadcastStatus() helper that skips the /config on/off gate - this
+is a system status indicator, not a user-toggleable sensor gauge.
 
 All temperature fields (clt, mat, oilt, egt) now convert to Fahrenheit
-before being pushed anywhere (Nextion, web dashboard, Serial debug).
+before being pushed anywhere (displays, web dashboard, Serial debug).
 Fixes a real inconsistency: the coolant-temp gauge's unit label already
 said "F" but the underlying value being pushed was still Celsius.
 
@@ -272,7 +257,7 @@ any value from this path until it's been sniffed and confirmed the same
 way rusEFI was.
 
 ### Debug logging now OFF by default
-Every nextionSend() call used to unconditionally print to Serial. Now
+Every send call used to unconditionally print to Serial. Now
 gated behind a debugLoggingEnabled flag (persisted, toggle on /config).
 EGT's per-read Serial prints are gated the same way. Startup/WiFi
 connection messages still print unconditionally (one-time boot info,
@@ -317,8 +302,7 @@ sketch and configurable via /config - 74 total gauges (up from ~17):
 - **BASE5**: CylAM, EstMAF, InjPW, KnockCt
 - **BASE6**: FuelUsed, FuelFlow, FuelTrim1, FuelTrim2
 - **BASE7**: Lam1 (as AFR), Lam2, FpLow, FpHigh
-- **BASE8**: Cam1I (kept as "vvt" key - matches existing physical Nextion
-  component), Cam1Itar, Cam1E, Cam1Etar, Cam2I, Cam2Itar, Cam2E, Cam2Etar
+- **BASE8**: Cam1I (kept as "vvt" key), Cam1Itar, Cam1E, Cam1Etar, Cam2I, Cam2Itar, Cam2E, Cam2Etar
 - **BASE9**: Egt1-8 (8 individual ECU-reported EGT channels - distinct
   from the physical MAX6675 probe, which keeps its own "egt" key)
 - **BASE10**: knock0-7 (8 per-cylinder knock channels)
@@ -427,8 +411,7 @@ each other) with a header row listing every gauge key. Toggle on
 at boot.
 
 Every gauge's last-sent value is snapshotted into a lastNumericValue[]
-array inside nextionSend() (added a couple lines there - the only change
-to that function). Every 500ms (SD_LOG_INTERVAL_MS), if logging is
+array inside the send function. Every 500ms (SD_LOG_INTERVAL_MS), if logging is
 enabled and the card mounted successfully, a CSV row (millis timestamp +
 all 74 gauge values) is appended - opened/closed per write rather than
 keeping a file handle open continuously, trading some write performance

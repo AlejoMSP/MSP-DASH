@@ -7,10 +7,6 @@ build/
 # this project's Arduino libraries (tools\setup-pc.ps1 installs them here)
 .arduino/
 
-# Nextion Editor temp/export junk
-*.HMI.bak
-Debug/
-
 # OS
 .DS_Store
 Thumbs.db
