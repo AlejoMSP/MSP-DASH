@@ -46,3 +46,6 @@ hardware/*/*-backups/
 # your board addresses (tools/boards.example.json is the template)
 tools/boards.json
 tools/.boards-cache.json
+
+# release builds (tools/release-build.sh)
+dist/

@@ -125,6 +125,25 @@ on its Settings page. After swapping the hub board, press Unpair on each screen.
 Or build with the commands above and upload from the hub's Firmware page: the hub, and all screens from one file.
 If a board stops answering over WiFi, flash it over USB (`build-screens.ps1 -Port COMx`; the hub: `arduino-cli upload -p COMx --fqbn <the fqbn in build-hub.ps1> --input-dir build\hub esp32-input`).
 
+## Releases
+
+Each version tag (v1.0.0 and so on) gets a [GitHub Release](https://github.com/AlejoMSP/MSP-DASH/releases) built by
+GitHub Actions (`.github/workflows/release.yml`, which runs `tools/release-build.sh`). Each release has, per board:
+
+| File | Use |
+|---|---|
+| `screens-waveshare-amoled-1.43.bin`, `hub-esp32-devkitc.bin`, `aircore-*.bin` | update over WiFi (the hub's Firmware page or the build scripts) |
+| the same names ending in `-full.bin` | first install over USB: bootloader, partitions and app in one file |
+| `manifest.json` | board, firmware, build number, size and sha256 of every file |
+
+Release builds have no WiFi network or update password in them. To flash a `-full.bin` over USB (Python with
+`pip install esptool`; COM4 is your board's port):
+
+```
+cls
+python -m esptool --port COM4 write_flash 0x0 hub-esp32-devkitc-full.bin
+```
+
 ## Tests
 
 Host tests run on a PC, no boards needed: [tests/host/README.md](tests/host/README.md). They cover the gauge config,

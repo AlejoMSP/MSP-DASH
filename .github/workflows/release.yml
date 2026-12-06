@@ -1,0 +1,60 @@
+# Builds every firmware and, on a version tag (v1.0.0 and so on), publishes them as a GitHub Release with manifest.json.
+# Started by hand (Actions > Release > Run workflow) it only builds and keeps the files as a workflow artifact.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ARDUINO_DIRECTORIES_USER: ${{ github.workspace }}/.arduino
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: arduino-cli
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: ESP32 core and libraries (the versions tools/setup-pc.ps1 installs)
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.11
+          arduino-cli lib install "lvgl@8.4.0" "ArduinoJson@7.2.0" "GFX Library for Arduino@1.6.9" "ESP Async WebServer@3.12.1"
+          cp lvgl-config/lv_conf.h "$ARDUINO_DIRECTORIES_USER/libraries/lv_conf.h"
+
+      - name: Build
+        run: bash tools/release-build.sh "${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
+
+      - name: Keep the files (every run)
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: dist/
+
+      - name: Publish the release (tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Firmware built from ${GITHUB_SHA::7}."
+            echo
+            echo "| File | Board | Build |"
+            echo "|---|---|---|"
+            python3 -c "import json;[print(f\"| {f['file']} | {f['board']} | {f['firmware']} {f['build']} |\") for f in json.load(open('dist/manifest.json'))['files']]"
+            echo
+            echo "\`*.bin\`: update over WiFi (the hub's Firmware page or the build scripts). \`*-full.bin\`: first install over USB, flashed at address 0x0 (see README, Releases)."
+            echo "These builds have no WiFi network or update password set."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
