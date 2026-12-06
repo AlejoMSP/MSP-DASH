@@ -33,13 +33,13 @@ Each firmware is built for one exact board. The wrong board does not run it.
 | Part | Qty | Link |
 |---|---|---|
 | **ESP32-DevKitC-32E** (Espressif, the reference board) | 1 | [Amazon](https://www.amazon.com/dp/B09MQJWQN2?tag=alejomsp-20) |
-| **SN65HVD230 CAN board** (CJMCU-230, 3.3 V; not the 5 V MCP2551) | 1 | [Amazon (5 pack)](https://www.amazon.com/dp/B0D9T9Z5TG?tag=alejomsp-20) |
+| **SN65HVD230 CAN board** (CJMCU-230, 3.3 V; not the 5 V MCP2551) | 1 | [Amazon](https://www.amazon.com/dp/B0B9XY9M2Y?tag=alejomsp-20) |
 | **SG-IO-E017 MCP23017 board** (the 45 x 25 mm one, not the smaller SG-IO-E017-**A**) | 1 | [Amazon](https://www.amazon.com/dp/B0FBGDB6FG?tag=alejomsp-20) |
 | **Adafruit ADS1115** (4-channel 16-bit ADC) | 1 | [Amazon](https://www.amazon.com/dp/B09BY8R7GC?tag=alejomsp-20) |
 | **Adafruit MAX31856** (thermocouple, EGT; hub 81 on) | 1 | [Amazon](https://www.amazon.com/dp/B01LZBBI7D?tag=alejomsp-20) |
 | **K-type EGT probe**, 1/8" NPT | 1 | [Amazon](https://www.amazon.com/dp/B00LCWRRE2?tag=alejomsp-20) |
 | **Ebyte E07-M1101D-SMA** (CC1101 433 MHz, TPMS; comes with an antenna) | 1 | [Amazon](https://www.amazon.com/dp/B07P8S9M4W?tag=alejomsp-20) |
-| **GT-U7 GPS** (NEO-6M compatible; comes with a small antenna) | 1 | [Amazon (2 pack)](https://www.amazon.com/dp/B08ZSMPPP6?tag=alejomsp-20) |
+| **GT-U7 GPS** (NEO-6M compatible; comes with a small antenna) | 1 | [Amazon](https://www.amazon.com/dp/B08R5K4D4H?tag=alejomsp-20) |
 | Active GPS antenna, SMA male, magnetic, 3 m | 1 | [Amazon](https://www.amazon.com/dp/B00LXRQY9A?tag=alejomsp-20) |
 | u.FL to SMA female bulkhead pigtail, 15 cm (GPS to the enclosure wall) | 1 | [Amazon (4 pack)](https://www.amazon.com/dp/B01CWJ5JS4?tag=alejomsp-20) |
 | **0.96" OLED, SSD1306, 128 x 64, I2C** (warning lamps in the dash) | 1 | [Amazon](https://www.amazon.com/dp/B00O2KDQBE?tag=alejomsp-20) |
