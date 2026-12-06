@@ -66,7 +66,7 @@ Copy `esp32-input/wifi_config.h.example` to `wifi_config.h` (and the same for th
 Hub (it builds with a few files from the screen folder, listed in `esp32-input/shared_files.txt`; the script copies
 them in, builds, and with `-Upload` sends the result to the hub):
 
-Run these from the repo folder (wherever it is cloned); the scripts find everything relative to themselves and build
+Run these from your MSP-DASH folder (the one with README.md, wherever you cloned it); the scripts check it and build
 into `build\` inside the repo. No fixed addresses: the scripts find the boards with a broadcast search (`.\tools\find-boards.ps1` lists them), then ask the hub which screens are online
 (`.\tools\build-screens.ps1 -List` shows them). The boards take their addresses from the router. `tools\boards.json` is
 only for overriding (see `tools\boards.example.json`).
@@ -109,7 +109,7 @@ logging, simulator, button logic, GPS time, OLED panel and pages, accelerometer 
 script (in Node), a compile check of the whole hub sketch (`hub_typecheck.sh`) and of the screen sources
 (`typecheck.sh`).
 
-All of them in one go (Linux or WSL; ArduinoJson and LVGL are found in the Arduino libraries folder, or set
+All of them in one go (Linux or WSL; ArduinoJson and LVGL are found in the repo's .arduino/libraries (setup-pc puts them there), or set
 `ARDUINOJSON` / `LVGL`): `bash tests/host/run_all.sh`. GitHub Actions runs the same script on every push
 (`.github/workflows/host-tests.yml`).
 

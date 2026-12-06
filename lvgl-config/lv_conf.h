@@ -1,5 +1,5 @@
 /* MSP-DASH screens: Waveshare ESP32-S3-Touch-AMOLED-1.43 examples/arduino/libraries/lv_conf.h (LVGL 8.4.0), with
-   LV_FONT_MONTSERRAT_28, _36 and _48 turned on. Copy to the Arduino libraries folder, next to the lvgl folder.
+   LV_FONT_MONTSERRAT_28, _36 and _48 turned on. tools\setup-pc.ps1 copies it into the repo's .arduino\libraries, next to the lvgl folder.
    LV_COLOR_16_SWAP must stay 1: the display takes its 16-bit colours byte-swapped. */
 /**
  * @file lv_conf.h

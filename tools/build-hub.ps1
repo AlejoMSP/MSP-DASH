@@ -13,6 +13,7 @@ param(
   [string]$BuildPath = ""
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "repo.ps1"); Assert-RepoLibraries
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "boards.ps1")
 if (-not $Ip) { $Ip = Get-HubAddress }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 AlejoMSP
 # Builds the screen firmware (esp32s3-amoled-bsp-base) and, with -Upload, sends it over Wi-Fi to the screens.
-# Run from anywhere: paths are found from this script's folder. The build goes to build\screens in the repo (git-ignored).
+# Run from your MSP-DASH folder (the one with README.md). The build goes to build\screens in the repo (git-ignored).
 #   .\tools\build-screens.ps1                                  build only
 #   .\tools\build-screens.ps1 -Upload                          build, upload to every screen the hub lists as online
 #   .\tools\build-screens.ps1 -Upload -Names Left               one screen, by name
@@ -10,9 +10,11 @@
 #   .\tools\build-screens.ps1 -Port COM4                       build and upload over USB
 param([switch]$Upload, [string[]]$Ips = @(), [string[]]$Names = @(), [string]$Port = "", [switch]$List)
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "repo.ps1")
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "boards.ps1")
 if ($List) { Get-Screens -All | Format-Table name, ip, build, online -AutoSize; exit 0 }
+Assert-RepoLibraries
 if (-not $Ips -and $Upload) {
   $found = @(Get-Screens)
   if ($Names) { $found = @($found | Where-Object { $Names -contains $_.name }) }

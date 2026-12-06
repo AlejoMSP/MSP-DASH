@@ -62,7 +62,7 @@ module) see docs/POWER.md. The whole system's wiring, gauge board included, is i
 
 USB, first time or after a change (check which COM port is the gauge board, not the hub):
 
-From the repo folder:
+From your MSP-DASH folder (the one with README.md):
 
 ```powershell
 cls

@@ -286,6 +286,8 @@ Fix: copy `lv_conf_template.h` from the library root to
 `Arduino/libraries/lv_conf.h`, then flip its master switch from `#if 0`
 to `#if 1` near the top of the file (line ~15) to actually enable the
 config's content.
+Today `tools\setup-pc.ps1` does this: it copies the project's own `lvgl-config\lv_conf.h` into the repo's
+`.arduino\libraries`, next to lvgl (never the template: it compiles but the colours come out wrong).
 
 ### Color depth: LV_COLOR_DEPTH no longer exists in v9
 Confirmed via source search - the old global compile-time

@@ -3,7 +3,7 @@
 # Copyright (c) 2026 AlejoMSP
 # Runs every host test in one go and prints a summary. Linux / WSL (and the GitHub Actions workflow).
 #   ./tests/host/run_all.sh
-# Needs: gcc, g++, node. Optional, found automatically in the Arduino libraries folder or set by hand:
+# Needs: gcc, g++, node. Optional, found automatically in the repo's .arduino/libraries (or the PC's Arduino libraries) or set by hand:
 #   ARDUINOJSON=<ArduinoJson>/src   config, custom slot, logging and simulator tests, the screen compile checks
 #   LVGL=<lvgl 8.4 folder>          the display tests (the real gauge_app.c drawn by the real LVGL)
 # A group whose library is missing is reported as SKIPPED, not passed. Exit code 0 only when nothing failed.
@@ -14,7 +14,7 @@ cd "$HERE"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 JOBS="$(nproc 2>/dev/null || echo 4)"
 
-for d in "$HOME/Arduino/libraries" "$HOME/Documents/Arduino/libraries" /mnt/c/Users/*/*/Documents/Arduino/libraries /mnt/c/Users/*/Documents/Arduino/libraries; do
+for d in "$ROOT/.arduino/libraries" "$HOME/Arduino/libraries" "$HOME/Documents/Arduino/libraries" /mnt/c/Users/*/*/Documents/Arduino/libraries /mnt/c/Users/*/Documents/Arduino/libraries; do
   [ -z "$ARDUINOJSON" ] && [ -f "$d/ArduinoJson/src/ArduinoJson.h" ] && ARDUINOJSON="$d/ArduinoJson/src"
   [ -z "$LVGL" ] && [ -f "$d/lvgl/lvgl.h" ] && LVGL="$d/lvgl"
 done

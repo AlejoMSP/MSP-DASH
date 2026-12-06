@@ -14,7 +14,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_commands.h"
 #include "lvgl.h"
-// lv_conf.h checks (the Arduino libraries folder, next to lvgl): a fresh template compiles but shows wrong colours.
+// lv_conf.h checks (in .arduino/libraries, next to lvgl; tools/setup-pc.ps1 puts it there): a fresh template compiles but shows wrong colours.
 // Use lvgl-config/lv_conf.h from this repo (see PREREQUISITES.md).
 #if LV_COLOR_DEPTH != 16 || !LV_COLOR_16_SWAP
 #error "lv_conf.h: this display needs LV_COLOR_DEPTH 16 and LV_COLOR_16_SWAP 1 (copy lvgl-config/lv_conf.h from the repo)"

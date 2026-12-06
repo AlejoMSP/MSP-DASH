@@ -4,14 +4,27 @@ Setup steps for a new Windows machine to build/flash firmware in this
 repo. Both firmwares (esp32s3-amoled-bsp-base screens, esp32-input hub) use
 arduino-cli.
 
+## Where to run the commands
+
+Every command in this repo runs **from your MSP-DASH folder** (the one with README.md), on your own PC, wherever you
+cloned it. Open PowerShell there first:
+
+```powershell
+cd <your MSP-DASH folder>
+```
+
+The scripts in `tools\` check this and tell you the `cd` line if you are somewhere else.
+
 ## One-time environment setup
 
-**One script does it all:** `tools\setup-pc.ps1` installs Git, Arduino CLI, the ESP32 core 3.3.11 and the pinned
-libraries (lvgl 8.4.0, ArduinoJson 7.2.0, GFX Library for Arduino 1.6.9, ESP Async WebServer 3.12.1), copies
-`lv_conf.h`, moves a second LVGL copy out of the libraries folder, and sets git settings that keep a repo in a cloud-synced folder working.
-`-Hardware` adds KiCad, Python and Java; `-Tests` adds WSL Ubuntu with g++ and Node; `-Esp8266` the ESP8266 core.
+**One script does it all:** `tools\setup-pc.ps1` installs Git, Arduino CLI and the ESP32 core 3.3.11, and puts the
+pinned libraries (lvgl 8.4.0, ArduinoJson 7.2.0, GFX Library for Arduino 1.6.9, ESP Async WebServer 3.12.1) and the
+project's `lv_conf.h` **inside the repo**, in `.arduino\libraries` (git-ignored). The builds use only that folder, so
+every PC builds with exactly these versions, and your other Arduino projects and your `Documents\Arduino\libraries`
+are left alone. `-Hardware` adds KiCad, Python and Java; `-Tests` adds WSL Ubuntu with g++ and Node; `-Esp8266` the
+ESP8266 core.
 
-From the repo folder:
+From your MSP-DASH folder:
 
 ```powershell
 cls
@@ -19,67 +32,11 @@ git pull origin main
 powershell -ExecutionPolicy Bypass -File tools\setup-pc.ps1 -Hardware -Tests
 ```
 
-The manual steps below do the same for the boards only.
+It needs **winget** (built into Windows 10/11; if it is missing, the script says how to get "App Installer" from the
+Microsoft Store). If it stops with "arduino-cli is installed but not on PATH yet", close PowerShell, open a new one in
+your MSP-DASH folder and run it again.
 
-Requires **winget** (built into modern Windows 10/11). If missing, the
-script below prints instructions to install it via Microsoft Store's
-"App Installer" rather than attempting an unverified direct download URL.
-
-```powershell
-# --- 0. Check for winget, guide manual install if missing ---
-$wingetCheck = Get-Command winget -ErrorAction SilentlyContinue
-if (-not $wingetCheck) {
-    Write-Host "winget not found on this system."
-    Write-Host "Please install it manually: open Microsoft Store, search for 'App Installer', and install/update it."
-    Write-Host "Then re-run this script."
-    return
-}
-
-# --- 1. Install arduino-cli via winget ---
-winget install ArduinoSA.CLI
-
-Write-Host "If 'arduino-cli' isn't recognized below, close this PowerShell window, open a fresh one, and re-run from here."
-
-# --- 2. Confirm arduino-cli is on PATH ---
-arduino-cli version
-
-# --- 3. Init config and install the ESP32 board package (pinned to match the version this project has been built/tested against) ---
-arduino-cli config init
-arduino-cli core update-index
-arduino-cli core install esp32:esp32@3.3.11
-
-# --- 4. Install required libraries ---
-arduino-cli lib install "GFX Library for Arduino@1.6.9"
-arduino-cli lib install lvgl@8.4.0
-arduino-cli lib install "ArduinoJson@7.2.0"
-arduino-cli lib install "ESP Async WebServer@3.12.1"
-
-# --- 5. lv_conf.h: the project's own copy (Waveshare's settings for this display + the big Montserrat fonts) ---
-# (run from the repo folder; arduino-cli says where its libraries folder is, even when Documents is redirected)
-$libPath = Join-Path (arduino-cli config get directories.user) "libraries"
-Copy-Item "lvgl-config\lv_conf.h" "$libPath\lv_conf.h" -Force   # never the template: it compiles but the colours come out wrong
-
-Write-Host "Setup complete. Library path used: $libPath"
-```
-
-If step 2 (`arduino-cli version`) shows "not recognized," close the
-PowerShell window and open a fresh one before continuing - winget's PATH
-update sometimes doesn't apply to an already-open session.
-
-## Known Git quirk in synced folders
-
-If this repo lives inside a cloud-synced folder, `git pull`/`git commit`
-may intermittently fail with:
-```
-fatal: update_ref failed for ref 'HEAD': cannot update the ref 'refs/heads/main': unable to append to '.git/logs/refs/heads/main': Invalid argument
-```
-Fix (per-repo, run once):
-```powershell
-git config windows.appendAtomically false
-```
-If a pull is interrupted by this error partway through, just re-run the
-same `git pull` command - already-fetched objects aren't re-downloaded,
-and it will finish updating the branch pointer.
+Run it again after a `git pull` that changes the library versions; it skips what is already there.
 
 ## Board-specific compile flags
 
@@ -88,8 +45,8 @@ options beyond the default profile - its default has PSRAM disabled and
 flash set to 4MB, both wrong for this board's actual ESP32-S3R8 chip
 (8MB PSRAM) and 16MB flash:
 
-Every build goes through the scripts in `tools\`, run from the repo folder. They find the sketches relative to
-themselves and build into `build\` inside the repo (git-ignored), so the repo can live anywhere:
+Every build goes through the scripts in `tools\`, run from your MSP-DASH folder. They build into `build\` inside the
+repo (git-ignored) with the libraries in `.arduino\libraries`, so the repo can live anywhere on your PC:
 
 ```powershell
 cls
@@ -130,7 +87,10 @@ commands for esp32s3-amoled-bsp-base MUST include
 PartitionScheme=app3M_fat9M_16MB (a real 16MB-sized scheme, 3MB app
 partition) or the build will fail once the sketch grows large enough:
 
+By hand (the build script does this for you), from your MSP-DASH folder:
+
 ```powershell
+$env:ARDUINO_DIRECTORIES_USER = "$PWD\.arduino"
 arduino-cli compile --clean --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB esp32s3-amoled-bsp-base
 arduino-cli upload -p COMx --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB esp32s3-amoled-bsp-base
 ```
@@ -140,7 +100,7 @@ arduino-cli upload -p COMx --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CD
 Hub (ESP32 DevKitC; the router gives its address, the scripts find it as msp-dash-hub.local). Copy `esp32-input/wifi_config.h.example` to `wifi_config.h` and fill in the same
 network as the screens. First flash over USB, then over WiFi:
 
-From the repo folder:
+From your MSP-DASH folder:
 
 ```powershell
 cls
