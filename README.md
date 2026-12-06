@@ -30,6 +30,11 @@ Current builds: **screens 251**, **hub 81**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
+## What you need
+
+The exact boards (which ESP32 for which job) and every part with a buy link: **[docs/HARDWARE.md](docs/HARDWARE.md)**.
+*As an Amazon Associate I earn from qualifying purchases.*
+
 ## Hardware
 
 | Board | Role | Address |
