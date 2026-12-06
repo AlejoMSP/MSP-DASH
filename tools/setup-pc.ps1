@@ -44,6 +44,9 @@ arduino-cli core update-index
 arduino-cli core install esp32:esp32@3.3.11          # pinned: the version the project is built and tested with
 if ($Esp8266) { arduino-cli core install esp8266:esp8266 }
 
+Step "Arduino update index (before installing libraries)"
+arduino-cli lib update-index
+
 Step "Arduino CLI: libraries (pinned versions)"
 arduino-cli lib install "lvgl@8.4.0"                  # 8.4, not 9: the screen code is written for LVGL 8
 arduino-cli lib install "ArduinoJson@7.2.0"
@@ -51,7 +54,7 @@ arduino-cli lib install "GFX Library for Arduino@1.6.9"
 arduino-cli lib install "ESP Async WebServer@3.12.1"  # pulls in Async TCP
 
 Step "lv_conf.h (the project's copy)"
-$user = (arduino-cli config get directories.user 2>$null)
+$user = (arduino-cli config get directories.user 2>$null | Where-Object { $_.Trim() -ne "" } | Select-Object -First 1)
 if (-not $user) { $user = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Arduino" }   # Documents, wherever Windows keeps it
 $libs = Join-Path $user "libraries"
 Copy-Item (Join-Path $repo "lvgl-config\lv_conf.h") (Join-Path $libs "lv_conf.h") -Force
@@ -61,6 +64,11 @@ if ($extra) {   # a second LVGL (old backup, v9) makes the compiler pick the wro
   $dest = Join-Path $user "lvgl-moved-out"; New-Item -ItemType Directory -Force $dest | Out-Null
   foreach ($d in $extra) { Move-Item $d.FullName $dest -Force; Write-Host "moved $($d.Name) out of libraries (to $dest)" -ForegroundColor Yellow }
 }
+
+Step "lvgl demos and examples"
+$lvgl = "$env:USERPROFILE\OneDrive\Documents\Arduino\libraries\lvgl"
+Copy-Item -Path "$lvgl\demos" -Destination "$lvgl\src\demos" -Recurse -Force
+Copy-Item -Path "$lvgl\examples" -Destination "$lvgl\src\examples" -Recurse -Force
 
 Step "Git settings for this repo (safe in synced folders such as OneDrive)"
 git -C $repo config windows.appendAtomically false
@@ -84,3 +92,4 @@ arduino-cli core list
 arduino-cli lib list
 Write-Host ""
 Write-Host "Done. Build the hub with:  .\tools\build-hub.ps1   (screens: see PREREQUISITES.md)" -ForegroundColor Green
+Write-Host "Done. Build the screen with:  .\tools\build-screen.ps1   (screens: see PREREQUISITES.md)" -ForegroundColor Green
