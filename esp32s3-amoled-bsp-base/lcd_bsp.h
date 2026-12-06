@@ -22,7 +22,6 @@
 #if !LV_FONT_MONTSERRAT_28 || !LV_FONT_MONTSERRAT_36 || !LV_FONT_MONTSERRAT_48
 #error "lv_conf.h: turn on LV_FONT_MONTSERRAT_28, _36 and _48 (copy lvgl-config/lv_conf.h from the repo)"
 #endif
-#include "demos/lv_demos.h"
 #include "esp_check.h"
 #include "driver/gpio.h"
 
