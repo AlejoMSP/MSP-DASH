@@ -43,7 +43,7 @@ jobs:
         run: bash tools/release-build.sh "${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
 
       - name: Keep the files (every run)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: firmware
           path: dist/
