@@ -321,6 +321,7 @@ static lv_obj_t *s_alertTitle = NULL;
 static lv_obj_t *s_alertValue = NULL;
 static lv_obj_t *s_alertMore = NULL;
 static bool s_alertShown = false;
+int gauge_app_alert_showing(void) { return s_alertShown ? 1 : 0; }
 static bool s_alertSnoozed = false;
 static uint32_t s_alertHoldUntil = 0;
 static uint32_t s_alertSnoozeUntil = 0;

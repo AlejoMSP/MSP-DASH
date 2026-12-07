@@ -62,7 +62,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 82
+#define INPUT_BUILD 83
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -196,7 +196,7 @@ extern "C" float gauge_config_signal_value(SignalId sig) {
 // ---- screen status: every remote screen sends a hello every 2 s; no hello for 6 s = offline (red) ----
 #define SCREEN_MAX 6
 #define SCREEN_OFFLINE_MS 6000
-typedef struct { uint8_t mac[6]; uint32_t ip; uint16_t build; char name[LINK_NAME_LEN + 1]; uint32_t lastMs; uint32_t hellos; uint32_t uptime; HelloStats st; bool used; } ScreenSlot;
+typedef struct { uint8_t mac[6]; uint32_t ip; uint16_t build; char name[LINK_NAME_LEN + 1]; uint32_t lastMs; uint32_t hellos; uint32_t uptime; HelloStats st; bool used; uint16_t touchSeq; } ScreenSlot;
 static ScreenSlot s_screens[SCREEN_MAX];
 static portMUX_TYPE s_scrMux = portMUX_INITIALIZER_UNLOCKED;
 // ---- the stock tach / speedo board (aircore/): its status, for the Stock gauges page ----
@@ -263,7 +263,23 @@ static void acStatusIn(const uint8_t *mac, const uint8_t *data, int len) {
   portEXIT_CRITICAL(&s_acMux);
 }
 
+// A screen's touch gesture (screens 254 / hub 83, "MST1"): run that button action here, like a button press. Only from
+// a screen the hub has heard (its hellos), each seq once (the screen sends it 3 times).
+static volatile int s_touchAct = -1, s_touchParam = 0;
+static void touchIn(const uint8_t *mac, const TouchActPacket *t) {
+  bool run = false;
+  portENTER_CRITICAL(&s_scrMux);
+  for (int i = 0; i < SCREEN_MAX; i++) {
+    ScreenSlot *c = &s_screens[i];
+    if (!c->used || memcmp(c->mac, mac, 6)) continue;
+    if (c->touchSeq != t->seq) { c->touchSeq = t->seq; run = true; }
+    break;
+  }
+  portEXIT_CRITICAL(&s_scrMux);
+  if (run && t->action < BA_COUNT && t->action != BA_NEXT_GAUGE) { s_touchParam = t->param; s_touchAct = t->action; }
+}
 static void onEspNowRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
+  if (len >= (int)sizeof(TouchActPacket) && ((const TouchActPacket *)data)->magic == TOUCH_MAGIC) { touchIn(info->src_addr, (const TouchActPacket *)data); return; }
   if (len >= (int)offsetof(AcOtaAck, msg) && ((const AcOtaAck *)data)->magic == AC_OTA_ACK_MAGIC) {   // gauge board update answers
     memset((void *)&s_acOtaAck, 0, sizeof s_acOtaAck); memcpy((void *)&s_acOtaAck, data, len < (int)sizeof s_acOtaAck ? len : sizeof s_acOtaAck);
     s_acOtaAckN++;
@@ -2098,6 +2114,7 @@ static void canLed() {
 }
 
 void loop() {
+  if (s_touchAct >= 0) { int a = s_touchAct, p = s_touchParam; s_touchAct = -1; Serial.printf("Touch from a screen: %s\n", BA_NAMES[a]); runAction(a, p, 0); }
   fw_update_loop(s_wifiUp && WiFi.status() == WL_CONNECTED);   // update check on the home network only
   rateStep();
   canLed();

@@ -16,6 +16,7 @@
 #include <NetworkClientSecure.h>
 #include <SHA2Builder.h>
 #include <Update.h>
+#include <esp_heap_caps.h>
 #include "fw_release.h"
 #include "fw_roots.h"
 
@@ -31,10 +32,8 @@ static char s_fwMsg[112] = "";
 static uint32_t s_fwOnlineMs = 0, s_fwCheckedMs = 0;
 static bool s_fwChecked = false, s_fwCheckOk = false;
 
-// list: the files this board shows (its own at index self; the hub also lists the screens'); build: its own build
-static void fw_update_setup(FwWant *list, int n, int self, int build) { s_fwWant = list; s_fwWantN = n; s_fwSelf = self; s_fwBuild = build; }
-
 static void fw_msg(const char *m) { strncpy(s_fwMsg, m, sizeof s_fwMsg - 1); s_fwMsg[sizeof s_fwMsg - 1] = 0; Serial.printf("Release: %s\n", s_fwMsg); }
+static unsigned fw_free_kb() { return (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024); }
 
 static bool fw_begin(HTTPClient &h, NetworkClientSecure &c, const char *url) {
   c.setCACert(FW_ROOTS);
@@ -52,7 +51,7 @@ static bool fw_read_manifest() {
   if (code != 200) {
     char m[96];
     if (code == 404) snprintf(m, sizeof m, "No release on GitHub yet");
-    else if (code < 0) snprintf(m, sizeof m, "Could not reach GitHub (%s)", HTTPClient::errorToString(code).c_str());
+    else if (code < 0) snprintf(m, sizeof m, "Could not reach GitHub (%s; %u KB free)", HTTPClient::errorToString(code).c_str(), fw_free_kb());
     else snprintf(m, sizeof m, "GitHub answered %d", code);
     fw_msg(m); h.end(); return false;
   }
@@ -65,7 +64,7 @@ static bool fw_read_manifest() {
     s_fwWant[i].have = fw_manifest_pick(body.c_str(), body.length(), s_fwWant[i].firmware, s_fwWant[i].board, &s_fwWant[i].pick);
   return true;
 }
-static void fw_check_task(void *) {
+static void fw_do_check() {
   s_fwCheckOk = fw_read_manifest();
   s_fwChecked = true; s_fwCheckedMs = millis();
   if (s_fwCheckOk) {
@@ -76,10 +75,8 @@ static void fw_check_task(void *) {
     else snprintf(m, sizeof m, "Up to date (latest release %s, build %d)", me.pick.tag, me.pick.build);
     fw_msg(m);
   }
-  s_fwBusy = false;
-  vTaskDelete(NULL);
 }
-static void fw_install_task(void *) {
+static void fw_do_install() {
   char m[112];
   s_fwPct = 0;
   if (!fw_read_manifest()) goto fail;
@@ -129,12 +126,36 @@ static void fw_install_task(void *) {
     ESP.restart();
   }
 fail:
-  s_fwPct = -1; s_fwInstalling = false; s_fwBusy = false;
-  vTaskDelete(NULL);
+  s_fwPct = -1; s_fwInstalling = false;
 }
-static bool fw_start(TaskFunction_t fn, const char *name) {
-  s_fwBusy = true;
-  if (xTaskCreatePinnedToCore(fn, name, 16384, nullptr, 1, nullptr, 0) != pdPASS) { s_fwBusy = false; s_fwInstalling = false; fw_msg("Out of memory"); return false; }
+// One worker, made at start-up while memory is free (screens 254 / hub 83: making it at check time could fail with
+// "Out of memory"). It sleeps until a check or an install is asked for. The secure connection keeps its buffers on
+// the heap, so 10 KB of stack is plenty.
+#define FW_JOB_CHECK 1
+#define FW_JOB_INSTALL 2
+static TaskHandle_t s_fwTask = nullptr;
+static volatile int s_fwJob = 0;
+static void fw_worker(void *) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    int job = s_fwJob; s_fwJob = 0;
+    if (job == FW_JOB_CHECK) fw_do_check();
+    else if (job == FW_JOB_INSTALL) fw_do_install();
+    s_fwBusy = false;
+  }
+}
+// list: the files this board shows (its own at index self; the hub also lists the screens'); build: its own build
+static void fw_update_setup(FwWant *list, int n, int self, int build) {
+  s_fwWant = list; s_fwWantN = n; s_fwSelf = self; s_fwBuild = build;
+  if (!s_fwTask && xTaskCreatePinnedToCore(fw_worker, "fwupd", 10240, nullptr, 1, &s_fwTask, 0) != pdPASS) {
+    s_fwTask = nullptr;
+    char m[64]; snprintf(m, sizeof m, "Updates off: no memory for the worker (%u KB free)", fw_free_kb()); fw_msg(m);
+  }
+}
+static bool fw_start(int job) {
+  if (!s_fwTask) { s_fwInstalling = false; return false; }
+  s_fwBusy = true; s_fwJob = job;
+  xTaskNotifyGive(s_fwTask);
   return true;
 }
 // Call from loop(). online: joined to the home network (never true in the car).
@@ -144,7 +165,11 @@ static void fw_update_loop(bool online) {
   if (!s_fwOnlineMs) s_fwOnlineMs = now ? now : 1;
   if (s_fwBusy || !s_fwWantN) return;
   bool due = s_fwCheckNow || (!s_fwChecked && now - s_fwOnlineMs > FW_CHECK_FIRST_MS) || (s_fwChecked && now - s_fwCheckedMs > FW_CHECK_EVERY_MS);
-  if (due) { s_fwCheckNow = false; fw_msg("Checking GitHub for a new release..."); fw_start(fw_check_task, "fwcheck"); }
+  if (due) {
+    s_fwCheckNow = false;
+    if (!s_fwTask) { s_fwChecked = true; s_fwCheckedMs = now; return; }   // the message at start-up says why
+    fw_msg("Checking GitHub for a new release..."); fw_start(FW_JOB_CHECK);
+  }
 }
 static void fw_update_check_now() { s_fwCheckNow = true; }
 // Start an install. NULL when it started, otherwise why not.
@@ -153,7 +178,7 @@ static const char *fw_update_install(bool online) {
   if (s_fwBusy) return s_fwInstalling ? "Already installing" : "Busy checking: try again in a few seconds";
   s_fwInstalling = true;
   fw_msg("Starting the update...");
-  return fw_start(fw_install_task, "fwinstall") ? nullptr : "Out of memory";
+  return fw_start(FW_JOB_INSTALL) ? nullptr : "Updates are off on this board (no memory for them at start-up)";
 }
 static String fw_json_esc(const char *s) { String o; for (; *s; s++) { if (*s == '"' || *s == '\\') o += '\\'; if ((unsigned char)*s >= 32) o += *s; } return o; }
 // {"build":<own>,"checked":<s ago or -1>,"ok":..,"busy":..,"installing":..,"pct":..,"msg":"..","latest":{"<firmware>":{"build":..,"tag":".."}}}

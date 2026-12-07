@@ -20,6 +20,7 @@ bool espnow_link_is_remote(void);
 bool espnow_link_is_auto(void);       // no role saved: decides by itself (factory setup)
 bool espnow_link_any_rx(void);        // data heard from another board since start
 bool espnow_link_hub_heard(void);     // a hub's data within the last 5 s
+void espnow_link_send_action(int action, int param);   // ask the hub to run a button action (touch, screens 254)
 void espnow_link_set_auto(void);      // forget the saved role: automatic from the next start
 void espnow_link_become_main(void);   // automatic role decided main: start sending (no restart)
 void espnow_link_set_remote(bool remote); // saved on the board; takes effect after a reboot

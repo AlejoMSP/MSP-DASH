@@ -46,6 +46,7 @@
 #include "sd_storage.h"
 #include "sd_logging.h"
 #include "can_parsing.h"
+#include "touch_settings.h"
 #include "page_button.h"
 #include "build_info.h"
 #include "espnow_link.h"
@@ -126,6 +127,7 @@ void setup()
 
   Touch_Init();
   lcd_lvgl_Init();
+  touch_settings_load();   // touch on/off and the saved turn of the picture (screens 254)
 
   // --- CAN init (main board only; a remote board takes its values over ESP-NOW) ---
   if (espnow_link_is_auto()) canListen();   // automatic role: only listen for now (autoRoleStep decides)
@@ -156,6 +158,7 @@ void loop()
   // slow, non-time-critical work, so it can safely block on SD writes
   // without ever delaying a CAN frame.
   checkPageButton();
+  touch_settings_loop();   // a touch gesture's action, when touch is on
   factoryButtonStep();
   autoRoleStep();
   web_monitor_loop();

@@ -7,6 +7,9 @@
 #include "FT3168.h"
 #include "read_lcd_id_bsp.h"
 #include "gauge_app.h"
+#include "touch_input.h"   // gestures and the picture's turn (screens 254)
+static lv_disp_t *s_disp = NULL;
+static volatile int s_rotPending = -1, s_rot = BOARD_LCD_ROTATE;
 static SemaphoreHandle_t lvgl_mux = NULL; //mutex semaphores
 #define LCD_HOST    SPI2_HOST
 
@@ -101,11 +104,10 @@ void lcd_lvgl_Init(void)
   disp_drv.rounder_cb = example_lvgl_rounder_cb;
   disp_drv.draw_buf = &disp_buf;
   disp_drv.user_data = panel_handle;
-#if BOARD_LCD_ROTATE   // the board profile's turn (the 1.43" sits at 270 degrees)
-  disp_drv.sw_rotate = 1;
-  disp_drv.rotated = BOARD_LCD_ROTATE;   // LV_DISP_ROT_90 = 1, _180 = 2, _270 = 3
-#endif
+  disp_drv.sw_rotate = 1;                  // always: the turn can change while running (Settings, Display)
+  disp_drv.rotated = BOARD_LCD_ROTATE;     // the board profile's (the 1.43" sits at 270 degrees); LV_DISP_ROT_90 = 1, _180 = 2, _270 = 3
   lv_disp_t *disp = lv_disp_drv_register(&disp_drv);
+  s_disp = disp;
 
   static lv_indev_drv_t indev_drv;    // Input device driver (Touch)
   lv_indev_drv_init(&indev_drv);
@@ -147,6 +149,17 @@ static void example_lvgl_unlock(void)
 {
   assert(lvgl_mux && "bsp_display_start must be called first");
   xSemaphoreGive(lvgl_mux);
+}
+// ---- the picture's turn and touch gestures (lcd_perf.h, touch_input.h) ----
+volatile int g_touch_on = 0, g_touch_gesture = 0;
+static TgState s_tg;
+void lcd_set_rotation(int rot) { s_rotPending = rot & 3; }
+int lcd_get_rotation(void) { return s_rotPending >= 0 ? s_rotPending : s_rot; }
+static void rotation_apply(void) {   // LVGL task, lock held
+  int r = s_rotPending;
+  if (r < 0 || !s_disp) return;
+  s_rotPending = -1; s_rot = r;
+  lv_disp_set_rotation(s_disp, (lv_disp_rot_t)r);
 }
 // ---- brightness (lcd_perf.h): SH8601 command 0x51, sent from the LVGL task so it never cuts into a frame transfer ----
 esp_lcd_panel_io_handle_t s_lcd_io = NULL;
@@ -192,6 +205,7 @@ static void example_lvgl_port_task(void *arg)
     if (example_lvgl_lock(-1))
     {
       brightness_apply();
+      rotation_apply();
       int64_t t0 = esp_timer_get_time();
       task_delay_ms = lv_timer_handler();
       busyUs += esp_timer_get_time() - t0;
@@ -255,6 +269,12 @@ static void example_lvgl_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
   uint16_t tp_x,tp_y;
   uint8_t win = getTouch(&tp_x,&tp_y);
+  if (g_touch_on) {   // gestures, with the point turned like the picture
+    int gx = tp_x, gy = tp_y;
+    tg_rotate(s_rot, BOARD_LCD_RES, &gx, &gy);
+    int g = tg_feed(&s_tg, win, gx, gy, lv_tick_get());
+    if (g) g_touch_gesture = g;
+  } else s_tg.down = 0;
   if(win)
   {
     data->point.x = tp_x;

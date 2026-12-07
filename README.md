@@ -28,7 +28,7 @@ is not found, close PowerShell and open a new one.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 13, updated through the hub; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 253**, **hub 82**. Screens: the Waveshare AMOLED 1.43 (tested) and 1.75 (`.\tools\build-screens.ps1 -Board 1.75`, not yet tested on a real board).
+Current builds: **screens 254**, **hub 83**. Screens: the Waveshare AMOLED 1.43 (tested) and 1.75 (`.\tools\build-screens.ps1 -Board 1.75`, not yet tested on a real board).
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -137,6 +137,10 @@ GitHub Actions (`.github/workflows/release.yml`, which runs `tools/release-build
 | `screens-waveshare-amoled-1.43.bin`, `screens-waveshare-amoled-1.75.bin`, `hub-esp32-devkitc.bin`, `aircore-*.bin` | update over WiFi (the hub's Firmware page or the build scripts) |
 | the same names ending in `-full.bin` | first install over USB: bootloader, partitions and app in one file |
 | `manifest.json` | board, firmware, build number, size and sha256 of every file |
+
+**Touch and turning the picture (screens 254 on):** each screen's Settings page has a Touch card (off by default;
+when on, tap, long press and four swipes each run one of the hub buttons' actions; page actions and Clear warning run
+on that screen, the rest on the hub, hub 83 on) and a "Turn the picture" setting (0, 90, 180 or 270 degrees, at once).
 
 **Updating from a release (hub 82 and screens 252 on):** at home, the hub and the screens check the latest release
 once a day. The hub's Firmware page shows each board's build next to the latest one, with an Install button on any

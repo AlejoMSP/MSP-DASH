@@ -207,3 +207,9 @@ typedef struct __attribute__((packed)) {
   char msg[32];                      // why not (ok = 0), or progress
 } AcOtaAck;
 
+
+// "MST1" (screens 254 / hub 83): a screen's touch gesture asks the hub to run a button action (touch_input.h); the
+// hub runs it like one of its own buttons. Only actions that are not the screen's own (pages, clear warning). Sent 3
+// times; the hub skips repeats of the same seq from the same screen.
+#define TOUCH_MAGIC 0x4D535431u
+typedef struct __attribute__((packed)) { uint32_t magic; uint16_t seq; uint8_t action; uint8_t param; } TouchActPacket;

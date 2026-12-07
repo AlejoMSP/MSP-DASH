@@ -37,6 +37,7 @@ const JSON_ROUTES = {
   '/signals.json': () => SIGNALS.map((n, i) => ({ id: i, name: n, age_ms: i === 0 ? 4294967295 : i * 40, flag: i >= 11 })),
   '/status.json': () => ({ build: 104, compiled: 'Oct  7 2026 06:43:44', uptime_s: 83, can: { frames_per_s: 412, ids_seen: 38, state: 'running' }, storage: { mounted: true } }),
   '/fw.json': () => ({ build: 104, checked: -1, ok: false, busy: false, installing: false, pct: -1, msg: '', latest: {} }),
+  '/touch.json': () => ({ on: false, gestures: [['tap','Tap',0],['long','Long press',9],['left','Swipe left',1],['right','Swipe right',2],['up','Swipe up',0],['down','Swipe down',0]].map(([key, name, act]) => ({ key, name, act, param: 0 })), actions: [{ id: 0, name: 'Nothing' }, { id: 1, name: 'Next page (this screen)' }, { id: 2, name: 'Previous page (this screen)' }, { id: 4, name: 'Go to page (this screen)' }, { id: 5, name: 'Dim all' }, { id: 9, name: 'Clear warning (this screen)' }] }),
   '/sd/list': () => [{ name: 'log_16.csv', size: 48213 }, { name: '2026-12-01_14-32-05.mlg', size: 1530922 }, { name: 'a_rather_long_file_name_for_testing_overflow.csv', size: 12 }],
   '/log-trigger.json': () => ({ mode: 0, sig: 9, above: true, level: 90, stop_delay_s: 10, format: 'mlg', signals: SIGNALS.slice(1, 11).map((n, i) => ({ id: i + 1, name: n })) }),
   '/log-channels.json': () => SIGNALS.slice(1).map((n, i) => ({ id: i + 1, name: n, enabled: i % 3 !== 2 })),

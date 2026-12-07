@@ -54,6 +54,7 @@
 #include "simulator.h"
 #include "ota_guard.h"   // no OTA while the engine runs or the car moves
 #include "board.h"       // which Waveshare board this build is for
+#include "touch_settings.h"   // touch as a button and the picture's turn (screens 254)
 #include "fw_update.h"   // updates from the latest GitHub Release, installed only on a click (build 252 on)
 #include "sd_logging.h"
 #include "custom_slots.h"
@@ -1386,9 +1387,20 @@ R"rawliteral(<div class="pad">
     <button type="button" onclick="saveDisplay()">Save display options</button>
     <p class="note">Demo and FPS change at once. The startup sweep applies at the next boot.</p>
     <div class="msg" id="mDisp"></div>
+    <label>Turn the picture<select id="rot"><option value="d">As built for this board</option><option value="0">0&deg;</option><option value="1">90&deg;</option><option value="2">180&deg;</option><option value="3">270&deg;</option></select></label>
+    <button type="button" onclick="go('/display?rot=' + document.getElementById('rot').value, 'mRot')">Turn now</button>
+    <p class="note">For a screen that sits upside down or sideways. Applies at once and is saved; touch turns with it.</p>
+    <div class="msg" id="mRot"></div>
     <label>Screen diameter, px (300 to 560; 466 is the whole panel)<input type="number" id="diam" min="300" max="560" step="2"></label>
     <button type="button" onclick="reboot('/diameter?set=' + v('diam'), 'mDiam')">Save diameter and reboot</button>
     <div class="msg" id="mDiam"></div></div>
+
+  <div class="card"><h2>Touch</h2>
+    <label class="chk"><input type="checkbox" id="tOn"> Use touch on this screen</label>
+    <p class="note">Off: touching the screen does nothing (a tap still hides a full-screen warning). On: each gesture runs an action, like one of the hub's buttons. Page actions and Clear warning work on this screen alone; the others go to the hub.</p>
+    <div id="tRows"></div>
+    <button type="button" onclick="saveTouch()">Save touch</button>
+    <div class="msg" id="mTouch"></div></div>
 
   <div class="card"><h2>Network</h2>
     <label class="chk"><input type="checkbox" id="static" onchange="showNet()"> Static IP</label>
@@ -1468,6 +1480,33 @@ R"rawliteral(
     try { const r = await fetch("/factory", { method: "POST", headers: { "X-MSP": "1" } }); m.textContent = await r.text(); }
     catch (e) { m.style.color = "#ff8080"; m.textContent = "No answer from the board."; }
   }
+  let tNames = [], tActs = [];
+  function tParam(a) { return a === "Go to page" || a === "Race mode" ? "page" : a === "Color scheme" ? "color" : a === "Toggle output" ? "out" : ""; }
+  function tRow(k, label, a, p) {
+    const opts = tActs.map(x => `<option value="${x.id}"${x.id === a ? " selected" : ""}>${x.name}</option>`).join("");
+    return `<div class="row"><label>${label}<select id="ta_${k}" onchange="tShow('${k}')">${opts}</select></label>` +
+      `<label id="tpl_${k}">Value<input type="number" id="tp_${k}" min="0" max="255" value="${p}"></label></div>`;
+  }
+  function tShow(k) {
+    const s = document.getElementById("ta_" + k), n = s.options[s.selectedIndex].text, t = tParam(n);
+    document.getElementById("tpl_" + k).style.display = t ? "" : "none";
+    document.getElementById("tpl_" + k).firstChild.textContent = t === "page" ? "Page (1-8)" : t === "color" ? "Preset (255 = next)" : "Output (1-n)";
+  }
+  async function loadTouch() {
+    try {
+      const t = await (await fetch("/touch.json")).json();
+      tActs = t.actions; tNames = t.gestures;
+      document.getElementById("tOn").checked = !!t.on;
+      document.getElementById("tRows").innerHTML = t.gestures.map(g => tRow(g.key, g.name, g.act, g.param)).join("");
+      t.gestures.forEach(g => tShow(g.key));
+    } catch (e) {}
+  }
+  async function saveTouch() {
+    let q = "on=" + ck("tOn");
+    for (const g of tNames) q += "&" + g.key + "=" + document.getElementById("ta_" + g.key).value + "," + (Number(document.getElementById("tp_" + g.key).value) || 0);
+    await go("/touch?" + q, "mTouch");
+  }
+  loadTouch();
   async function saveDisplay() {
     await go("/display?sweep=" + ck("sweep") + "&demo=" + ck("demo"), "mDisp");
     await fetch("/perf?on=" + ck("perf")).catch(() => {});
@@ -1487,6 +1526,7 @@ R"rawliteral(
     document.getElementById("demo").checked = st.demo !== false;
     document.getElementById("perf").checked = !!st.perf_overlay;
     document.getElementById("diam").value = st.diameter || 520;
+    document.getElementById("rot").value = st.rot_saved === undefined || st.rot_saved === null ? "d" : String(st.rot_saved);
     document.getElementById("static").checked = !!st.static_ip;
     const n = st.net || {};
     document.getElementById("ip").value = n.ip || st.ip || "";
@@ -1690,7 +1730,7 @@ static void homeLoad() {
   Preferences l; l.begin("link", true); s_setupMode = !l.isKey("name"); l.end();
 }
 // The settings this board backs up: its namespaces (the Wi-Fi passwords only on request) and its gauge file.
-static const char *const BK_NS[] = { "disp", "hubnet", "link", "logchans", "net", "sdlog", "slots", "wifi", "seen" };
+static const char *const BK_NS[] = { "disp", "hubnet", "link", "logchans", "net", "sdlog", "slots", "touch", "wifi", "seen" };
 static const char *const BK_SECRET[] = { "wifi", "hubnet" };
 static const char *const BK_FILES[] = { "cfg_display.json" };
 static bool bkFileWrite(const char *name, const uint8_t *d, size_t n) {
@@ -1892,8 +1932,52 @@ void web_monitor_init(void) {
     s_rebootAtMs = millis() + 800;
   });
 
+  // Touch (screens 254): /touch.json = on/off, each gesture's action and value, and the actions to pick from;
+  // /touch?on=1&tap=<action>,<value>&long=...&left=...&right=...&up=...&down=... saves and applies at once.
+  server.on("/touch.json", HTTP_GET, [](AsyncWebServerRequest *request) {
+    TouchCfg c; touch_settings_get(&c);
+    String j = "{\"on\":"; j += c.on ? "true" : "false"; j += ",\"gestures\":[";
+    for (int g = 1; g < TG_COUNT; g++) {
+      if (g > 1) j += ",";
+      j += "{\"key\":\""; j += TG_KEYS[g]; j += "\",\"name\":\""; j += TG_NAMES[g];
+      j += "\",\"act\":" + String(c.act[g]) + ",\"param\":" + String(c.param[g]) + "}";
+    }
+    j += "],\"actions\":[";
+    bool first = true;
+    for (int a = 0; a < BA_COUNT; a++) {
+      if (!touch_action_ok(a)) continue;
+      if (!first) j += ","; first = false;
+      j += "{\"id\":" + String(a) + ",\"name\":\""; j += BA_NAMES[a]; j += touch_action_local(a) ? " (this screen)" : ""; j += "\"}";
+    }
+    request->send(200, "application/json", j + "]}");
+  });
+  server.on("/touch", HTTP_GET, [](AsyncWebServerRequest *request) {
+    TouchCfg c; touch_settings_get(&c);
+    if (request->hasParam("on")) c.on = request->getParam("on")->value() == "1";
+    for (int g = 1; g < TG_COUNT; g++) {
+      if (!request->hasParam(TG_KEYS[g])) continue;
+      String v = request->getParam(TG_KEYS[g])->value();
+      int comma = v.indexOf(',');
+      int a = (comma < 0 ? v : v.substring(0, comma)).toInt(), p = comma < 0 ? 0 : v.substring(comma + 1).toInt();
+      if (!touch_action_ok(a)) { request->send(400, "text/plain", String("Not an action for touch: ") + v); return; }
+      if (p < 0 || p > 255) { request->send(400, "text/plain", "Value: 0 to 255"); return; }
+      c.act[g] = (uint8_t)a; c.param[g] = (uint8_t)p;
+    }
+    touch_settings_set(&c);
+    request->send(200, "text/plain", c.on ? "Touch ON: saved" : "Touch OFF: saved");
+  });
+
   // Startup sweep and demo sweep: /display?sweep=1|0 and/or &demo=1|0. Saved; demo applies at once, sweep at next boot.
+  // rot=0..3 turns the picture (90 degree steps), rot=d goes back to the board's own; saved, at once (screens 254).
   server.on("/display", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (request->hasParam("rot")) {
+      String r = request->getParam("rot")->value();
+      int v = r == "d" ? ROT_DEFAULT : r.toInt();
+      if (r != "d" && (r.length() != 1 || v < 0 || v > 3)) { request->send(400, "text/plain", "rot: 0, 1, 2, 3 or d"); return; }
+      rotation_set(v);
+      request->send(200, "text/plain", String("Turned to ") + rot_degrees(rot_pick(v, BOARD_LCD_ROTATE)) + " degrees" + (v == ROT_DEFAULT ? " (this board's own)" : ""));
+      return;
+    }
     Preferences dp; dp.begin("disp", false);
     if (request->hasParam("sweep")) dp.putBool("sweep", request->getParam("sweep")->value() == "1");
     if (request->hasParam("demo")) dp.putBool("demo", request->getParam("demo")->value() == "1");
@@ -1924,6 +2008,8 @@ void web_monitor_init(void) {
     doc["ws_clients"] = ws.count();
     { Preferences dp; dp.begin("disp", true); doc["diameter"] = dp.getInt("diam", GAUGE_DIAMETER_BOARD_DEFAULT);
       doc["startup_sweep"] = dp.getBool("sweep", true); doc["demo"] = dp.getBool("demo", true); dp.end(); }
+    { int r = rotation_saved(); if (r == ROT_DEFAULT) doc["rot_saved"] = nullptr; else doc["rot_saved"] = r;
+      doc["rot"] = lcd_get_rotation(); doc["rot_board"] = BOARD_LCD_ROTATE; doc["board"] = BOARD_LABEL; }
     doc["fps"] = lcd_perf_fps();
     doc["lvgl_busy"] = lcd_perf_busy_pct();
     JsonObject link = doc["link"].to<JsonObject>();

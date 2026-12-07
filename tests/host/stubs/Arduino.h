@@ -76,3 +76,11 @@ void vTaskDelay(int);
 #define pdPASS 1
 #endif
 inline void vTaskDelete(void *) {}
+#ifndef portMAX_DELAY
+#define portMAX_DELAY 0xFFFFFFFFu
+#endif
+#ifndef pdTRUE
+#define pdTRUE 1
+#endif
+inline uint32_t ulTaskNotifyTake(int, uint32_t) { return 0; }
+inline void xTaskNotifyGive(TaskHandle_t) {}

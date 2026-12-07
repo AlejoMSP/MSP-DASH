@@ -13,6 +13,12 @@ void lcd_perf_overlay(bool on);     // small "fps / busy" label in the top corne
 bool lcd_perf_overlay_on(void);
 void lcd_set_brightness_pct(int pct);  // 5-100 %; applied by the LVGL task between frames (it shares the SPI bus)
 int lcd_get_brightness_pct(void);
+// The picture's turn (screens 254): 0 none, 1 = 90, 2 = 180, 3 = 270 degrees; applied by the LVGL task, touch turns with it
+void lcd_set_rotation(int rot);
+int lcd_get_rotation(void);
+// Touch gestures (touch_input.h): read only while g_touch_on; the last one waits in g_touch_gesture (TG_*) for loop()
+extern volatile int g_touch_on;
+extern volatile int g_touch_gesture;
 #ifdef __cplusplus
 }
 #endif

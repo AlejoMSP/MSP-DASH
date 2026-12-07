@@ -393,6 +393,11 @@ bool espnow_link_is_remote(void) {
 bool espnow_link_is_auto(void) { espnow_link_is_remote(); return s_auto; }
 bool espnow_link_any_rx(void) { return s_everRx; }
 bool espnow_link_hub_heard(void) { return s_hubMs && millis() - s_hubMs < 5000; }
+void espnow_link_send_action(int action, int param) {   // "MST1", 3 times (ESP-NOW broadcasts can drop); the hub skips repeats
+  static uint16_t seq = 0;
+  TouchActPacket p = { TOUCH_MAGIC, ++seq, (uint8_t)action, (uint8_t)param };
+  for (int i = 0; i < 3; i++) { esp_now_send(BCAST, (const uint8_t *)&p, sizeof p); delay(4); }
+}
 
 void espnow_link_set_remote(bool remote) {
   Preferences pr;
