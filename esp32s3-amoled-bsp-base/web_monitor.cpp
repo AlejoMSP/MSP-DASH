@@ -53,6 +53,7 @@
 #include "gauge_config_json.h"
 #include "simulator.h"
 #include "ota_guard.h"   // no OTA while the engine runs or the car moves
+#include "board.h"       // which Waveshare board this build is for
 #include "fw_update.h"   // updates from the latest GitHub Release, installed only on a click (build 252 on)
 #include "sd_logging.h"
 #include "custom_slots.h"
@@ -1706,7 +1707,7 @@ void web_monitor_factory_reset(void) {
 }
 
 // ---- updates from GitHub (fw_update.h): only on the home network, never on the hub's own network in the car ----
-static FwWant s_fwFiles[] = { { "screens", FW_BOARD_SCREENS, {}, 0 } };
+static FwWant s_fwFiles[] = { { "screens", BOARD_FW_NAME, {}, 0 } };   // this board's file only (board.h)
 static bool fw_online() { return WiFi.status() == WL_CONNECTED && s_homeSsid.length() && WiFi.SSID() == s_homeSsid; }
 
 void web_monitor_init(void) {

@@ -113,4 +113,6 @@ static inline int fw_is_newer(int latest, int mine) { return latest > mine; }
 
 // Board names, as in manifest.json (tools/release-build.sh reads them from here)
 #define FW_BOARD_HUB "esp32-devkitc"
-#define FW_BOARD_SCREENS "waveshare-esp32-s3-touch-amoled-1.43"
+#define FW_BOARD_SCREENS_143 "waveshare-esp32-s3-touch-amoled-1.43"   // the screens' own name: BOARD_FW_NAME in board_*.h
+#define FW_BOARD_SCREENS_175 "waveshare-esp32-s3-touch-amoled-1.75"
+#define FW_BOARD_SCREENS FW_BOARD_SCREENS_143                          // the hub lists this one

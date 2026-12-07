@@ -28,7 +28,7 @@ is not found, close PowerShell and open a new one.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 13, updated through the hub; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 252**, **hub 82**.
+Current builds: **screens 253**, **hub 82**. Screens: the Waveshare AMOLED 1.43 (tested) and 1.75 (`.\tools\build-screens.ps1 -Board 1.75`, not yet tested on a real board).
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -134,7 +134,7 @@ GitHub Actions (`.github/workflows/release.yml`, which runs `tools/release-build
 
 | File | Use |
 |---|---|
-| `screens-waveshare-amoled-1.43.bin`, `hub-esp32-devkitc.bin`, `aircore-*.bin` | update over WiFi (the hub's Firmware page or the build scripts) |
+| `screens-waveshare-amoled-1.43.bin`, `screens-waveshare-amoled-1.75.bin`, `hub-esp32-devkitc.bin`, `aircore-*.bin` | update over WiFi (the hub's Firmware page or the build scripts) |
 | the same names ending in `-full.bin` | first install over USB: bootloader, partitions and app in one file |
 | `manifest.json` | board, firmware, build number, size and sha256 of every file |
 

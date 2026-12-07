@@ -158,7 +158,7 @@ static const char *fw_update_install(bool online) {
 static String fw_json_esc(const char *s) { String o; for (; *s; s++) { if (*s == '"' || *s == '\\') o += '\\'; if ((unsigned char)*s >= 32) o += *s; } return o; }
 // {"build":<own>,"checked":<s ago or -1>,"ok":..,"busy":..,"installing":..,"pct":..,"msg":"..","latest":{"<firmware>":{"build":..,"tag":".."}}}
 static String fw_update_json() {
-  String j = "{\"build\":" + String(s_fwBuild) + ",\"checked\":" + String(s_fwChecked ? (long)((millis() - s_fwCheckedMs) / 1000) : -1L);
+  String j = "{\"build\":" + String(s_fwBuild) + ",\"board\":\"" + String(s_fwWantN ? s_fwWant[s_fwSelf].board : "") + "\",\"checked\":" + String(s_fwChecked ? (long)((millis() - s_fwCheckedMs) / 1000) : -1L);
   j += ",\"ok\":"; j += s_fwCheckOk ? "true" : "false";
   j += ",\"busy\":"; j += s_fwBusy ? "true" : "false";
   j += ",\"installing\":"; j += s_fwInstalling ? "true" : "false";

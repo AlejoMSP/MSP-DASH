@@ -7,15 +7,16 @@
 #include "driver/gpio.h"
 #include "esp_rom_sys.h"
 #include "esp_log.h"
+#include "board.h"   // only the 1.43" reads its display chip (BOARD_LCD_FIXED_ID 0)
 #define bit_mask (uint64_t)0x01
 
-#define EXAMPLE_PIN_NUM_LCD_CS            (GPIO_NUM_9)
-#define EXAMPLE_PIN_NUM_LCD_PCLK          (GPIO_NUM_10) 
-#define EXAMPLE_PIN_NUM_LCD_DATA0         (GPIO_NUM_11)
-#define EXAMPLE_PIN_NUM_LCD_DATA1         (GPIO_NUM_12)
-#define EXAMPLE_PIN_NUM_LCD_DATA2         (GPIO_NUM_13)
-#define EXAMPLE_PIN_NUM_LCD_DATA3         (GPIO_NUM_14)
-#define EXAMPLE_PIN_NUM_LCD_RST           (GPIO_NUM_21)
+#define EXAMPLE_PIN_NUM_LCD_CS            ((gpio_num_t)BOARD_LCD_CS)
+#define EXAMPLE_PIN_NUM_LCD_PCLK          ((gpio_num_t)BOARD_LCD_PCLK) 
+#define EXAMPLE_PIN_NUM_LCD_DATA0         ((gpio_num_t)BOARD_LCD_D0)
+#define EXAMPLE_PIN_NUM_LCD_DATA1         ((gpio_num_t)BOARD_LCD_D1)
+#define EXAMPLE_PIN_NUM_LCD_DATA2         ((gpio_num_t)BOARD_LCD_D2)
+#define EXAMPLE_PIN_NUM_LCD_DATA3         ((gpio_num_t)BOARD_LCD_D3)
+#define EXAMPLE_PIN_NUM_LCD_RST           ((gpio_num_t)BOARD_LCD_RST)
 
 #define lcd_cs_1 gpio_set_level(EXAMPLE_PIN_NUM_LCD_CS,1)
 #define lcd_cs_0 gpio_set_level(EXAMPLE_PIN_NUM_LCD_CS,0)

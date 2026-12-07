@@ -10,7 +10,6 @@
 static SemaphoreHandle_t lvgl_mux = NULL; //mutex semaphores
 #define LCD_HOST    SPI2_HOST
 
-#define EXAMPLE_Rotate_90
 #define SH8601_ID 0x86
 #define CO5300_ID 0xff
 static uint8_t READ_LCD_ID = 0x00; 
@@ -43,7 +42,11 @@ static const sh8601_lcd_init_cmd_t co5300_lcd_init_cmds[] =
 
 void lcd_lvgl_Init(void)
 {
+#if BOARD_LCD_FIXED_ID
+  READ_LCD_ID = BOARD_LCD_FIXED_ID;   // this board has one display chip: no need to ask it
+#else
   READ_LCD_ID = read_lcd_id();
+#endif
   static lv_disp_draw_buf_t disp_buf; // contains internal graphic buffer(s) called draw buffer(s)
   static lv_disp_drv_t disp_drv;      // contains callback functions
 
@@ -98,9 +101,9 @@ void lcd_lvgl_Init(void)
   disp_drv.rounder_cb = example_lvgl_rounder_cb;
   disp_drv.draw_buf = &disp_buf;
   disp_drv.user_data = panel_handle;
-#ifdef EXAMPLE_Rotate_90
+#if BOARD_LCD_ROTATE   // the board profile's turn (the 1.43" sits at 270 degrees)
   disp_drv.sw_rotate = 1;
-  disp_drv.rotated = LV_DISP_ROT_270;
+  disp_drv.rotated = BOARD_LCD_ROTATE;   // LV_DISP_ROT_90 = 1, _180 = 2, _270 = 3
 #endif
   lv_disp_t *disp = lv_disp_drv_register(&disp_drv);
 

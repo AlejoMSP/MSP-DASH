@@ -18,10 +18,11 @@
 #include "driver/sdmmc_host.h"
 #include "driver/gpio.h"
 
-#define PIN_NUM_MISO  (gpio_num_t)40
-#define PIN_NUM_MOSI  (gpio_num_t)39
-#define PIN_NUM_CLK   (gpio_num_t)41
-#define PIN_NUM_CS    (gpio_num_t)38
+#include "board.h"
+#define PIN_NUM_MISO  (gpio_num_t)BOARD_SD_MISO   // board profile (board.h)
+#define PIN_NUM_MOSI  (gpio_num_t)BOARD_SD_MOSI
+#define PIN_NUM_CLK   (gpio_num_t)BOARD_SD_CLK
+#define PIN_NUM_CS    (gpio_num_t)BOARD_SD_CS
 #define SD_SPI SPI3_HOST
 #define SD_MOUNT_POINT "/sd_card"
 

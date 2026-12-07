@@ -1,3 +1,6 @@
+// Touch for the 1.43" board (FT3168). The 1.75" uses CST9217.cpp; the board profile (board.h) picks one.
+#include "board.h"
+#if defined(BOARD_TOUCH_FT3168)
 #include "FT3168.h"
 #include "esp_err.h"
 #include "lcd_config.h"
@@ -67,5 +70,4 @@ uint8_t getTouch(uint16_t *x,uint16_t *y)
   }
   return 0;
 }
-
-
+#endif

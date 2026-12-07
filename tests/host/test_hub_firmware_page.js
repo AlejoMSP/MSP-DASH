@@ -43,9 +43,12 @@ const settle = () => new Promise(r => setImmediate(r));
   check(/<td>82<\/td>/.test(r2) && /instHub\(\)">Install 82</.test(r2), 'hub row: latest 82 and an Install button');
   check(!/instScreen/.test(r2), 'screen already on 251: no Install button');
   check(/Latest release v1\.0\.1/.test(el('rel').textContent) && /Build 82 is out/.test(el('rel').textContent), 'the release line');
-  data['/fw.json'].latest.screens.build = 252;
-  vm.runInContext('load()', ctx); await settle(); await settle();
-  check(/instScreen\('192\.168\.1\.78'\)">Install 252</.test(el('b').innerHTML), 'screen behind: Install 252');
+  data['/fw.json'].latest.screens.build = 252;   // the hub's 1.43 entry is not what a screen is offered
+  vm.runInContext('sfwAt=0;load()', ctx); await settle(); await settle(); await settle();
+  check(!/instScreen/.test(el('b').innerHTML), 'a screen that does not answer /fw.json (before 252): no Install button');
+  data['http://192.168.1.78/fw.json'] = { build: 251, board: 'waveshare-esp32-s3-touch-amoled-1.75', latest: { screens: { build: 253, tag: 'v1.0.2' } } };
+  vm.runInContext('sfwAt=0;load()', ctx); await settle(); await settle(); await settle();
+  check(/<td>253<\/td>/.test(el('b').innerHTML) && /instScreen\('192\.168\.1\.78'\)">Install 253</.test(el('b').innerHTML), "screen behind: its own board's latest (253) and Install 253");
   fetched.length = 0; el('otapw').value = 'pw 1';
   vm.runInContext("instScreen('192.168.1.78')", ctx); await settle();
   check(fetched[0] === 'http://192.168.1.78/fw/install?pw=pw%201', 'screen install goes to the screen itself, with the password');

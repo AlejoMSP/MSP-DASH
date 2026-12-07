@@ -2,19 +2,20 @@
 // Copyright (c) 2026 AlejoMSP
 #ifndef LCD_CONFIG_H
 #define LCD_CONFIG_H
+#include "board.h"   // the pins of the board this build is for (board_143.h, board_175.h)
 
-#define EXAMPLE_LCD_H_RES              466
-#define EXAMPLE_LCD_V_RES              466
+#define EXAMPLE_LCD_H_RES              BOARD_LCD_RES
+#define EXAMPLE_LCD_V_RES              BOARD_LCD_RES
 
 #define LCD_BIT_PER_PIXEL              16
 
-#define EXAMPLE_PIN_NUM_LCD_CS            9
-#define EXAMPLE_PIN_NUM_LCD_PCLK          10 
-#define EXAMPLE_PIN_NUM_LCD_DATA0         11
-#define EXAMPLE_PIN_NUM_LCD_DATA1         12
-#define EXAMPLE_PIN_NUM_LCD_DATA2         13
-#define EXAMPLE_PIN_NUM_LCD_DATA3         14
-#define EXAMPLE_PIN_NUM_LCD_RST           21
+#define EXAMPLE_PIN_NUM_LCD_CS            BOARD_LCD_CS
+#define EXAMPLE_PIN_NUM_LCD_PCLK          BOARD_LCD_PCLK
+#define EXAMPLE_PIN_NUM_LCD_DATA0         BOARD_LCD_D0
+#define EXAMPLE_PIN_NUM_LCD_DATA1         BOARD_LCD_D1
+#define EXAMPLE_PIN_NUM_LCD_DATA2         BOARD_LCD_D2
+#define EXAMPLE_PIN_NUM_LCD_DATA3         BOARD_LCD_D3
+#define EXAMPLE_PIN_NUM_LCD_RST           BOARD_LCD_RST
 #define EXAMPLE_PIN_NUM_BK_LIGHT          (-1)
 
 // Reduced from /4 to /10 (was ~216KB of DMA-capable RAM for double
@@ -33,7 +34,7 @@
 #define EXAMPLE_LVGL_TASK_PRIORITY     2                          //LVGL Running task priority
 
 #define I2C_ADDR_FT3168 0x38
-#define EXAMPLE_PIN_NUM_TOUCH_SCL 48
-#define EXAMPLE_PIN_NUM_TOUCH_SDA 47
+#define EXAMPLE_PIN_NUM_TOUCH_SCL BOARD_TOUCH_SCL
+#define EXAMPLE_PIN_NUM_TOUCH_SDA BOARD_TOUCH_SDA
 
 #endif

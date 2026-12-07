@@ -22,8 +22,11 @@ echo '#pragma once
 void Touch_Init(void);' > "$TMP/FT3168.h"
 FLAGS="-std=c++17 -fsyntax-only -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-format-truncation -Wno-maybe-uninitialized -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -I$HERE/stubs -I$AJ -I$TMP"
 fail=0
+# each board profile (board.h): the default 1.43" and the 1.75" (-DMSP_BOARD_175)
+for board in "" "-DMSP_BOARD_175"; do
 for f in esp32s3-amoled-bsp-base.ino web_monitor.cpp gauge_config.cpp sd_logging.cpp simulator.cpp espnow_link.cpp custom_slots_screen.cpp screen_clock.cpp; do
   x=""; [[ $f == *.ino ]] && x="-x c++"
-  if out=$(g++ $FLAGS $x "$TMP/$f" 2>&1); then echo "OK    $f"; else echo "FAIL  $f"; echo "$out" | grep -E "error" | head -10; fail=1; fi
+  if out=$(g++ $FLAGS $board $x "$TMP/$f" 2>&1); then echo "OK    $f ${board:--1.43}"; else echo "FAIL  $f $board"; echo "$out" | grep -E "error" | head -10; fail=1; fi
+done
 done
 exit $fail

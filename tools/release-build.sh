@@ -25,14 +25,18 @@ num() { grep -oE "define[[:space:]]+$2[[:space:]]+[0-9]+" "$1" | grep -oE '[0-9]
 # board names: the ones the boards check for (fw_release.h), so a release file always matches its board
 str() { grep -oE "define[[:space:]]+$2[[:space:]]+\"[^\"]+\"" "$1" | sed -E 's/.*"([^"]+)"/\1/'; }
 rel="$root/esp32s3-amoled-bsp-base/fw_release.h"
-board_hub="$(str "$rel" FW_BOARD_HUB)"; board_screens="$(str "$rel" FW_BOARD_SCREENS)"
-[ -n "$board_hub" ] && [ -n "$board_screens" ] || { echo "board names not found in fw_release.h"; exit 1; }
+board_hub="$(str "$rel" FW_BOARD_HUB)"; board_143="$(str "$rel" FW_BOARD_SCREENS_143)"; board_175="$(str "$rel" FW_BOARD_SCREENS_175)"
+[ -n "$board_hub" ] && [ -n "$board_143" ] && [ -n "$board_175" ] || { echo "board names not found in fw_release.h"; exit 1; }
+# and each screen profile must carry the same name (board_*.h), or its board would never take its own file
+for b in 143 175; do n="$(str "$root/esp32s3-amoled-bsp-base/board_$b.h" BOARD_FW_NAME)"; v="board_$b"; [ "$n" = "${!v}" ] || { echo "board_$b.h BOARD_FW_NAME ($n) is not ${!v}"; exit 1; }; done
 
 entries=()
-build() {  # build <name> <firmware> <board> <fqbn> <staged sketch dir> <build number>
-  local name=$1 fw=$2 board=$3 fqbn=$4 sk=$5 bn=$6 out="$work/build-$1"
-  echo "=== $name ($fqbn)"
-  arduino-cli compile --clean --fqbn "$fqbn" --build-path "$out" "$sk"
+build() {  # build <name> <firmware> <board> <fqbn> <staged sketch dir> <build number> [-D flag for the board profile]
+  local name=$1 fw=$2 board=$3 fqbn=$4 sk=$5 bn=$6 def=${7:-} out="$work/build-$1"
+  echo "=== $name ($fqbn${def:+ $def})"
+  local props=()
+  [ -n "$def" ] && props=(--build-property "compiler.c.extra_flags=$def" --build-property "compiler.cpp.extra_flags=$def")
+  arduino-cli compile --clean --fqbn "$fqbn" "${props[@]}" --build-path "$out" "$sk"
   local base; base="$(basename "$sk")"
   cp "$out/$base.ino.bin" "$dist/$name.bin"
   # the merged image is padded with 0xFF to the whole flash size (16 MB on the screens): trim the padding, so the file
@@ -51,9 +55,10 @@ PY
 }
 
 scr="$(stage esp32s3-amoled-bsp-base)"
-build screens-waveshare-amoled-1.43 screens "$board_screens" \
-  "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB" \
-  "$scr" "$(num "$root/esp32s3-amoled-bsp-base/build_info.h" FW_BUILD_NUMBER)"
+sfq="esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB"
+sbn="$(num "$root/esp32s3-amoled-bsp-base/build_info.h" FW_BUILD_NUMBER)"
+build screens-waveshare-amoled-1.43 screens "$board_143" "$sfq" "$scr" "$sbn"
+build screens-waveshare-amoled-1.75 screens "$board_175" "$sfq" "$scr" "$sbn" -DMSP_BOARD_175
 
 hub="$(stage esp32-input)"
 grep -vE '^\s*(#|$)' "$root/esp32-input/shared_files.txt" | while read -r f; do cp "$root/esp32s3-amoled-bsp-base/$f" "$hub/"; done
