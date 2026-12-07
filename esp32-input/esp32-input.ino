@@ -62,7 +62,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 83
+#define INPUT_BUILD 84
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----

@@ -28,7 +28,7 @@ is not found, close PowerShell and open a new one.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 13, updated through the hub; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 254**, **hub 83**. Screens: the Waveshare AMOLED 1.43 (tested) and 1.75 (`.\tools\build-screens.ps1 -Board 1.75`, not yet tested on a real board).
+Current builds: **screens 255**, **hub 84**. Screens: the Waveshare AMOLED 1.43 (tested) and 1.75 (`.\tools\build-screens.ps1 -Board 1.75`, not yet tested on a real board).
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
