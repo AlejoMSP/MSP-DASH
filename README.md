@@ -9,19 +9,21 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 ## Quick start (Windows)
 
 Paste this into any PowerShell window. It installs Git if needed, clones the repo into `C:\code\MSP-DASH` (or updates
-it if it is already there) and installs Arduino CLI, the ESP32 core and the libraries (inside the repo):
+it if it is already there), installs VS Code and puts its `code` command on PATH, and installs Arduino CLI, the ESP32
+core and the libraries (inside the repo):
 
 ```
 irm https://raw.githubusercontent.com/AlejoMSP/MSP-DASH/main/install.ps1 | iex
 ```
 
-Another folder, or the board design and test tools too:
+Another folder, the board design and test tools too, or no VS Code (`-NoEditor`):
 
 ```
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AlejoMSP/MSP-DASH/main/install.ps1))) -Path D:\projects -Hardware -Tests
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AlejoMSP/MSP-DASH/main/install.ps1))) -Path D:\projects -Hardware -Tests -NoEditor
 ```
 
-Everything after that runs from your MSP-DASH folder (`cd C:\code\MSP-DASH`).
+Everything after that runs from your MSP-DASH folder (`cd C:\code\MSP-DASH`). `code .` opens it in VS Code; if `code`
+is not found, close PowerShell and open a new one.
 
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 13, updated through the hub; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.

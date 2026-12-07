@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 AlejoMSP
 # install.ps1 - puts MSP-DASH on a Windows PC in one go: Git if missing, the repo in C:\code\MSP-DASH (or pulls it if
-# it is already there), then tools\setup-pc.ps1 (Arduino CLI, ESP32 core, the libraries inside the repo).
+# it is already there), VS Code with its `code` command on PATH (skip with -NoEditor), then tools\setup-pc.ps1
+# (Arduino CLI, ESP32 core, the libraries inside the repo).
 #
 # Paste into any PowerShell window:
 #   irm https://raw.githubusercontent.com/AlejoMSP/MSP-DASH/main/install.ps1 | iex
 # With options (another folder, board design tools, test tools):
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AlejoMSP/MSP-DASH/main/install.ps1))) -Path D:\projects -Hardware -Tests
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AlejoMSP/MSP-DASH/main/install.ps1))) -Path D:\projects -Hardware -Tests -NoEditor
 #
 # Safe to run again. It never overwrites a folder that is not this repo.
-param([string]$Path = "C:\code", [switch]$Hardware, [switch]$Tests)
+param([string]$Path = "C:\code", [switch]$Hardware, [switch]$Tests, [switch]$NoEditor)
 $ErrorActionPreference = "Continue"
 $url = "https://github.com/AlejoMSP/MSP-DASH.git"
 $repo = Join-Path $Path "MSP-DASH"
@@ -27,6 +28,37 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   }
 }
 git --version
+
+# VS Code's `code` command: the installer puts it in VS Code's bin folder, but that folder is not always on PATH
+function Find-CodeBin {
+  foreach ($d in @("$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin", "$env:ProgramFiles\Microsoft VS Code\bin", "${env:ProgramFiles(x86)}\Microsoft VS Code\bin")) {
+    if ($d -and (Test-Path (Join-Path $d "code.cmd"))) { return $d }
+  }
+  return $null
+}
+if (-not $NoEditor) {
+  Say "VS Code (the code command)"
+  if (Get-Command code -ErrorAction SilentlyContinue) {
+    Write-Host "code is already on PATH"
+  } else {
+    $bin = Find-CodeBin
+    if (-not $bin -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+      winget install --id Microsoft.VisualStudioCode --exact --silent --accept-package-agreements --accept-source-agreements
+      $bin = Find-CodeBin
+    }
+    if ($bin) {
+      $user = [Environment]::GetEnvironmentVariable("Path", "User")
+      if (($user -split ";") -notcontains $bin) {
+        [Environment]::SetEnvironmentVariable("Path", ($(if ($user) { $user.TrimEnd(";") + ";" } else { "" }) + $bin), "User")
+        Write-Host "Added $bin to your PATH"
+      }
+      if (($env:Path -split ";") -notcontains $bin) { $env:Path += ";$bin" }
+      Write-Host "code works in this window now; other windows already open need to be reopened."
+    } else {
+      Write-Host "VS Code not found and could not be installed: get it from code.visualstudio.com, then run this again. (Not needed to build.)" -ForegroundColor Yellow
+    }
+  }
+}
 
 Say "The repo in $repo"
 New-Item -ItemType Directory -Force $Path | Out-Null
@@ -52,6 +84,7 @@ if ($p.ExitCode -ne 0) { Write-Host "setup-pc stopped early: read its last lines
 Say "Done" "Green"
 Write-Host "Everything from here runs in your MSP-DASH folder:"
 Write-Host "  cd $repo"
+if (-not $NoEditor) { Write-Host "  code .                         (opens the folder in VS Code)" }
 Write-Host "  copy esp32-input\wifi_config.h.example esp32-input\wifi_config.h      (then put your Wi-Fi name and password in it)"
 Write-Host "  .\tools\build-hub.ps1"
 Write-Host "Then see README.md for the screens and the gauge board."
