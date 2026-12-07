@@ -30,7 +30,14 @@ build() {  # build <name> <firmware> <board> <fqbn> <staged sketch dir> <build n
   arduino-cli compile --clean --fqbn "$fqbn" --build-path "$out" "$sk"
   local base; base="$(basename "$sk")"
   cp "$out/$base.ino.bin" "$dist/$name.bin"
-  cp "$out/$base.ino.merged.bin" "$dist/$name-full.bin"
+  # the merged image is padded with 0xFF to the whole flash size (16 MB on the screens): trim the padding, so the file
+  # is small and flashing it leaves the rest of the flash alone
+  python3 - "$out/$base.ino.merged.bin" "$dist/$name-full.bin" <<'PY'
+import sys
+d = open(sys.argv[1], 'rb').read().rstrip(b'\xff')
+d += b'\xff' * (-len(d) % 4096)
+open(sys.argv[2], 'wb').write(d)
+PY
   for f in "$name.bin" "$name-full.bin"; do
     local kind=ota; [[ $f == *-full.bin ]] && kind=full
     entries+=("$(printf '{"file":"%s","kind":"%s","firmware":"%s","board":"%s","build":%s,"size":%s,"sha256":"%s"}' \
@@ -59,3 +66,4 @@ build aircore-esp32-s3-supermini aircore esp32-s3-supermini "esp32:esp32:esp32s3
   printf ']}\n'; } > "$dist/manifest.json"
 python3 -m json.tool "$dist/manifest.json" > /dev/null
 ls -l "$dist"
+cat "$dist/manifest.json"

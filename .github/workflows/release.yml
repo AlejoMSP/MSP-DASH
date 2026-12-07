@@ -35,8 +35,7 @@ jobs:
           arduino-cli lib install "ArduinoJson@7.2.0"
           arduino-cli lib install "GFX Library for Arduino@1.6.9"
           arduino-cli lib install "ESP Async WebServer@3.12.1"
-          arduino-cli lib install "Async TCP"
-          grep -h "^depends" "$ARDUINO_DIRECTORIES_USER/libraries/ESP_Async_WebServer/library.properties" || true
+          arduino-cli lib install "Async TCP@3.6.1"
           arduino-cli lib list
           cp lvgl-config/lv_conf.h "$ARDUINO_DIRECTORIES_USER/libraries/lv_conf.h"
 

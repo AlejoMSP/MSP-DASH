@@ -21,7 +21,7 @@ The scripts in `tools\` check this and tell you the `cd` line if you are somewhe
 setup below for you. If you already have the repo:
 
 **One script does it all:** `tools\setup-pc.ps1` installs Git, Arduino CLI and the ESP32 core 3.3.11, and puts the
-pinned libraries (lvgl 8.4.0, ArduinoJson 7.2.0, GFX Library for Arduino 1.6.9, ESP Async WebServer 3.12.1) and the
+pinned libraries (lvgl 8.4.0, ArduinoJson 7.2.0, GFX Library for Arduino 1.6.9, ESP Async WebServer 3.12.1, Async TCP 3.6.1) and the
 project's `lv_conf.h` **inside the repo**, in `.arduino\libraries` (git-ignored). The builds use only that folder, so
 every PC builds with exactly these versions, and your other Arduino projects and your `Documents\Arduino\libraries`
 are left alone. `-Hardware` adds KiCad, Python and Java; `-Tests` adds WSL Ubuntu with g++ and Node; `-Esp8266` the

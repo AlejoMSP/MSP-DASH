@@ -51,7 +51,8 @@ Step "Arduino CLI: libraries (pinned versions, into this repo's .arduino\librari
 arduino-cli lib install "lvgl@8.4.0"                  # 8.4, not 9: the screen code is written for LVGL 8
 arduino-cli lib install "ArduinoJson@7.2.0"
 arduino-cli lib install "GFX Library for Arduino@1.6.9"
-arduino-cli lib install "ESP Async WebServer@3.12.1"  # pulls in Async TCP
+arduino-cli lib install "ESP Async WebServer@3.12.1"
+arduino-cli lib install "Async TCP@3.6.1"            # ESP Async WebServer needs it; lib install does not always pull it in
 
 Step "lv_conf.h (the project's copy, next to the libraries)"
 $libs = Join-Path $env:ARDUINO_DIRECTORIES_USER "libraries"
