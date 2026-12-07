@@ -22,6 +22,11 @@ stage() {  # stage <sketch dir name> -> prints the staged path
   echo "$dst"
 }
 num() { grep -oE "define[[:space:]]+$2[[:space:]]+[0-9]+" "$1" | grep -oE '[0-9]+$'; }
+# board names: the ones the boards check for (fw_release.h), so a release file always matches its board
+str() { grep -oE "define[[:space:]]+$2[[:space:]]+\"[^\"]+\"" "$1" | sed -E 's/.*"([^"]+)"/\1/'; }
+rel="$root/esp32s3-amoled-bsp-base/fw_release.h"
+board_hub="$(str "$rel" FW_BOARD_HUB)"; board_screens="$(str "$rel" FW_BOARD_SCREENS)"
+[ -n "$board_hub" ] && [ -n "$board_screens" ] || { echo "board names not found in fw_release.h"; exit 1; }
 
 entries=()
 build() {  # build <name> <firmware> <board> <fqbn> <staged sketch dir> <build number>
@@ -46,13 +51,13 @@ PY
 }
 
 scr="$(stage esp32s3-amoled-bsp-base)"
-build screens-waveshare-amoled-1.43 screens waveshare-esp32-s3-touch-amoled-1.43 \
+build screens-waveshare-amoled-1.43 screens "$board_screens" \
   "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB" \
   "$scr" "$(num "$root/esp32s3-amoled-bsp-base/build_info.h" FW_BUILD_NUMBER)"
 
 hub="$(stage esp32-input)"
 grep -vE '^\s*(#|$)' "$root/esp32-input/shared_files.txt" | while read -r f; do cp "$root/esp32s3-amoled-bsp-base/$f" "$hub/"; done
-build hub-esp32-devkitc hub esp32-devkitc \
+build hub-esp32-devkitc hub "$board_hub" \
   "esp32:esp32:esp32:FlashFreq=40,FlashMode=dio,PartitionScheme=min_spiffs" \
   "$hub" "$(num "$root/esp32-input/esp32-input.ino" INPUT_BUILD)"
 

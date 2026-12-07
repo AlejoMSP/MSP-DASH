@@ -155,7 +155,13 @@ button{margin-top:10px;padding:8px 12px;background:#4dd0e1;border:0;color:#000;b
 <div class="row"><label>Network name<input id="wfssid" maxlength="32"></label>
 <label>Password (8 or more, blank = keep)<input id="wfpass" type="password" maxlength="63" autocomplete="new-password"></label></div>
 <div class="row"><button type="button" onclick="wfSave(0)">Save</button><button type="button" onclick="wfSave(1)">Save and restart</button></div>
-<span id="wfmsg" class="note"></span></details></div>
+<span id="wfmsg" class="note"></span>
+<h3 style="margin-top:14px">Home network</h3>
+<p class="note">The network the hub joins at home (for its pages, and to check GitHub for new firmware). Saved here, it wins over the one in wifi_config.h; Clear goes back to that one. The password is never shown.</p>
+<div class="row"><label>Home network name<input id="hmssid" maxlength="32"></label>
+<label>Home network password<input id="hmpass" type="password" maxlength="63" autocomplete="new-password"></label></div>
+<div class="row"><button type="button" onclick="hmSave(0,0)">Save</button><button type="button" onclick="hmSave(0,1)">Save and restart</button><button type="button" onclick="hmSave(1,0)">Clear</button></div>
+<span id="hmmsg" class="note"></span></details></div>
 <div class="card" id="hub"><h3>Hub</h3><div class="grid" id="stat"></div>
 <p class="note">Factory reset erases every hub setting (buttons, inputs, outputs, pin moves, OLED, shift light, ECU maps, Wi-Fi, brightness, clock, custom sensors) and restarts it. Export a backup first (Backup page).
 Without this page: in the first 15 s after power-up hold the hub's BOOT button for 5 s, then press it again when the screens ask; or type <b>factory reset</b> in the USB serial monitor.</p>
@@ -189,7 +195,12 @@ async function wf(){try{const w=await (await fetch("/wifi.json")).json();
  $("wfsum").textContent="| "+(w.home?"home network":"no home network")+(w.apOn?", own network on ("+w.clients+" joined)":"");
  $("wfstat").innerHTML=kv("Home network",w.home?w.homeSsid+"<br>"+w.ip:"not found")+kv("Own network",w.apOn?w.ssid+"<br>"+w.apIp:"off")+kv("Channel",w.ch);
  if(!wf.done){$("wfmode").innerHTML=w.modes.map((m,k)=>'<option value="'+k+'"'+(k===w.mode?" selected":"")+'>'+m+'</option>').join("");$("wfssid").value=w.ssid;wf.done=1;
-  if(w.defaultPass)$("wfmsg").textContent="Still the default password (mspdash123): set your own.";}}catch(e){}}
+  if(w.defaultPass)$("wfmsg").textContent="Still the default password (mspdash123): set your own.";}
+ if(!wf.hm){$("hmssid").value=w.homeSaved||"";wf.hm=1;}
+ $("hmmsg").textContent=w.homeSrc==="saved"?"Using the network saved here: "+w.homeSsid:w.homeSrc==="none"?"No home network set.":"Using the network in wifi_config.h: "+w.homeSsid;}catch(e){}}
+async function hmSave(clear,rs){if(rs&&!confirm("Restart the hub now? The screens lose data for about 20 s."))return;
+ const q=clear?"clear=1":"ssid="+encodeURIComponent($("hmssid").value)+"&pass="+encodeURIComponent($("hmpass").value)+"&restart="+rs;
+ const r=await fetch("/wifi/home?"+q);$("hmmsg").textContent=await r.text();if(r.ok){$("hmpass").value="";if(clear)$("hmssid").value="";wf.hm=1;}}
 async function wfSave(rs){if(rs&&!confirm("Restart the hub now? The screens lose data for about 20 s."))return;
  const q="mode="+$("wfmode").value+"&ssid="+encodeURIComponent($("wfssid").value)+"&pass="+encodeURIComponent($("wfpass").value)+"&restart="+rs;
  const r=await fetch("/wifi/set?"+q);$("wfmsg").textContent=await r.text();if(r.ok)$("wfpass").value="";}
@@ -639,7 +650,9 @@ input,button{background:#000;color:#ddd;border:1px solid #333;border-radius:4px;
 progress{width:100%;height:14px}
 )HTML" HUB_NAV_STYLE R"HTML(</style></head><body>)HTML" HUB_NAV R"HTML(
 <h2>Firmware</h2>
-<div class="card"><table><thead><tr><th></th><th>Board</th><th>Address</th><th>Build</th><th>Status</th><th>Update</th></tr></thead><tbody id="b"></tbody></table></div>
+<div class="card"><table><thead><tr><th></th><th>Board</th><th>Address</th><th>Build</th><th>Latest</th><th>Status</th><th>Update</th></tr></thead><tbody id="b"></tbody></table>
+<p class="note"><span id="rel">Latest release: not checked yet.</span> <button id="rchk" onclick="relCheck()">Check now</button></p>
+<p class="note">At home the hub checks GitHub for a new release once a day; nothing is installed until you click Install. Each board downloads its own file, checks it against the release and restarts. Not while the engine runs.</p></div>
 <div class="card"><h3>Update password</h3>
 <p class="note">OTA_PASSWORD from wifi_config.h (the same on the hub and the screens). Leave empty if none is set.</p>
 <input type="password" id="otapw" autocomplete="current-password"></div>
@@ -655,15 +668,37 @@ progress{width:100%;height:14px}
 <p class="note">The PowerShell flash commands still work and also build the firmware. Keep the boards powered during an update.</p>
 <script>
 const $=id=>document.getElementById(id),order=n=>({left:0,center:1,centre:1,middle:1,right:2})[(n||"").toLowerCase()]??3;
-let st={},scr=[],gb=[],stat={},busy=false;
+let st={},scr=[],gb=[],stat={},busy=false,fw={};
+const lat=k=>fw.latest&&fw.latest[k]?fw.latest[k].build:0;
+const instBtn=(k,b,ip)=>lat(k)>b?' <button onclick="'+(ip?'instScreen(\''+ip+'\')':'instHub()')+'">Install '+lat(k)+'</button>':"";
 function render(){
- let h='<tr><td></td><td><b>Hub</b></td><td>'+(st.ip||"")+'</td><td>'+(st.build||"")+'</td><td><span class="chip ok">online</span></td><td>'+(stat.hub||"")+'</td></tr>';
- h+=scr.map(s=>'<tr><td><input type="checkbox" id="t_'+s.ip+'"'+(s.online?" checked":" disabled")+'></td><td><b>'+(s.name||"(no name)")+'</b></td><td>'+s.ip+'</td><td>'+s.build+'</td><td><span class="chip '+(s.online?"ok":"bad")+'">'+(s.online?"online":"offline")+'</span></td><td>'+(stat[s.ip]||'<a href="http://'+s.ip+'/update" target="_blank">update page</a>')+'</td></tr>').join("");
+ let h='<tr><td></td><td><b>Hub</b></td><td>'+(st.ip||"")+'</td><td>'+(st.build||"")+'</td><td>'+(lat("hub")||"")+'</td><td><span class="chip ok">online</span></td><td>'+(stat.hub||"")+(stat.hub?"":instBtn("hub",st.build||0))+'</td></tr>';
+ h+=scr.map(s=>'<tr><td><input type="checkbox" id="t_'+s.ip+'"'+(s.online?" checked":" disabled")+'></td><td><b>'+(s.name||"(no name)")+'</b></td><td>'+s.ip+'</td><td>'+s.build+'</td><td>'+(lat("screens")||"")+'</td><td><span class="chip '+(s.online?"ok":"bad")+'">'+(s.online?"online":"offline")+'</span></td><td>'+(stat[s.ip]||'<a href="http://'+s.ip+'/update" target="_blank">update page</a>'+(s.online?instBtn("screens",s.build,s.ip):""))+'</td></tr>').join("");
  const now=Date.now();
- h+=gb.map(g=>'<tr><td></td><td><b>Gauge board</b><br><span class="note">'+g.mac+'</span></td><td>via hub</td><td>'+g.build+'</td><td><span class="chip '+(g.age<5000?"ok":"bad")+'">'+(g.age<5000?"online":"not heard")+'</span></td><td>'+(stat["g"+g.mac]||"")+'</td></tr>').join("");
+ h+=gb.map(g=>'<tr><td></td><td><b>Gauge board</b><br><span class="note">'+g.mac+'</span></td><td>via hub</td><td>'+g.build+'</td><td></td><td><span class="chip '+(g.age<5000?"ok":"bad")+'">'+(g.age<5000?"online":"not heard")+'</span></td><td>'+(stat["g"+g.mac]||"")+'</td></tr>').join("");
  const keep={};scr.forEach(s=>{const e=$("t_"+s.ip);if(e)keep[s.ip]=e.checked;});
  $("b").innerHTML=h;scr.forEach(s=>{const e=$("t_"+s.ip);if(e&&s.ip in keep&&s.online)e.checked=keep[s.ip];});}
-async function load(){try{st=await (await fetch("/state")).json();scr=await (await fetch("/screens.json")).json();scr.sort((a,b)=>order(a.name)-order(b.name));
+async function relLoad(){try{const f=await (await fetch("/fw.json")).json();if(!f)return;fw=f;
+ const t=Object.values(f.latest||{})[0];
+ $("rel").textContent=(t?"Latest release "+t.tag+". ":"")+(f.msg||"")+(f.checked>=0&&!f.busy?" (checked "+(f.checked<120?f.checked+" s":Math.round(f.checked/60)+" min")+" ago)":"");}catch(e){}}
+async function relCheck(){try{const r=await fetch("/fw/check");$("rel").textContent=await r.text();}catch(e){}}
+async function instHub(){if(!confirm("Install hub build "+lat("hub")+" from GitHub? The hub downloads it, checks it and restarts."))return;
+ const r=await fetch("/fw/install?pw="+encodeURIComponent($("otapw").value)),t=await r.text();
+ if(!r.ok){stat.hub='<span class="chip bad">'+t+'</span>';render();return;}
+ busy=true;const before=st.build;
+ for(let k=0;k<150;k++){await sleep(2000);
+  try{const f=await (await fetch("/fw.json")).json();if(f.build!==before){st.build=f.build;stat.hub='<span class="chip ok">done, build '+f.build+'</span>';break;}
+   stat.hub=f.installing?(f.pct>=0?"downloading "+f.pct+" %":f.msg):'<span class="chip bad">'+f.msg+'</span>';render();if(!f.installing&&f.pct<0)break;}catch(e){stat.hub="restarting...";render();}}
+ busy=false;render();load();}
+async function instScreen(ip){const s=scr.find(x=>x.ip===ip);if(!s||!confirm("Install screens build "+lat("screens")+" on "+(s.name||ip)+" from GitHub? It downloads it, checks it and restarts."))return;
+ let r,t;try{r=await fetch("http://"+ip+"/fw/install?pw="+encodeURIComponent($("otapw").value));t=await r.text();}catch(e){stat[ip]='<span class="chip bad">screen not reached</span>';render();return;}
+ if(!r.ok){stat[ip]='<span class="chip bad">'+t+'</span>';render();return;}
+ busy=true;const before=s.build;
+ for(let k=0;k<150;k++){await sleep(2000);
+  try{const f=await (await fetch("http://"+ip+"/fw.json")).json();if(f.build!==before){stat[ip]='<span class="chip ok">done, build '+f.build+'</span>';break;}
+   stat[ip]=f.installing?(f.pct>=0?"downloading "+f.pct+" %":f.msg):'<span class="chip bad">'+f.msg+'</span>';render();if(!f.installing&&f.pct<0)break;}catch(e){stat[ip]="restarting...";render();}}
+ busy=false;load();}
+async function load(){relLoad();try{st=await (await fetch("/state")).json();scr=await (await fetch("/screens.json")).json();scr.sort((a,b)=>order(a.name)-order(b.name));
  try{const a=await (await fetch("/aircore.json")).json(),m={};(a.gauges||[]).forEach(g=>{if(!m[g.mac]||g.age<m[g.mac].age)m[g.mac]=g;});gb=Object.values(m);}catch(e){gb=[];}
  render();}catch(e){}}
 function updGauges(){

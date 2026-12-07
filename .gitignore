@@ -33,6 +33,9 @@ esp32-input/color_presets.h
 esp32-input/button_actions.h
 esp32-input/gps_time.h
 esp32-input/ota_guard.h
+esp32-input/fw_release.h
+esp32-input/fw_roots.h
+esp32-input/fw_update.h
 # KiCad backups and local copies
 **/.history/
 hardware/kicad/hub-board/

@@ -16,6 +16,14 @@ int main() {
   ap_defaults(&b); b.mode = 7; CHECK(!ap_valid(&b), "an unknown mode: refused");
   CHECK(ap_text_ok("Miata Dash", 1, 32) && !ap_text_ok("tab\there", 1, 32), "plain characters only");
   CHECK(sizeof(ApCfg) == 100, "saved size: 100 bytes");
+  // the home network (hub 82): saved wins, else wifi_config.h, the example's placeholder counts as none
+  const char *ss, *pw;
+  CHECK(home_pick("Garage", "pw123456", "House", "x", &ss, &pw) == HOME_SAVED && !strcmp(ss, "Garage") && !strcmp(pw, "pw123456"), "saved network wins over wifi_config.h");
+  CHECK(home_pick("", "", "House", "secret12", &ss, &pw) == HOME_BUILT && !strcmp(ss, "House") && !strcmp(pw, "secret12"), "nothing saved: wifi_config.h");
+  CHECK(home_pick("", "", "YOUR_SSID_HERE", "YOUR_PASSWORD_HERE", &ss, &pw) == HOME_NONE && !ss[0] && !pw[0], "release build (example file), nothing saved: none");
+  CHECK(home_pick("Garage", "", "", "", &ss, &pw) == HOME_SAVED && !pw[0], "a saved open network (no password)");
+  CHECK(home_pick(nullptr, nullptr, "", "", &ss, &pw) == HOME_NONE, "nothing at all: none");
+  CHECK(!strcmp(HOME_SRC_NAMES[HOME_BUILT], "wifi_config.h"), "source names for the Setup page");
   printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }

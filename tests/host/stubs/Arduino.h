@@ -72,3 +72,7 @@ inline void digitalWrite(int, int) {}
 typedef void (*TaskFunction_t)(void *); typedef void *TaskHandle_t;
 int xTaskCreatePinnedToCore(TaskFunction_t, const char *, uint32_t, void *, int, TaskHandle_t *, int);
 void vTaskDelay(int);
+#ifndef pdPASS
+#define pdPASS 1
+#endif
+inline void vTaskDelete(void *) {}

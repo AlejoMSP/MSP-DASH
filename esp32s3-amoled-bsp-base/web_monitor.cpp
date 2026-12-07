@@ -53,6 +53,7 @@
 #include "gauge_config_json.h"
 #include "simulator.h"
 #include "ota_guard.h"   // no OTA while the engine runs or the car moves
+#include "fw_update.h"   // updates from the latest GitHub Release, installed only on a click (build 252 on)
 #include "sd_logging.h"
 #include "custom_slots.h"
 #include "espnow_link.h"
@@ -1505,6 +1506,10 @@ R"rawliteral(<style>
 R"rawliteral(<div class="pad">
   <h1>Firmware Update (OTA)</h1>
   <p id="buildinfo" style="text-align:center;color:#4dd0e1;margin:4px 0">Running build ...</p>
+  <div style="background:#111;padding:12px;border-radius:8px;margin:10px 0"><b>From GitHub</b>
+    <p id="rel" style="margin:6px 0">Latest release: not checked yet.</p>
+    <button type="button" id="relInst" style="display:none" onclick="relInstall()">Install</button> <button type="button" onclick="relCheck()">Check now</button>
+    <p style="color:#888;font-size:13px;margin:6px 0 0">Checked once a day on the home network. Installs only when you click: it downloads this board's file, checks it against the release and restarts. Uses the update password below.</p></div>
   <p class="warn">Upload the .ino.bin file from your build output. The board reboots automatically on success - do not close this page or power off the board during upload.</p>
   <form id="updateForm">
     <input type="file" id="fileInput" accept=".bin">
@@ -1517,6 +1522,24 @@ R"rawliteral(<div class="pad">
 </div>)rawliteral" PH_CLOSE
 R"rawliteral(
 <script>
+    let relBusy = false;
+    async function relLoad() {
+      try {
+        const f = await (await fetch("/fw.json")).json(), L = f.latest && f.latest.screens;
+        document.getElementById("rel").textContent = (L ? "Latest release " + L.tag + ", build " + L.build + ". " : "") +
+          (f.installing && f.pct >= 0 ? "Downloading " + f.pct + " %" : f.msg || "");
+        document.getElementById("relInst").style.display = L && L.build > f.build && !f.installing ? "" : "none";
+        if (L) document.getElementById("relInst").textContent = "Install build " + L.build;
+      } catch (e) { if (relBusy) document.getElementById("rel").textContent = "Restarting..."; }
+    }
+    async function relCheck() { try { document.getElementById("rel").textContent = await (await fetch("/fw/check")).text(); } catch (e) {} }
+    async function relInstall() {
+      if (!confirm("Install the new build from GitHub? The screen restarts at the end.")) return;
+      const r = await fetch("/fw/install?pw=" + encodeURIComponent(document.getElementById("otaPw").value));
+      document.getElementById("rel").textContent = await r.text();
+      if (r.ok) relBusy = true;
+    }
+    relLoad(); setInterval(relLoad, 2000);
     fetch("/status.json").then(r => r.json()).then(st => {
       document.getElementById("buildinfo").textContent = "Running build " + st.build + " (compiled " + st.compiled + ")";
     }).catch(() => { document.getElementById("buildinfo").textContent = ""; });
@@ -1682,7 +1705,12 @@ void web_monitor_factory_reset(void) {
   delay(200); ESP.restart();
 }
 
+// ---- updates from GitHub (fw_update.h): only on the home network, never on the hub's own network in the car ----
+static FwWant s_fwFiles[] = { { "screens", FW_BOARD_SCREENS, {}, 0 } };
+static bool fw_online() { return WiFi.status() == WL_CONNECTED && s_homeSsid.length() && WiFi.SSID() == s_homeSsid; }
+
 void web_monitor_init(void) {
+  fw_update_setup(s_fwFiles, 1, 0, FW_BUILD_NUMBER);
   homeLoad();
   WiFi.mode(WIFI_STA);
   { char nm[ESPNOW_NAME_LEN + 1], hn[32]; espnow_link_name(nm); mdns_host(nm, hn); WiFi.setHostname(hn); }   // msp-dash-left in the router
@@ -2232,6 +2260,18 @@ void web_monitor_init(void) {
     request->send_P(200, "text/html", OTA_HTML);
   });
 
+  server.on("/fw.json", HTTP_GET, [](AsyncWebServerRequest *request) { request->send(200, "application/json", fw_update_json()); });
+  server.on("/fw/check", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (!fw_online()) { request->send(409, "text/plain", "Not on the home network"); return; }
+    fw_update_check_now(); request->send(200, "text/plain", "Checking...");
+  });
+  server.on("/fw/install", HTTP_GET, [](AsyncWebServerRequest *request) {   // the hub's Firmware page or this board's Update page
+    if (!ota_password_ok(request->hasParam("pw") ? request->getParam("pw")->value().c_str() : "")) { request->send(403, "text/plain", OTA_WRONG_PASSWORD); return; }
+    const char *why = ota_refusal();
+    if (!why) why = fw_update_install(fw_online());
+    if (why) { request->send(409, "text/plain", why); return; }
+    request->send(200, "text/plain", "Installing");
+  });
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *request) {
     request->send_P(200, "text/html", SETTINGS_HTML);
   });
@@ -2296,6 +2336,7 @@ void web_monitor_init(void) {
 
 void web_monitor_loop(void) {
   unsigned long now = millis();
+  fw_update_loop(fw_online());   // update check on the home network only
 
   // USB serial commands (115200, end with Enter):
   //   ip <ip> <gateway> <mask> [dns]   static IP, saved, reboots     dhcp           back to DHCP, reboots

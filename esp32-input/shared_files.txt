@@ -11,3 +11,6 @@ color_presets.h
 button_actions.h
 gps_time.h
 ota_guard.h
+fw_release.h
+fw_roots.h
+fw_update.h

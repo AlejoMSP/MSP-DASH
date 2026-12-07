@@ -16,7 +16,8 @@ const data = {
 const sent = [];
 class XHR { constructor() { this.upload = {}; } open(m, u) { this.url = u; } send(b) { sent.push(this.url); } }
 class FormData { append() {} }
-const ctx = vm.createContext({ document: { getElementById: el }, fetch: async u => ({ json: async () => data[u] }), setTimeout: f => f(), setInterval() {},
+const fetched = [];
+const ctx = vm.createContext({ document: { getElementById: el }, fetch: async u => { fetched.push(u); return { ok: true, json: async () => data[u], text: async () => 'Installing' }; }, setTimeout: f => f(), setInterval() {},
   alert(m) { ctx._alert = m; }, confirm: () => true, XMLHttpRequest: XHR, FormData, encodeURIComponent, Date, Object, Math, console });
 const settle = () => new Promise(r => setImmediate(r));
 (async () => {
@@ -34,5 +35,22 @@ const settle = () => new Promise(r => setImmediate(r));
   check(/not heard/.test(el('b').innerHTML), 'a quiet board shows "not heard"');
   vm.runInContext('updGauges()', ctx); await settle();
   check(sent.length === 0 && /No gauge board heard/.test(ctx._alert), 'no update when no board is heard');
+  // updates from GitHub: the latest release's builds, Install only where a board is behind
+  data['/aircore.json'].gauges.forEach(g => g.age = 300);
+  data['/fw.json'] = { build: 79, checked: 5, busy: false, installing: false, pct: -1, msg: 'Build 82 is out (release v1.0.1)', latest: { hub: { build: 82, tag: 'v1.0.1' }, screens: { build: 251, tag: 'v1.0.1' } } };
+  vm.runInContext('load()', ctx); await settle(); await settle();
+  const r2 = el('b').innerHTML;
+  check(/<td>82<\/td>/.test(r2) && /instHub\(\)">Install 82</.test(r2), 'hub row: latest 82 and an Install button');
+  check(!/instScreen/.test(r2), 'screen already on 251: no Install button');
+  check(/Latest release v1\.0\.1/.test(el('rel').textContent) && /Build 82 is out/.test(el('rel').textContent), 'the release line');
+  data['/fw.json'].latest.screens.build = 252;
+  vm.runInContext('load()', ctx); await settle(); await settle();
+  check(/instScreen\('192\.168\.1\.78'\)">Install 252</.test(el('b').innerHTML), 'screen behind: Install 252');
+  fetched.length = 0; el('otapw').value = 'pw 1';
+  vm.runInContext("instScreen('192.168.1.78')", ctx); await settle();
+  check(fetched[0] === 'http://192.168.1.78/fw/install?pw=pw%201', 'screen install goes to the screen itself, with the password');
+  fetched.length = 0;
+  vm.runInContext('instHub()', ctx); await settle();
+  check(fetched[0] === '/fw/install?pw=pw%201', 'hub install: /fw/install with the password');
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

@@ -31,3 +31,14 @@ static inline int ap_valid(const ApCfg *c) {
 static inline int ap_should_start(const ApCfg *c, int homeJoined) {
   return c->mode == AP_ALWAYS || (c->mode == AP_WHEN_AWAY && !homeJoined);
 }
+
+// The home network (hub 82): the one saved on the Setup page wins, else the one built in (wifi_config.h); the example
+// file's placeholder name counts as none (release builds use the example file). Returns where it came from.
+enum { HOME_NONE = 0, HOME_SAVED = 1, HOME_BUILT = 2 };
+static const char *const HOME_SRC_NAMES[3] = { "none", "saved", "wifi_config.h" };
+static inline int home_pick(const char *savedSsid, const char *savedPass, const char *builtSsid, const char *builtPass,
+                            const char **ssid, const char **pass) {
+  if (savedSsid && savedSsid[0]) { *ssid = savedSsid; *pass = savedPass ? savedPass : ""; return HOME_SAVED; }
+  if (builtSsid && builtSsid[0] && strcmp(builtSsid, "YOUR_SSID_HERE")) { *ssid = builtSsid; *pass = builtPass ? builtPass : ""; return HOME_BUILT; }
+  *ssid = ""; *pass = ""; return HOME_NONE;
+}

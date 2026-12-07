@@ -16,6 +16,7 @@ public:
   bool begin(const char *n, bool = false) { ns = n; return true; }
   void end() {}
   std::string getString(const char *k, const char *def = "") { auto it = store().find(ns + "/" + k); return it == store().end() ? std::string(def) : it->second; }
+  size_t getString(const char *k, char *out, size_t cap) { std::string v = getString(k, ""); if (!cap) return 0; size_t n = v.size() < cap - 1 ? v.size() : cap - 1; memcpy(out, v.data(), n); out[n] = 0; return n; }
   size_t putString(const char *k, const std::string &v) {
     if (v.size() > 4000) { printf("   [NVS] putString(%s) REJECTED: %zu bytes > 4000\n", k, v.size()); return 0; }
     store()[ns + "/" + k] = v; return v.size(); }

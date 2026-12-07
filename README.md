@@ -28,7 +28,7 @@ is not found, close PowerShell and open a new one.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 13, updated through the hub; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 251**, **hub 81**.
+Current builds: **screens 252**, **hub 82**.
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -138,7 +138,14 @@ GitHub Actions (`.github/workflows/release.yml`, which runs `tools/release-build
 | the same names ending in `-full.bin` | first install over USB: bootloader, partitions and app in one file |
 | `manifest.json` | board, firmware, build number, size and sha256 of every file |
 
-Release builds have no WiFi network or update password in them. To flash a `-full.bin` over USB (Python with
+**Updating from a release (hub 82 and screens 252 on):** at home, the hub and the screens check the latest release
+once a day. The hub's Firmware page shows each board's build next to the latest one, with an Install button on any
+board that is behind (each screen's own Update page has one too). Nothing installs until you click: the board
+downloads its own file from GitHub, checks the size and sha256 against `manifest.json` and restarts. Not while the
+engine runs, and with the update password if one is set. Never in the car (no internet there).
+
+Release builds have no WiFi network or update password in them. Set the home network on the hub's Setup page (Hub
+Wi-Fi, Home network) and on each screen's first-boot setup page; a network saved there wins over `wifi_config.h`. To flash a `-full.bin` over USB (Python with
 `pip install esptool`; COM4 is your board's port):
 
 ```

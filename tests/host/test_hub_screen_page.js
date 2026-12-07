@@ -31,7 +31,7 @@ function page(search) {
   console.log("2. firmware");
   p = page(""); vm.runInContext(hubScript('FIRMWARE_HTML'), p.ctx); await settle();
   const b = p.el("b").innerHTML;
-  check(/<b>Hub<\/b><\/td><td>192.168.1.204<\/td><td>40</.test(b) && /<b>Left<\/b><\/td><td>192.168.1.201<\/td><td>193<\/td><td><span class="chip bad">offline/.test(b), "every board with its build and status");
+  check(/<b>Hub<\/b><\/td><td>192.168.1.204<\/td><td>40</.test(b) && /<b>Left<\/b><\/td><td>192.168.1.201<\/td><td>193<\/td><td><\/td><td><span class="chip bad">offline/.test(b), "every board with its build, latest (none checked yet) and status");
   check(/href="http:\/\/192.168.1.203\/update"/.test(b), "each screen's update page linked");
   console.log("3. updating the screens from one file");
   { const els = {}; const el = id => els[id] || (els[id] = { innerHTML: "", textContent: "", checked: false, files: [], style: {}, disabled: false });
@@ -62,6 +62,7 @@ function page(search) {
     const ids = [...h.matchAll(/<div class="card" id="(\w+)"/g)].map(m => m[1]);
     check(ids.join(",") === "brightness,clock,accel,i2c,shift,speed,wifi,hub", "cards in order: brightness, clock, accelerometer, I2C, shift light, speed check, Wi-Fi, hub");
     check(/href="#wifi">Wi-Fi/.test(h) && /id="wfmode"/.test(h) && /id="wfssid"/.test(h) && /id="wfpass" type="password"/.test(h) && /wfSave\(1\)">Save and restart/.test(h), "Wi-Fi card: when it is on, name, hidden password, save and restart");
+    check(/id="hmssid"/.test(h) && /id="hmpass" type="password"/.test(h) && /hmSave\(1,0\)">Clear/.test(h), "Wi-Fi card: home network name, hidden password, clear (back to wifi_config.h)");
     check(/href="#shift">Shift light/.test(h) && /id="shstart"/.test(h) && /id="shshift"/.test(h) && /id="shover"/.test(h) && /shTest\(\)/.test(h), "shift light card: on, start, shift, over-rev, test");
     check(["brightness", "clock", "accel", "i2c", "speed", "hub"].every(a => h.includes('href="#' + a + '"')), "a jump link to each"); }
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

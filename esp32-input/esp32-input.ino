@@ -60,8 +60,9 @@
 #include "hub_pages.h"     // the web pages (kept out of the .ino on purpose, see the file)
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
+#include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 81
+#define INPUT_BUILD 82
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -306,8 +307,8 @@ static void rateStep() {
 }
 
 // ---- settings backup and factory reset (settings_backup.h) ----
-static const char *const HUB_BK_NS[] = { "ap", "bri", "btncfg", "buttons", "imu", "inputs", "oled", "opages", "outputs", "pins", "rf", "shift", "slots", "time" };
-static const char *const HUB_BK_SECRET[] = { "ap" };   // its Wi-Fi password: only with "include passwords"
+static const char *const HUB_BK_NS[] = { "ap", "bri", "btncfg", "buttons", "home", "imu", "inputs", "oled", "opages", "outputs", "pins", "rf", "shift", "slots", "time" };
+static const char *const HUB_BK_SECRET[] = { "ap", "home" };   // its Wi-Fi passwords: only with "include passwords"
 static void hubFactoryReset() { bk_factory_wipe(); Serial.println("Factory reset done, restarting"); delay(200); ESP.restart(); }
 
 // ---- the hub's own Wi-Fi network (hub_wifi.h, Setup page) ----
@@ -320,6 +321,19 @@ static void apLoad() {
   if (!got || !ap_valid(&s_ap)) ap_defaults(&s_ap);
 }
 static void apSave() { Preferences p; p.begin("ap", false); p.putBytes("cfg", &s_ap, sizeof s_ap); p.end(); }
+// ---- the home network (hub 82): the one saved on the Setup page, else the one in wifi_config.h (hub_wifi.h) ----
+static char s_homeSavedSsid[33] = "", s_homeSavedPass[65] = "";
+static const char *s_homeSsid = "", *s_homePass = "";
+static int s_homeSrc = HOME_NONE;
+static void homeLoad() {
+  Preferences p; p.begin("home", true);
+  if (p.isKey("ssid")) p.getString("ssid", s_homeSavedSsid, sizeof s_homeSavedSsid);
+  if (p.isKey("pass")) p.getString("pass", s_homeSavedPass, sizeof s_homeSavedPass);
+  p.end();
+  s_homeSrc = home_pick(s_homeSavedSsid, s_homeSavedPass, WIFI_SSID, WIFI_PASSWORD, &s_homeSsid, &s_homePass);
+}
+// ---- updates from GitHub (fw_update.h): the hub's own file, and the screens' to show on the Firmware page ----
+static FwWant s_fwFiles[] = { { "hub", FW_BOARD_HUB, {}, 0 }, { "screens", FW_BOARD_SCREENS, {}, 0 } };
 static char s_last[48] = "none yet";
 static int s_briPct = -1;
 static bool s_wifiUp = false;
@@ -1392,7 +1406,7 @@ static void setupWeb() {
   server.on("/backup", HTTP_GET, []() { server.send_P(200, "text/html", BACKUP_HTML, strlen_P(BACKUP_HTML)); });
   server.on("/backup.txt", HTTP_GET, []() {
     String out = String("# msp-dash hub build ") + INPUT_BUILD + "\n";
-    out += bk_export(HUB_BK_NS, sizeof HUB_BK_NS / sizeof *HUB_BK_NS, HUB_BK_SECRET, 1, server.arg("pw") == "1");
+    out += bk_export(HUB_BK_NS, sizeof HUB_BK_NS / sizeof *HUB_BK_NS, HUB_BK_SECRET, sizeof HUB_BK_SECRET / sizeof *HUB_BK_SECRET, server.arg("pw") == "1");
     server.sendHeader("Content-Disposition", "attachment; filename=\"msp-dash-hub.txt\"");
     server.send(200, "text/plain", out);
   });
@@ -1445,7 +1459,8 @@ static void setupWeb() {
   });
   server.on("/wifi.json", HTTP_GET, []() {   // never sends the password
     String j = "{\"home\":"; j += s_wifiUp ? "true" : "false";
-    j += ",\"homeSsid\":\""; j += WIFI_SSID; j += "\",\"ip\":\""; j += s_wifiUp ? WiFi.localIP().toString() : String("");
+    j += ",\"homeSsid\":\""; j += s_homeSsid; j += "\",\"homeSrc\":\""; j += HOME_SRC_NAMES[s_homeSrc];
+    j += "\",\"homeSaved\":\""; j += s_homeSavedSsid; j += "\",\"ip\":\""; j += s_wifiUp ? WiFi.localIP().toString() : String("");
     j += "\",\"mode\":"; j += String((int)s_ap.mode); j += ",\"ssid\":\""; j += s_ap.ssid;
     j += "\",\"defaultPass\":"; j += strcmp(s_ap.pass, AP_PASS_DEFAULT) ? "false" : "true";
     j += ",\"apOn\":"; j += s_apOn ? "true" : "false"; j += ",\"apIp\":\""; j += s_apOn ? WiFi.softAPIP().toString() : String("");
@@ -1468,6 +1483,35 @@ static void setupWeb() {
     bool restart = server.arg("restart") == "1";
     server.send(200, "text/plain", restart ? "Saved. The hub restarts now; reconnect in about 20 s." : "Saved. Used from the next start.");
     if (restart) { delay(300); ESP.restart(); }
+  });
+  server.on("/wifi/home", HTTP_GET, []() {   // the home network, saved on the hub (used from the next start); clear=1 goes back to wifi_config.h
+    String ss = server.arg("ssid"), pw = server.arg("pass"); ss.trim();
+    bool clear = server.arg("clear") == "1";
+    if (!clear) {
+      if (!ap_text_ok(ss.c_str(), 1, 32)) { server.send(400, "text/plain", "Home network name: 1 to 32 plain characters"); return; }
+      if (pw.length() && !ap_text_ok(pw.c_str(), 8, 63)) { server.send(400, "text/plain", "Home network password: 8 to 63 plain characters (blank for an open network)"); return; }
+    }
+    Preferences p; p.begin("home", false);
+    if (clear) p.clear(); else { p.putString("ssid", ss); p.putString("pass", pw); }
+    p.end();
+    homeLoad();
+    bool restart = server.arg("restart") == "1";
+    const char *m = clear ? (s_homeSrc == HOME_BUILT ? "Cleared: back to the network in wifi_config.h." : "Cleared: no home network set.") : "Saved.";
+    server.send(200, "text/plain", String(m) + (restart ? " The hub restarts now; reconnect in about 20 s." : " Used from the next start."));
+    if (restart) { delay(300); ESP.restart(); }
+  });
+  // updates from GitHub: what the latest release has (checked on the home network), and Install (a click on the Firmware page)
+  server.on("/fw.json", HTTP_GET, []() { server.send(200, "application/json", fw_update_json()); });
+  server.on("/fw/check", HTTP_GET, []() {
+    if (!s_wifiUp) { server.send(409, "text/plain", "Not on the home network"); return; }
+    fw_update_check_now(); server.send(200, "text/plain", "Checking...");
+  });
+  server.on("/fw/install", HTTP_GET, []() {
+    if (!ota_password_ok(server.arg("pw").c_str())) { server.send(403, "text/plain", OTA_WRONG_PASSWORD); return; }
+    const char *why = ota_refusal();
+    if (!why) why = fw_update_install(s_wifiUp && WiFi.status() == WL_CONNECTED);
+    if (why) { server.send(409, "text/plain", why); return; }
+    server.send(200, "text/plain", "Installing");
   });
   server.on("/shift.json", HTTP_GET, []() {
     char t[200];
@@ -1924,12 +1968,14 @@ void setup() {
 #endif
     WiFi.config(ip, gw, mk, gw); }
 #endif
+  homeLoad();
   bool homeSeen = false;
-  int n = WiFi.scanNetworks(false, false, false, 100);
-  for (int i = 0; i < n && !homeSeen; i++) if (WiFi.SSID(i) == WIFI_SSID) homeSeen = true;
+  int n = s_homeSrc == HOME_NONE ? 0 : WiFi.scanNetworks(false, false, false, 100);
+  for (int i = 0; i < n && !homeSeen; i++) if (WiFi.SSID(i) == s_homeSsid) homeSeen = true;
   WiFi.scanDelete();
+  Serial.printf("Home network \"%s\" (%s): %s\n", s_homeSsid, HOME_SRC_NAMES[s_homeSrc], homeSeen ? "found" : "not found");
   if (homeSeen) {
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    WiFi.begin(s_homeSsid, s_homePass);
     uint32_t t = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - t < 15000) delay(200);
   }
@@ -1971,6 +2017,7 @@ void setup() {
   esp_now_add_peer(&peer);
   esp_now_register_recv_cb(onEspNowRecv);   // screen hellos, for the status lights
 
+  fw_update_setup(s_fwFiles, 2, 0, INPUT_BUILD);
   slotsLoad();   // custom sensor slots, before CAN starts decoding them
   tzLoad();      // time zone for the GPS clock
   oledLoad();    // OLED warning panel
@@ -2051,6 +2098,7 @@ static void canLed() {
 }
 
 void loop() {
+  fw_update_loop(s_wifiUp && WiFi.status() == WL_CONNECTED);   // update check on the home network only
   rateStep();
   canLed();
   hubFactoryButton();
