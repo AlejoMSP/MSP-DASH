@@ -16,7 +16,7 @@ Each firmware is built for one exact board. The wrong board does not run it.
 |---|---|---|
 | **Hub** (CAN, sensors, OLED, GPS, links the screens) | **ESP32 DevKitC, original ESP32** (ESP32-WROOM-32E or -32D module), 38 pins, 4 MB flash or more. Not an S2, S3, C3 or C6. | The hub firmware uses the original ESP32's CAN controller and its GPIO 34-39, built with `esp32:esp32:esp32`. On the hub carrier board (rev D) its sockets are two 19-pin rows **25.4 mm (1.0") apart**: measure before you buy, some 38-pin clones are 22.9 mm. |
 | **Screens** (the round gauges) | **Waveshare ESP32-S3-Touch-AMOLED-1.43** (466 x 466, ESP32-S3R8, 8 MB PSRAM, 16 MB flash), or the **1.75** (same size in pixels) | The 1.43" is the tested one; either display chip it ships with (SH8601 or CO5300) works, the firmware reads which one at start-up. The 1.75" (CO5300, CST9217 touch) has its own build (`build-screens.ps1 -Board 1.75`, screens 253 on) but is **not yet tested on a real board**. Other Waveshare AMOLED boards come one at a time as someone tests them. Only AMOLED boards are supported. |
-| **Stock gauge driver** (the Miata's tach and speedo) | **ESP32-S3 Super Mini** (`build-aircore.ps1 -S3`) or an **ESP32 DevKitC** (`build-aircore.ps1`), each with two **DRV8833** boards | The aircore firmware builds for either. FUTURE gauge board: **ESP32-S3-DevKitC-1 N16R8**. |
+| **Stock gauge driver** (the Miata's tach and speedo) | **ESP32-S3 Super Mini** (`build-aircore.ps1 -S3`), **Waveshare ESP32-S3-Zero** (`-Zero`, untested) or an **ESP32 DevKitC** (`build-aircore.ps1`), each with two **DRV8833** boards | One board runs both gauges. FUTURE gauge board: **ESP32-S3-DevKitC-1 N16R8**. |
 
 ## Screens
 

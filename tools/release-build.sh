@@ -69,6 +69,7 @@ build hub-esp32-devkitc hub "$board_hub" \
 ac="$(stage aircore)"; acn="$(num "$root/aircore/aircore.ino" AIRCORE_BUILD)"
 build aircore-esp32-devkitc aircore esp32-devkitc "esp32:esp32:esp32" "$ac" "$acn"
 build aircore-esp32-s3-supermini aircore esp32-s3-supermini "esp32:esp32:esp32s3:CDCOnBoot=cdc" "$ac" "$acn"
+build aircore-esp32-s3-zero aircore esp32-s3-zero "esp32:esp32:esp32s3:CDCOnBoot=cdc" "$ac" "$acn" -DAC_BOARD_ZERO
 
 { printf '{"tag":"%s","date":"%s","commit":"%s","files":[\n' "$tag" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     "$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo unknown)"

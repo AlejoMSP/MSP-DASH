@@ -121,6 +121,30 @@ cls
 .\tools\build-aircore.ps1 -S3 -Upload                 # after that, through the hub
 ```
 
+## Waveshare ESP32-S3-Zero (aircore 15 on)
+
+One Zero runs both gauges. Its edge pads, wired to the two DRV8833 boards:
+
+| Zero pad | DRV8833 | Gauge |
+|---|---|---|
+| GPIO 3, 4 | board 1: IN1, IN2 | tach coil A |
+| GPIO 5, 6 | board 1: IN3, IN4 | tach coil B |
+| GPIO 7, 8 | board 2: IN1, IN2 | speedo coil A |
+| GPIO 9, 10 | board 2: IN3, IN4 | speedo coil B |
+| GND | both GND | |
+
+Status on its own RGB LED, dimmed: green with the same blinks as the Super Mini's light, blue during an update. Factory
+reset on its BOOT button (same press, let go, press again). No extra parts. First flash: hold BOOT, plug in the USB-C,
+let go (it has no USB serial chip); after that it flashes normally.
+
+```powershell
+cls
+.\tools\build-aircore.ps1 -Zero -Port COM7 -Monitor   # first time, over its USB-C
+.\tools\build-aircore.ps1 -Zero -Upload               # after that, through the hub
+```
+
+Not yet tested on a real Zero.
+
 ## Updating over the air (aircore 13 and hub 77 on)
 
 The gauge board has no Wi-Fi of its own: the hub takes the new firmware and passes it on over ESP-NOW, 200 bytes at a

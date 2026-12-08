@@ -7,6 +7,9 @@
 //   Lolin ESP32-S2 Mini, fqbn esp32:esp32:lolin_s2_mini: BOTH gauges on one board, two DRV8833.
 //   ESP32 DevKitC (WROOM), fqbn esp32:esp32:esp32: BOTH gauges, two DRV8833, on GPIO 16-19 and 21-23, 25
 //     (hardware PWM, steady whatever Wi-Fi does; no boot or flash pins).
+//   ESP32-S3 Super Mini (carrier board rev C), fqbn esp32:esp32:esp32s3: BOTH gauges on GPIO 1-8.
+//   Waveshare ESP32-S3-Zero (build 15 on), the same fqbn plus -DAC_BOARD_ZERO: BOTH gauges on GPIO 3-6 and 7-10,
+//     status on its RGB LED (GPIO 21), factory reset on its BOOT button (GPIO 0). build-aircore.ps1 -Zero.
 // It only listens: it picks up the hub's ESP-NOW data packet (RPM and speed) on whatever channel the hub is on, and
 // needs no Wi-Fi network. Setup and calibration over the USB serial port (115200): type "help", or on the hub's
 // "Stock gauges" page (build 7 on: modes, PWM, calibration over ESP-NOW). See README.md.
@@ -14,7 +17,7 @@
 #include "aircore.h"
 #include "aircore_link.h"
 
-#define AIRCORE_BUILD 14
+#define AIRCORE_BUILD 15
 #define PWM_HZ_DEFAULT 20000  // above hearing, so the coils do not whine (the D1 Mini may need lower: "pwm" command)
 static uint32_t s_pwmHz = PWM_HZ_DEFAULT;
 static uint8_t s_slow = 1;    // 1 = slow decay (brake between pulses, the default), 0 = fast decay: "decay" command
@@ -75,6 +78,13 @@ static Gauge G[GAUGES] = {
   { "tach",   { 16, 17, 18, 19 }, LINK_SIG_RPM, {}, {}, 0, 120, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
   { "speedo", { 21, 22, 23, 25 }, LINK_SIG_VSS, {}, {}, 0, 300, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
 };
+#elif defined(CONFIG_IDF_TARGET_ESP32S3) && defined(AC_BOARD_ZERO)
+// Waveshare ESP32-S3-Zero: tach IN1-IN4 on GPIO 3, 4, 5, 6; speedo on 7, 8, 9, 10 (all on its edge pads). GPIO 3 is
+// a strapping pin only with JTAG eFuses set (not here); the DRV8833 inputs pull low on their own.
+static Gauge G[GAUGES] = {
+  { "tach",   { 3, 4, 5, 6 },  LINK_SIG_RPM, {}, {}, 0, 120, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
+  { "speedo", { 7, 8, 9, 10 }, LINK_SIG_VSS, {}, {}, 0, 300, 0, 0, 0, AC_MODE_LIVE, 0, 4, 0, 0 },
+};
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
 // ESP32-S3 Super Mini on the hub carrier board (rev C): tach IN1-IN4 on GPIO 1, 2, 3, 4; speedo on 5, 6, 7, 8.
 // The S3 has 8 PWM channels: exactly the 8 coil pins. Status light GPIO 9, reset button GPIO 10 (to ground).
@@ -90,7 +100,11 @@ static Gauge G[GAUGES] = {
 #endif
 
 // Status light and factory reset button (build 14). -1 = none on that board.
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(AC_BOARD_ZERO)
+  #define AC_LED_PIN -1
+  #define AC_RGB_PIN 21      // the Zero's WS2812 RGB LED: green when on, blue while updating (same blink as the others)
+  #define AC_RESET_PIN 0     // its BOOT button
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
   #define AC_LED_PIN 9
   #define AC_RESET_PIN 10    // a button to ground on the carrier board (the Super Mini's own BOOT is not on a pin)
 #elif defined(CONFIG_IDF_TARGET_ESP32)
@@ -505,13 +519,20 @@ static void buttonAndLed(bool heard) {
   else if (ev == AC_RST_CANCEL) Serial.println("Factory reset cancelled");
   else if (ev == AC_RST_DO) factoryReset();
 #endif
-#if AC_LED_PIN >= 0
+#if AC_LED_PIN >= 0 || defined(AC_RGB_PIN)
   bool upd = false;
 #if AC_HAS_OTA
   upd = s_otaOn;
 #endif
   static int8_t was = -1; int on = ac_led_on(heard, upd, millis());
-  if (on != was) { was = on; digitalWrite(AC_LED_PIN, on ? HIGH : LOW); }
+  if (on != was) {
+    was = on;
+#if defined(AC_RGB_PIN)
+    if (!on) rgbLedWrite(AC_RGB_PIN, 0, 0, 0); else if (upd) rgbLedWrite(AC_RGB_PIN, 0, 0, 24); else rgbLedWrite(AC_RGB_PIN, 0, 24, 0);   // dim
+#else
+    digitalWrite(AC_LED_PIN, on ? HIGH : LOW);
+#endif
+  }
 #endif
 }
 
@@ -519,6 +540,9 @@ void setup() {
   Serial.begin(115200);
 #if AC_LED_PIN >= 0
   pinMode(AC_LED_PIN, OUTPUT); digitalWrite(AC_LED_PIN, LOW);
+#endif
+#if defined(AC_RGB_PIN)
+  rgbLedWrite(AC_RGB_PIN, 0, 0, 0);
 #endif
 #if AC_RESET_PIN >= 0
   pinMode(AC_RESET_PIN, INPUT_PULLUP);
