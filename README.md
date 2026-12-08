@@ -129,8 +129,10 @@ If a board stops answering over WiFi, flash it over USB (`build-screens.ps1 -Por
 
 ## Releases
 
-Each version tag (v1.0.0 and so on) gets a [GitHub Release](https://github.com/AlejoMSP/MSP-DASH/releases) built by
-GitHub Actions (`.github/workflows/release.yml`, which runs `tools/release-build.sh`). Each release has, per board:
+[GitHub Releases](https://github.com/AlejoMSP/MSP-DASH/releases) are published by hand only, never on a push:
+Actions > Release > Run workflow with "Publish" ticked (`.github/workflows/release.yml`, which runs
+`tools/release-build.sh`). Each is named by the date (2026-12-07, then 2026-12-07.2), lists the commits since the
+previous release with a full diff link (`tools/release-notes.py`), and has, per board:
 
 | File | Use |
 |---|---|

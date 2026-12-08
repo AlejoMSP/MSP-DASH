@@ -1,11 +1,17 @@
-# Builds every firmware and, on a version tag (v1.0.0 and so on), publishes them as a GitHub Release with manifest.json.
-# Started by hand (Actions > Release > Run workflow) it only builds and keeps the files as a workflow artifact.
+# Builds every firmware. Started by hand only (Actions > Release > Run workflow, or gh workflow run release.yml):
+#   publish off (default): builds and keeps the files as a workflow artifact, nothing published.
+#   publish on: a GitHub Release named by the date (2026-12-07, then 2026-12-07.2 for a second one that day), with the
+#   commits since the previous release (tools/release-notes.py) and manifest.json. A full release: the boards see it as
+#   the latest. Nothing is published on a push: each one is asked about first.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a release (named by today's date)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -18,6 +24,19 @@ jobs:
       ARDUINO_DIRECTORIES_USER: ${{ github.workspace }}/.arduino
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # every commit and tag: the notes list the commits since the previous release
+
+      - name: Release name (publish only)
+        id: name
+        if: inputs.publish
+        run: |
+          d=$(TZ=America/New_York date +%Y-%m-%d)
+          tag=$d; n=1
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do n=$((n+1)); tag="$d.$n"; done
+          prev=$(git tag -l '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' --sort=-creatordate | head -1)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          echo "Release $tag (previous: ${prev:-none})"
 
       - name: arduino-cli
         run: |
@@ -40,7 +59,7 @@ jobs:
           cp lvgl-config/lv_conf.h "$ARDUINO_DIRECTORIES_USER/libraries/lv_conf.h"
 
       - name: Build
-        run: bash tools/release-build.sh "${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
+        run: bash tools/release-build.sh "${{ steps.name.outputs.tag || 'dev' }}"
 
       - name: Keep the files (every run)
         uses: actions/upload-artifact@v6
@@ -48,19 +67,13 @@ jobs:
           name: firmware
           path: dist/
 
-      - name: Publish the release (tags only)
-        if: github.ref_type == 'tag'
+      - name: Publish the release (publish only)
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.name.outputs.tag }}
+          PREV: ${{ steps.name.outputs.prev }}
         run: |
-          {
-            echo "Firmware built from ${GITHUB_SHA::7}."
-            echo
-            echo "| File | Board | Build |"
-            echo "|---|---|---|"
-            python3 -c "import json;[print(f\"| {f['file']} | {f['board']} | {f['firmware']} {f['build']} |\") for f in json.load(open('dist/manifest.json'))['files']]"
-            echo
-            echo "\`*.bin\`: update over WiFi (the hub's Firmware page or the build scripts). \`*-full.bin\`: first install over USB, flashed at address 0x0 (see README, Releases)."
-            echo "These builds have no WiFi network or update password set."
-          } > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
+          python3 tools/release-notes.py "$GITHUB_REPOSITORY" "$TAG" "$PREV" dist/manifest.json > notes.md
+          cat notes.md
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --latest
