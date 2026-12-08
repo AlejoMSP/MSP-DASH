@@ -84,6 +84,30 @@ namespace MspDashSetup
             RefreshPath();
         }
 
+        // ---- where the project is on this PC (for MSP-DASH Flash): %APPDATA%\MSP-DASH\repo.txt ----
+        static string SettingsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MSP-DASH");
+        public static void SaveRepo(string repo) { Directory.CreateDirectory(SettingsDir); File.WriteAllText(Path.Combine(SettingsDir, "repo.txt"), repo); }
+        public static string SavedRepo() { try { var r = File.ReadAllText(Path.Combine(SettingsDir, "repo.txt")).Trim(); return r.Length > 0 ? r : null; } catch { return null; } }
+        // A copy of this program in %LOCALAPPDATA%\MSP-DASH and a desktop shortcut "MSP-DASH Flash" (opens the Flash page)
+        public static void MakeFlashShortcut()
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MSP-DASH");
+            Directory.CreateDirectory(dir);
+            var me = Process.GetCurrentProcess().MainModule.FileName;
+            var copy = Path.Combine(dir, "MSP-DASH-Setup.exe");
+            if (!string.Equals(me, copy, StringComparison.OrdinalIgnoreCase)) File.Copy(me, copy, true);
+            var lnkPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "MSP-DASH Flash.lnk");
+            var t = Type.GetTypeFromProgID("WScript.Shell");
+            var shell = Activator.CreateInstance(t);
+            var lnk = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+            var lt = lnk.GetType();
+            lt.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { copy });
+            lt.InvokeMember("Arguments", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { "-Flash" });
+            lt.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { copy + ",0" });
+            lt.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { "Flash an MSP-DASH board" });
+            lt.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, lnk, null);
+        }
+
         // ---- this PC's hardware list: msp-dash.local.json in the repo (git-ignored), read by the build scripts ----
         public class Hardware { public bool S143 = true, S175; public string Gauge = "none"; }
         public static string HardwarePath(string repo) => Path.Combine(repo, "msp-dash.local.json");

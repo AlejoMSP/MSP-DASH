@@ -36,7 +36,7 @@ namespace MspDashSetup
     {
         static readonly string[] PageNames = { "Welcome", "Install", "Hardware", "WiFi", "Installing", "Done" };
         int _page;
-        bool _running, _wifiInit;
+        bool _running, _wifiInit, _flashMode, _flashDone;
         readonly ObservableCollection<StepVm> _steps = new ObservableCollection<StepVm>();
         string Repo => System.IO.Path.Combine(FolderBox.Text.Trim(), "MSP-DASH");
 
@@ -46,7 +46,11 @@ namespace MspDashSetup
             StepList.ItemsSource = _steps;
             FolderBox.TextChanged += (s, e) => FolderNote.Text = "The project goes into " + Repo + ". If it is already there, it is updated.";
             DrawRing(0);
-            ShowPage(0);
+            var saved = Setup.SavedRepo();
+            if (saved != null) FolderBox.Text = System.IO.Path.GetDirectoryName(saved);
+            if (Environment.GetCommandLineArgs().Any(a => a.Equals("-Flash", StringComparison.OrdinalIgnoreCase)) && saved != null && Directory.Exists(saved))
+            { _flashMode = true; ShowPage(6); }
+            else ShowPage(0);
         }
 
         // ---- frame ----
@@ -61,25 +65,27 @@ namespace MspDashSetup
         void ShowPage(int p)
         {
             _page = p;
-            var pages = new FrameworkElement[] { P0, P1, P2, P3, P4, P5 };
+            var pages = new FrameworkElement[] { P0, P1, P2, P3, P4, P5, P6 };
             for (int i = 0; i < pages.Length; i++) pages[i].Visibility = i == p ? Visibility.Visible : Visibility.Collapsed;
             Rail.Children.Clear();
-            for (int i = 0; i < PageNames.Length; i++)
+            var names = _flashMode ? new[] { "Flash" } : PageNames;
+            for (int i = 0; i < names.Length; i++)
             {
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 18) };
-                var on = i == p; var past = i < p;
+                var on = _flashMode || i == p; var past = !_flashMode && i < p;
                 var dot = new Ellipse { Width = 12, Height = 12, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center,
                     Fill = on ? (Brush)FindResource("Cyan") : past ? new SolidColorBrush(Color.FromArgb(0x99, 0, 0xDC, 0xFF)) : Brushes.Transparent,
                     Stroke = (Brush)FindResource(on || past ? "Cyan" : "Dim"), StrokeThickness = 1.5 };
                 if (on) dot.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0, 0xDC, 0xFF), BlurRadius = 14, ShadowDepth = 0, Opacity = 0.9 };
                 row.Children.Add(dot);
-                row.Children.Add(new TextBlock { Text = PageNames[i].ToUpperInvariant(), FontFamily = (FontFamily)FindResource("Head"), FontSize = 14,
+                row.Children.Add(new TextBlock { Text = names[i].ToUpperInvariant(), FontFamily = (FontFamily)FindResource("Head"), FontSize = 14,
                     Foreground = (Brush)FindResource(on ? "Ink" : "Dim") });
                 Rail.Children.Add(row);
             }
             BBack.Visibility = p > 0 && p < 4 ? Visibility.Visible : Visibility.Hidden;
             BNext.Visibility = p == 4 ? Visibility.Hidden : Visibility.Visible;
-            BNext.Content = p == 3 ? "Install" : p == 5 ? "Close" : "Next";
+            BNext.Content = p == 3 ? "Install" : p == 5 ? "Close" : p == 6 ? "Flash" : "Next";
+            if (p == 6) PrepareFlash();
             if (p == 1) Detect();
             if (p == 2) LoadHardware();
             if (p == 3) PrepareWifi();
@@ -89,6 +95,13 @@ namespace MspDashSetup
         void NextClick(object s, RoutedEventArgs e)
         {
             if (_page == 5) { Close(); return; }
+            if (_page == 4 && _flashDone) { _flashDone = false; ShowPage(6); return; }
+            if (_page == 6)
+            {
+                if (FUsb.IsChecked == true && (FPort.SelectedItem as ComboBoxItem)?.Tag == null) { MessageBox.Show(this, "Plug the board in and pick its port (Refresh after plugging it in).", "MSP-DASH Setup"); return; }
+                if (FWifi.IsChecked == true && !_found.Any(f => f.Box?.IsChecked == true)) { MessageBox.Show(this, "Tick at least one board found on the network.", "MSP-DASH Setup"); return; }
+                LogBox.Clear(); DrawRing(0); ShowPage(4); _ = RunFlash(); return;
+            }
             if (_page == 0)
             {
                 var f = FolderBox.Text.Trim();
@@ -270,9 +283,10 @@ namespace MspDashSetup
             ShowPage(5);
             if (ok)
             {
+                try { Setup.SaveRepo(Repo); Setup.MakeFlashShortcut(); Log("Desktop shortcut: MSP-DASH Flash"); } catch (Exception ex) { Log("shortcut: " + ex.Message); }
                 DoneTitle.Text = "All set";
                 DoneText.Text = "MSP-DASH is in " + Repo + ", with everything it needs to build.";
-                NextText.Text = "Next: plug in a board and flash it. In PowerShell, in that folder: .\\tools\\build-screens.ps1 -Port COM4 (the screens), .\\tools\\build-hub.ps1 -Port COM5 (the hub). The Flash part of this setup is coming.";
+                NextText.Text = "Next: plug in a board and click Flash a board. Later, the MSP-DASH Flash shortcut on your desktop opens straight to it.";
             }
             else
             {

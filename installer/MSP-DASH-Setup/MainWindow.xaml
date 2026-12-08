@@ -176,6 +176,63 @@
               </Expander>
             </Grid>
 
+            <!-- 6: flash -->
+            <Grid x:Name="P6" Visibility="Collapsed">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <StackPanel>
+                <TextBlock Style="{StaticResource H1}" Text="Flash a board"/>
+                <TextBlock Style="{StaticResource Note}" Text="Put new firmware on a screen, the hub or the gauge driver: over a USB cable, or over WiFi to boards already running."/>
+              </StackPanel>
+              <Grid Grid.Row="1" Margin="0,14,0,8">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <StackPanel>
+                  <TextBlock Text="How" FontFamily="{StaticResource Head}" FontSize="16" Foreground="{StaticResource Cyan}"/>
+                  <RadioButton x:Name="FUsb" GroupName="how" IsChecked="True" Content="USB cable" Checked="FlashModeChanged"/>
+                  <RadioButton x:Name="FWifi" GroupName="how" Content="Over WiFi (boards found on the network)" Checked="FlashModeChanged"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="What" FontFamily="{StaticResource Head}" FontSize="16" Foreground="{StaticResource Cyan}"/>
+                  <RadioButton x:Name="FBuild" GroupName="what" IsChecked="True" Content="Build from my copy (with my WiFi, a few minutes)" Checked="FlashModeChanged"/>
+                  <RadioButton x:Name="FRelease" GroupName="what" Content="Latest release (no build, no WiFi inside)" Checked="FlashModeChanged"/>
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Row="2">
+                <!-- USB -->
+                <StackPanel x:Name="FUsbPanel">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="Board" Margin="0,4,0,4"/>
+                      <ComboBox x:Name="FBoard" SelectionChanged="FlashModeChanged"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="Port" Margin="0,4,0,4"/>
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Refresh" Padding="12,4" Click="PortsRefreshClick"/>
+                        <ComboBox x:Name="FPort"/>
+                      </DockPanel>
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock x:Name="FUsbHint" Style="{StaticResource Note}" Margin="0,10,0,0"/>
+                  <CheckBox x:Name="FFirst" Margin="0,8,0,0" Content="First install on this board (also clears its saved settings)"/>
+                </StackPanel>
+                <!-- WiFi -->
+                <DockPanel x:Name="FWifiPanel" Visibility="Collapsed">
+                  <DockPanel DockPanel.Dock="Top" Margin="0,4,0,6">
+                    <Button DockPanel.Dock="Right" Content="Find boards" Padding="14,4" Click="FindClick"/>
+                    <TextBlock x:Name="FFound" Style="{StaticResource Note}" VerticalAlignment="Center" Text="Searching the network..."/>
+                  </DockPanel>
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="150">
+                    <StackPanel x:Name="FList"/>
+                  </ScrollViewer>
+                </DockPanel>
+              </Grid>
+              <DockPanel Grid.Row="3" Margin="0,8,0,0">
+                <TextBlock Text="Update password" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <PasswordBox x:Name="FPw" Width="220" HorizontalAlignment="Left" ToolTip="From wifi_config.h when set there"/>
+              </DockPanel>
+            </Grid>
+
             <!-- 5: done -->
             <StackPanel x:Name="P5" Visibility="Collapsed">
               <TextBlock x:Name="DoneTitle" Style="{StaticResource H1}" Text="All set"/>
@@ -184,6 +241,7 @@
                 <Button Style="{StaticResource Primary}" Content="Open in VS Code" Click="OpenCodeClick" x:Name="BOpenCode"/>
                 <Button Content="Open the folder" Click="OpenFolderClick"/>
                 <Button Content="Open PowerShell there" Click="OpenShellClick"/>
+                <Button Content="Flash a board" Click="GoFlashClick"/>
               </WrapPanel>
               <TextBlock Style="{StaticResource Note}" Margin="0,24,0,0" x:Name="NextText"/>
             </StackPanel>
