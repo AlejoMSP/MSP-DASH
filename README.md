@@ -8,7 +8,12 @@ Power in the car (fuse, diode, TVS, buck options): docs/POWER.md.
 
 ## Quick start (Windows)
 
-Paste this into any PowerShell window. It installs Git if needed, clones the repo into `C:\code\MSP-DASH` (or updates
+**Easiest:** download **MSP-DASH-Setup.exe** from the [latest release](https://github.com/AlejoMSP/MSP-DASH/releases/latest)
+and run it. It asks what to install, which screens and gauge driver you have (saved, so the build scripts know them)
+and your home WiFi, then sets everything up. It is not signed yet: Windows shows "Windows protected your PC" the first
+time; click More info, then Run anyway.
+
+**Or** paste this into any PowerShell window. It installs Git if needed, clones the repo into `C:\code\MSP-DASH` (or updates
 it if it is already there), installs VS Code and puts its `code` command on PATH, and installs Arduino CLI, the ESP32
 core and the libraries (inside the repo):
 
