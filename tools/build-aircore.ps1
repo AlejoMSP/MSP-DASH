@@ -10,6 +10,11 @@
 #   .\tools\build-aircore.ps1                       build only
 param([string]$Port = "", [switch]$Monitor, [switch]$Upload, [string]$Mac = "", [switch]$S3, [switch]$Zero)
 . (Join-Path $PSScriptRoot "repo.ps1"); Assert-RepoLibraries
+if (-not $S3 -and -not $Zero) {   # not typed: this PC's hardware list (MSP-DASH-Setup)
+  $hw = Get-LocalHardware
+  if ($hw -and $hw.gauge -eq "s3") { $S3 = $true; Write-Host "Gauge driver from your hardware list: ESP32-S3 Super Mini" }
+  elseif ($hw -and $hw.gauge -eq "zero") { $Zero = $true; Write-Host "Gauge driver from your hardware list: Waveshare ESP32-S3-Zero" }
+}
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $sketch = Join-Path $root "aircore"

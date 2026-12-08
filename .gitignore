@@ -52,3 +52,9 @@ tools/.boards-cache.json
 
 # release builds (tools/release-build.sh)
 dist/
+
+# this PC's hardware list (MSP-DASH-Setup.exe or by hand), read by the build scripts
+msp-dash.local.json
+# installer build output
+installer/**/bin/
+installer/**/obj/

@@ -1,0 +1,201 @@
+<Window x:Class="MspDashSetup.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MSP-DASH Setup" Width="960" Height="640" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanMinimize"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Border CornerRadius="14" BorderBrush="#5500DCFF" BorderThickness="1" ClipToBounds="True">
+    <Border.Background>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#03060E" Offset="0"/>
+        <GradientStop Color="#081633" Offset="0.55"/>
+        <GradientStop Color="#0B1D3F" Offset="1"/>
+      </LinearGradientBrush>
+    </Border.Background>
+    <Grid>
+      <!-- background: a faint grid and two soft glows -->
+      <Rectangle IsHitTestVisible="False" Opacity="0.55">
+        <Rectangle.Fill>
+          <DrawingBrush TileMode="Tile" Viewport="0,0,32,32" ViewportUnits="Absolute">
+            <DrawingBrush.Drawing>
+              <GeometryDrawing>
+                <GeometryDrawing.Pen><Pen Brush="#1400DCFF" Thickness="1"/></GeometryDrawing.Pen>
+                <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,32,32"/></GeometryDrawing.Geometry>
+              </GeometryDrawing>
+            </DrawingBrush.Drawing>
+          </DrawingBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <Ellipse Width="700" Height="700" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-260,-320" IsHitTestVisible="False">
+        <Ellipse.Fill>
+          <RadialGradientBrush><GradientStop Color="#3300B8E6" Offset="0"/><GradientStop Color="#0000B8E6" Offset="1"/></RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+      <Ellipse Width="460" Height="460" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-200,-220,0,0" IsHitTestVisible="False">
+        <Ellipse.Fill>
+          <RadialGradientBrush><GradientStop Color="#26FFB020" Offset="0"/><GradientStop Color="#00FFB020" Offset="1"/></RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="48"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="72"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="230"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- title bar (drag to move) -->
+        <Grid Grid.ColumnSpan="2" Background="Transparent" MouseLeftButtonDown="TitleDrag">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="22,0,0,0">
+            <Image Source="app.ico" Width="20" Height="20" Margin="0,0,10,0"/>
+            <TextBlock Text="MSP-DASH" FontFamily="{StaticResource Head}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Cyan}"/>
+            <TextBlock Text="  SETUP" FontFamily="{StaticResource Head}" FontSize="15" Foreground="{StaticResource Dim}"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,10,0">
+            <Button Content="&#x2014;" Padding="14,4" Click="MinClick" ToolTip="Minimize"/>
+            <Button Content="&#x2715;" Padding="14,4" Click="CloseClick" ToolTip="Close"/>
+          </StackPanel>
+        </Grid>
+
+        <!-- the steps, down the left -->
+        <StackPanel Grid.Row="1" Grid.RowSpan="2" Margin="26,24,0,0" x:Name="Rail"/>
+
+        <!-- pages -->
+        <Border Grid.Row="1" Grid.Column="1" Margin="10,10,26,0" CornerRadius="12" Background="{StaticResource Panel}"
+                BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="34,28">
+          <Grid>
+            <!-- 0: welcome -->
+            <StackPanel x:Name="P0">
+              <TextBlock Style="{StaticResource H1}" Text="Welcome"/>
+              <TextBlock Style="{StaticResource Note}" Text="This sets up a Windows PC to build and flash MSP-DASH: the gauge screens, the hub and the stock gauge driver. It downloads the project from GitHub and installs the tools it needs. Nothing is sent anywhere."/>
+              <TextBlock Margin="0,26,0,6" Text="Install folder"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseClick"/>
+                <TextBox x:Name="FolderBox" Text="C:\code"/>
+              </DockPanel>
+              <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" x:Name="FolderNote" Text="The project goes into C:\code\MSP-DASH. If it is already there, it is updated."/>
+              <TextBlock Style="{StaticResource Note}" Margin="0,26,0,0" Text="Windows may ask for permission while Git or VS Code install. If nothing seems to happen, look for a prompt behind this window."/>
+            </StackPanel>
+
+            <!-- 1: components -->
+            <StackPanel x:Name="P1" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource H1}" Text="What to install"/>
+              <TextBlock Style="{StaticResource Note}" Text="What is already on this PC is skipped."/>
+              <Grid Margin="0,18,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <CheckBox x:Name="CGit" IsChecked="True" IsEnabled="False" Content="Git (downloads and updates the project)"/>
+                <TextBlock Grid.Column="1" x:Name="SGit" Style="{StaticResource Note}" VerticalAlignment="Center"/>
+                <CheckBox Grid.Row="1" x:Name="CArduino" IsChecked="True" IsEnabled="False" Content="Arduino CLI, the ESP32 core and the libraries"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="SArduino" Style="{StaticResource Note}" VerticalAlignment="Center"/>
+                <CheckBox Grid.Row="2" x:Name="CCode" IsChecked="True" Content="VS Code, with the code command"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="SCode" Style="{StaticResource Note}" VerticalAlignment="Center"/>
+                <CheckBox Grid.Row="3" x:Name="CHardware" Content="Board design tools (KiCad, Python, Java)"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Note}" VerticalAlignment="Center" Text="only to change the boards"/>
+                <CheckBox Grid.Row="4" x:Name="CTests" Content="Test tools (WSL Ubuntu, g++, Node)"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource Note}" VerticalAlignment="Center" Text="only to change the code"/>
+              </Grid>
+            </StackPanel>
+
+            <!-- 2: your hardware -->
+            <StackPanel x:Name="P2" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource H1}" Text="Your hardware"/>
+              <TextBlock Style="{StaticResource Note}" Text="Saved on this PC (msp-dash.local.json in the project folder), so the build scripts know your boards: no -Board or -Zero to type. Change it any time by running this again."/>
+              <Grid Margin="0,18,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <StackPanel>
+                  <TextBlock Text="Screens" FontFamily="{StaticResource Head}" FontSize="17" Foreground="{StaticResource Cyan}" Margin="0,0,0,6"/>
+                  <CheckBox x:Name="H143" IsChecked="True" Content="Waveshare AMOLED 1.43&quot;"/>
+                  <CheckBox x:Name="H175" Content="Waveshare AMOLED 1.75&quot;  (not yet tested)"/>
+                  <TextBlock Text="Hub" FontFamily="{StaticResource Head}" FontSize="17" Foreground="{StaticResource Cyan}" Margin="0,18,0,6"/>
+                  <TextBlock Style="{StaticResource Note}" Text="ESP32 DevKitC (original ESP32, 38 pins)"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="Stock gauge driver" FontFamily="{StaticResource Head}" FontSize="17" Foreground="{StaticResource Cyan}" Margin="0,0,0,6"/>
+                  <RadioButton x:Name="GNone" GroupName="g" IsChecked="True" Content="None"/>
+                  <RadioButton x:Name="GS3" GroupName="g" Content="ESP32-S3 Super Mini"/>
+                  <RadioButton x:Name="GZero" GroupName="g" Content="Waveshare ESP32-S3-Zero  (not yet tested)"/>
+                  <RadioButton x:Name="GDevkit" GroupName="g" Content="ESP32 DevKitC"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock Margin="0,18,0,0" Style="{StaticResource Note}">
+                Not sure what to buy? <Hyperlink Foreground="{StaticResource Cyan}" Click="HardwareDocClick">The hardware list</Hyperlink>
+              </TextBlock>
+            </StackPanel>
+
+            <!-- 3: wifi -->
+            <StackPanel x:Name="P3" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource H1}" Text="Home WiFi"/>
+              <TextBlock Style="{StaticResource Note}" Text="Built into the firmware you flash from this PC, so the boards join your home network (for their web pages and updates). Saved only on this PC, in the two wifi_config.h files, never uploaded."/>
+              <CheckBox x:Name="WKeep" Margin="0,16,0,0" Visibility="Collapsed" Checked="WifiKeepChanged" Unchecked="WifiKeepChanged" Content="Already set on this PC: keep it"/>
+              <StackPanel x:Name="WFields" Margin="0,10,0,0">
+                <TextBlock Text="Network name" Margin="0,6,0,4"/>
+                <TextBox x:Name="WSsid" MaxLength="32"/>
+                <TextBlock Text="Password" Margin="0,12,0,4"/>
+                <PasswordBox x:Name="WPass" MaxLength="63"/>
+                <TextBlock Text="Update password (optional: asked before a board takes new firmware over WiFi)" Margin="0,12,0,4"/>
+                <PasswordBox x:Name="WOta" MaxLength="63"/>
+              </StackPanel>
+              <CheckBox x:Name="WSkip" Margin="0,14,0,0" Checked="WifiKeepChanged" Unchecked="WifiKeepChanged" Content="Skip: set it later (each board also has its own setup page)"/>
+            </StackPanel>
+
+            <!-- 4: installing -->
+            <Grid x:Name="P4" Visibility="Collapsed">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Grid Width="230" Height="230" VerticalAlignment="Top">
+                <Canvas x:Name="Ring" Width="230" Height="230"/>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                  <TextBlock x:Name="RingPct" Text="0" FontFamily="{StaticResource Head}" FontSize="52" FontWeight="Light" HorizontalAlignment="Center"/>
+                  <TextBlock Text="PERCENT" Style="{StaticResource Note}" FontSize="11" HorizontalAlignment="Center"/>
+                </StackPanel>
+              </Grid>
+              <StackPanel Grid.Column="1" Margin="20,4,0,0">
+                <TextBlock x:Name="NowText" Style="{StaticResource H1}" FontSize="22" Text="Starting..."/>
+                <ItemsControl x:Name="StepList" Margin="0,8,0,0">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Margin="0,6">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="12"/>
+                          <TextBlock Text="{Binding Name}" FontSize="14"/>
+                        </DockPanel>
+                        <ProgressBar Margin="0,5,0,0" Value="{Binding Pct}" IsIndeterminate="{Binding Busy}" Maximum="100"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <Expander x:Name="Details" Grid.Row="1" Grid.ColumnSpan="2" Header="Details" Foreground="{StaticResource Dim}" Margin="0,10,0,0">
+                <TextBox x:Name="LogBox" Height="130" IsReadOnly="True" FontFamily="Consolas" FontSize="12" TextWrapping="NoWrap"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,6,0,0"/>
+              </Expander>
+            </Grid>
+
+            <!-- 5: done -->
+            <StackPanel x:Name="P5" Visibility="Collapsed">
+              <TextBlock x:Name="DoneTitle" Style="{StaticResource H1}" Text="All set"/>
+              <TextBlock x:Name="DoneText" Style="{StaticResource Note}" Text=""/>
+              <WrapPanel Margin="-8,24,0,0">
+                <Button Style="{StaticResource Primary}" Content="Open in VS Code" Click="OpenCodeClick" x:Name="BOpenCode"/>
+                <Button Content="Open the folder" Click="OpenFolderClick"/>
+                <Button Content="Open PowerShell there" Click="OpenShellClick"/>
+              </WrapPanel>
+              <TextBlock Style="{StaticResource Note}" Margin="0,24,0,0" x:Name="NextText"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- navigation -->
+        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,26,0">
+          <Button x:Name="BBack" Content="Back" Click="BackClick"/>
+          <Button x:Name="BNext" Style="{StaticResource Primary}" Content="Next" Click="NextClick"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

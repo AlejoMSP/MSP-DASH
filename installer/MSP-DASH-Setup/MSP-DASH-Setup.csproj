@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MSP-DASH-Setup.exe: the Windows installer with a window (WPF, .NET Framework 4.8, which every Windows 10 and 11
+       PC has: one small .exe, nothing else to install). Built by .github/workflows/installer.yml. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>MSP-DASH-Setup</AssemblyName>
+    <RootNamespace>MspDashSetup</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>MSP-DASH Setup</Product>
+    <Company>AlejoMSP</Company>
+    <Copyright>Copyright (c) 2026 AlejoMSP, MIT license</Copyright>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- build-time reference assemblies only: nothing extra ships with the .exe -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
+</Project>

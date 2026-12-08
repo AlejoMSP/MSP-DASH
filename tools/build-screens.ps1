@@ -10,10 +10,16 @@
 #   .\tools\build-screens.ps1 -Port COM4                       build and upload over USB
 #   .\tools\build-screens.ps1 -Board 1.75 -Upload              the Waveshare 1.75" (default 1.43); screens that report
 #                                                              another board (build 252 on) are skipped
-param([switch]$Upload, [string[]]$Ips = @(), [string[]]$Names = @(), [string]$Port = "", [switch]$List, [ValidateSet("1.43", "1.75")][string]$Board = "1.43")
+param([switch]$Upload, [string[]]$Ips = @(), [string[]]$Names = @(), [string]$Port = "", [switch]$List, [ValidateSet("1.43", "1.75")][string]$Board)
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "repo.ps1")
 $root = Split-Path -Parent $PSScriptRoot
+if (-not $Board) {   # not typed: this PC's hardware list (MSP-DASH-Setup), else the 1.43
+  $hw = Get-LocalHardware
+  $own = @(if ($hw) { $hw.screens })
+  if ($own.Count -eq 1) { $Board = $own[0] }
+  else { $Board = "1.43"; if ($own.Count -gt 1) { Write-Host "Both screens are in your hardware list: building the 1.43 (-Board 1.75 for the other)" -ForegroundColor Yellow } }
+}
 . (Join-Path $PSScriptRoot "boards.ps1")
 if ($List) { Get-Screens -All | Format-Table name, ip, build, online -AutoSize; exit 0 }
 Assert-RepoLibraries

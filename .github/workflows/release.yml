@@ -17,7 +17,18 @@ permissions:
   contents: write
 
 jobs:
+  setup-exe:   # the Windows installer, attached to the release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: dotnet build installer/MSP-DASH-Setup/MSP-DASH-Setup.csproj -c Release -o out
+      - uses: actions/upload-artifact@v6
+        with:
+          name: setup-exe
+          path: out/MSP-DASH-Setup.exe
+
   release:
+    needs: setup-exe
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -67,6 +78,11 @@ jobs:
           name: firmware
           path: dist/
 
+      - uses: actions/download-artifact@v6
+        with:
+          name: setup-exe
+          path: setup
+
       - name: Publish the release (publish only)
         if: inputs.publish
         env:
@@ -76,4 +92,4 @@ jobs:
         run: |
           python3 tools/release-notes.py "$GITHUB_REPOSITORY" "$TAG" "$PREV" dist/manifest.json > notes.md
           cat notes.md
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --latest
+          gh release create "$TAG" dist/* setup/MSP-DASH-Setup.exe --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --latest

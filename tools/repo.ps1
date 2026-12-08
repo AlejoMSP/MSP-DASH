@@ -15,6 +15,13 @@ if ($here -ne $script:RepoRoot.TrimEnd('\')) {
   exit 1
 }
 $env:ARDUINO_DIRECTORIES_USER = Join-Path $script:RepoRoot ".arduino"
+# This PC's hardware list (msp-dash.local.json, written by MSP-DASH-Setup.exe; git-ignored): which screens, which
+# gauge driver. The build scripts use it when no -Board / -S3 / -Zero is typed. $null when there is none.
+function Get-LocalHardware {
+  $f = Join-Path $script:RepoRoot "msp-dash.local.json"
+  if (-not (Test-Path $f)) { return $null }
+  try { return Get-Content $f -Raw | ConvertFrom-Json } catch { Write-Host "msp-dash.local.json could not be read: ignored" -ForegroundColor Yellow; return $null }
+}
 function Assert-RepoLibraries {
   if (-not (Test-Path (Join-Path $env:ARDUINO_DIRECTORIES_USER "libraries\lvgl"))) {
     Write-Host "This repo's libraries are not installed yet. Run once:  powershell -ExecutionPolicy Bypass -File tools\setup-pc.ps1" -ForegroundColor Red

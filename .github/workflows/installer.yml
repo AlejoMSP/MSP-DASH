@@ -1,0 +1,20 @@
+# Builds MSP-DASH-Setup.exe (installer/MSP-DASH-Setup, WPF on .NET Framework 4.8) on a Windows machine when its
+# source changes, and keeps it as a workflow artifact. Releases build it too (release.yml).
+name: Setup exe
+
+on:
+  push:
+    paths: ["installer/**", ".github/workflows/installer.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: dotnet build installer/MSP-DASH-Setup/MSP-DASH-Setup.csproj -c Release -o out
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MSP-DASH-Setup
+          path: out/MSP-DASH-Setup.exe
