@@ -24,6 +24,7 @@ float gauge_config_signal_value(SignalId s) { return s_val[s]; }
 bool gauge_config_signal_has_data(SignalId s) { return s_has[s]; }
 const char *gauge_config_signal_name(SignalId s) { (void)s; return "sig"; }
 bool sd_logging_is_active(void) { return false; }
+bool sd_logging_debug_on(void) { return false; }
 bool sim_is_active(void) { return false; }
 
 static lv_color_t dbuf[466 * 20];

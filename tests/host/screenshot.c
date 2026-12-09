@@ -18,6 +18,7 @@ float gauge_config_signal_value(SignalId s) { return s_val[s]; }
 bool gauge_config_signal_has_data(SignalId s) { return s_has[s]; }
 const char *gauge_config_signal_name(SignalId s) { static const char *n[] = {"None","RPM","Coolant Temp","MAP/Boost","AFR","Oil Pressure","Oil Temp","Fuel Pressure","Ethanol %","Throttle Position","Battery Voltage"}; return n[s]; }
 bool sd_logging_is_active(void) { return false; }
+bool sd_logging_debug_on(void) { return false; }
 
 static uint8_t fb[466 * 466 * 3];
 static lv_color_t dbuf[466 * 466];

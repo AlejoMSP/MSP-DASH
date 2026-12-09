@@ -8,6 +8,7 @@
 #include "color_presets.h"
 #include "sd_storage.h"
 #include "sd_logging.h"
+#include "touch_settings.h"   // log_switch_popup (screens 257)
 #include "espnow_link.h"
 #include "gauge_app.h"
 #include "gauge_config.h"
@@ -126,6 +127,7 @@ static bool handleCmd(const uint8_t *data, int len) {
              extra[0] ? extra : "hub (older build)");
     gauge_app_info_ms(nm, body, 15000);
   }
+  else if (c.cmd == LINK_CMD_LOG) log_switch_popup(c.value ? 1 : 0);   // hub button: Log now or the debug log (screens with a card)
   else if (c.cmd == LINK_CMD_LOG_MARK) {
     char t[40];
     if (sd_storage_is_mounted()) snprintf(t, sizeof t, sd_logging_mark(c.value) ? "Marker %d logged" : "Marker %d: not logging", c.value);
@@ -261,6 +263,7 @@ static void applyPacket(const LinkPacket *p) {
   PUT(SIG_VSS, g_vss_mph, g_vss_has_data)
   PUT(SIG_GPS_SPD, g_gps_mph, g_gps_has_data)
   PUT(SIG_GPS_SATS, g_gps_sats, g_sats_has_data)
+  PUT(SIG_GPS_FIX, g_gps_fix, g_fix_has_data)
   for (int k = 0; k < 4; k++) PUT(SIG_GLAT + k, g_imu_val[k], g_imu_has[k])
   #undef PUT
   uint16_t bits = 0, seen = 0;
@@ -284,7 +287,7 @@ static void applyPacket(const LinkPacket *p) {
 static void clearAll(void) {   // back to "--", as when CAN has gone quiet
   g_rpm_has_data = g_clt_has_data = g_boost_has_data = g_afr_has_data = g_oilp_has_data = false;
   g_oilt_has_data = g_fuelp_has_data = g_flex_has_data = g_tps_has_data = g_battv_has_data = false;
-  g_egt_has_data = g_iat_has_data = g_ambt_has_data = g_hum_has_data = g_fuel_has_data = g_vss_has_data = g_gps_has_data = g_sats_has_data = false;
+  g_egt_has_data = g_iat_has_data = g_ambt_has_data = g_hum_has_data = g_fuel_has_data = g_vss_has_data = g_gps_has_data = g_sats_has_data = g_fix_has_data = false;
   for (int i = 0; i < CUSTOM_SLOTS; i++) g_custom_has[i] = false;
   g_flag_seen = 0;
 }

@@ -49,6 +49,16 @@ static volatile bool s_isLoggingActive = false;
 static char s_status[96] = "Starting...";
 static volatile int s_pendingMark = 0;      // marker to write in the next row (0 = none)
 static volatile bool s_forced = false;       // race mode: logging on regardless of the start condition
+static volatile bool s_manual = false;       // Log now: on until switched off or a reboot (never saved)
+static volatile bool s_manualOff = false;    // Log now just switched off: end the file at once, no stop delay
+// debug log: its own CSV, every signal + health, 100 ms rows, off at every boot
+static volatile bool s_debug = false;
+static bool s_dbgOpen = false;
+static char s_dbgPath[300] = "";
+static uint32_t s_dbgLastMs = 0;
+static const uint32_t DEBUG_INTERVAL_MS = 100;
+static const char *s_healthCols = "";
+static SdHealthFn s_healthFn = nullptr;
 
 // this session's file: its format and channels, fixed when it was made
 static uint8_t s_fmt = LOG_FORMAT_MLG;
@@ -101,6 +111,22 @@ bool sd_logging_set_trigger(const SdLogTrigger *t) {
 }
 
 bool sd_logging_is_active(void) { return s_isLoggingActive; }
+bool sd_logging_manual(int on) {
+  bool want = on < 0 ? !s_manual : on != 0;
+  if (!sd_storage_is_mounted()) want = false;
+  if (s_manual && !want) s_manualOff = true;
+  s_manual = want;
+  return s_manual;
+}
+bool sd_logging_manual_on(void) { return s_manual; }
+bool sd_logging_debug(int on) {
+  bool want = on < 0 ? !s_debug : on != 0;
+  if (!sd_storage_is_mounted()) want = false;
+  s_debug = want;
+  return s_debug;
+}
+bool sd_logging_debug_on(void) { return s_debug; }
+void sd_logging_set_health(const char *columns, SdHealthFn fn) { s_healthCols = columns ? columns : ""; s_healthFn = fn; }
 void sd_logging_force(bool on) { s_forced = on; }
 bool sd_logging_mark(int n) { if (!s_logging || !sd_storage_is_mounted() || n <= 0) return false; s_pendingMark = n; return true; }
 const char *sd_logging_status_text(void) { return s_status; }
@@ -111,6 +137,7 @@ static bool conditionNow(void) {
     case LOG_START_KEY_ON:  return gauge_config_signal_has_data(SIG_RPM);   // rusEFI sends RPM (0 too) whenever it is powered
     case LOG_START_RUNNING: return gauge_config_signal_has_data(SIG_RPM) && gauge_config_signal_value(SIG_RPM) > LOG_RUNNING_RPM;
     case LOG_START_MOVING:  return gauge_config_signal_has_data(SIG_VSS) && gauge_config_signal_value(SIG_VSS) > LOG_MOVING_MPH;
+    case LOG_START_MANUAL:  return false;   // only Log now
     case LOG_START_SIGNAL: {
       SignalId s = (SignalId)s_trig.sig;
       if (!gauge_config_signal_has_data(s)) return false;
@@ -134,6 +161,7 @@ static const char *mlgUnits(int sig, int8_t *digits) {
     case SIG_BATTV: *digits = 2; return "V";
     case SIG_VSS: case SIG_GPS_SPD: return "mph";
     case SIG_GPS_SATS: *digits = 0; return "";
+    case SIG_GPS_FIX: *digits = 0; return "";
     case SIG_CLOCK: *digits = 0; return "min";
     case SIG_GLAT: case SIG_GLONG: case SIG_GVERT: *digits = 2; return "g";
     case SIG_YAW: return "deg/s";
@@ -239,9 +267,48 @@ static void writeCsvRow(FILE *f, uint32_t now, int mark) {
   if (mark) fprintf(f, ",%d\n", mark); else fprintf(f, ",\n");
 }
 
+// ---- the debug log ----
+static void debugStep(uint32_t now) {
+  if (!s_debug) { if (s_dbgOpen) { s_dbgOpen = false; RT_LOG("Debug log stopped: %s\n", s_dbgPath); } return; }
+  if (!s_dbgOpen) {
+    char stamp[24];
+    if (screen_clock_text(1, stamp, sizeof stamp)) snprintf(s_dbgPath, sizeof s_dbgPath, "%s/debug_%s.csv", SD_MOUNT_POINT, stamp);
+    else {
+      int n = (s_prefsOpen ? s_prefs.getInt("dsession", 0) : 0) + 1;
+      if (s_prefsOpen) s_prefs.putInt("dsession", n);
+      snprintf(s_dbgPath, sizeof s_dbgPath, "%s/debug_%d.csv", SD_MOUNT_POINT, n);
+    }
+    FILE *f = fopen(s_dbgPath, "wb");
+    if (!f) { s_debug = false; RT_LOG("Could not create the debug log\n"); return; }
+    fprintf(f, "millis,time,sim");
+    for (int sig = 1; sig < SIG_COUNT; sig++) fprintf(f, ",%s", gauge_config_signal_name((SignalId)sig));
+    if (s_healthCols[0]) fprintf(f, ",%s", s_healthCols);
+    fprintf(f, "\n");
+    fclose(f);
+    s_dbgOpen = true; s_dbgLastMs = now - DEBUG_INTERVAL_MS;
+    RT_LOG("Debug log started: %s\n", s_dbgPath);
+  }
+  if (now - s_dbgLastMs < DEBUG_INTERVAL_MS) return;
+  s_dbgLastMs = now;
+  FILE *f = fopen(s_dbgPath, "ab");
+  if (!f) return;
+  char when[24]; screen_clock_text(0, when, sizeof when);
+  fprintf(f, "%lu,%s,%d", (unsigned long)now, when, sim_is_active() ? 1 : 0);
+  for (int sig = 1; sig < SIG_COUNT; sig++) {
+    if (gauge_config_signal_has_data((SignalId)sig)) fprintf(f, ",%.3f", gauge_config_signal_value((SignalId)sig));
+    else fprintf(f, ",");
+  }
+  if (s_healthFn) { char h[200] = ""; s_healthFn(h, sizeof h); fputs(h, f); }
+  fputc('\n', f);
+  fclose(f);
+}
+
+static const char *dbgName(void) { const char *p = strrchr(s_dbgPath, '/'); return p ? p + 1 : s_dbgPath; }
+
 void sd_logging_loop(void) {
-  if (!sd_storage_is_mounted()) { s_logging = false; s_isLoggingActive = false; return; }   // card gone: the session ends
+  if (!sd_storage_is_mounted()) { s_logging = false; s_isLoggingActive = false; s_debug = false; s_dbgOpen = false; s_manual = false; return; }   // card gone: the session ends
   uint32_t now = millis();
+  debugStep(now);
 
   // The simulator feeds fake values: never write those to a log.
   if (sim_is_active()) {
@@ -251,17 +318,23 @@ void sd_logging_loop(void) {
     return;
   }
 
-  bool cond = s_forced || conditionNow();
+  bool auto_ = conditionNow();
+  bool cond = s_forced || s_manual || auto_;
+  if (s_manualOff) {   // Log now switched off: this file ends now (unless the start condition itself is true)
+    s_manualOff = false;
+    if (!cond) { endSession("Log now off"); s_lastTrueMs = 0; }
+  }
   if (cond) s_lastTrueMs = now;
   if (cond && !s_logging && !startSession()) { s_isLoggingActive = false; return; }
   if (!cond && s_logging && now - s_lastTrueMs >= (uint32_t)s_trig.stop_delay_s * 1000u) endSession("start condition ended");
 
   s_isLoggingActive = s_logging;
   if (!s_logging) {
-    strcpy(s_status, "Waiting for the start condition");
+    if (s_debug && s_dbgOpen) snprintf(s_status, sizeof(s_status), "Debug log: %s", dbgName());
+    else strcpy(s_status, s_trig.mode == LOG_START_MANUAL ? "Off: starts only with Log now" : "Waiting for the start condition");
     return;
   }
-  if (cond) snprintf(s_status, sizeof(s_status), "Logging to %s", fileName());
+  if (cond) snprintf(s_status, sizeof(s_status), "Logging to %s%s%s", fileName(), s_manual && !auto_ && !s_forced ? " (Log now)" : "", s_debug ? " + debug log" : "");
   else snprintf(s_status, sizeof(s_status), "Logging to %s, stops in %u s", fileName(),
                 (unsigned)((s_trig.stop_delay_s * 1000u - (now - s_lastTrueMs) + 999u) / 1000u));
 

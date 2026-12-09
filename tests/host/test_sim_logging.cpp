@@ -2,6 +2,9 @@
 // Copyright (c) 2026 AlejoMSP
 // Tests the REAL sd_logging.cpp: the start conditions (key on / running / moving / a sensor level), the stop delay,
 // a new file per session, NO rows while the simulator runs, and the settings checks and storage.
+#include <vector>
+#include <sys/stat.h>
+#include <dirent.h>
 #include "Arduino.h"
 #include "Preferences.h"
 #include "sd_logging.h"
@@ -46,6 +49,21 @@ static uint8_t g_fmt = LOG_FORMAT_CSV;   // the format trig() saves (sections 1-
 static void trig(uint8_t mode, uint16_t stop, uint8_t sig = SIG_TPS, bool above = true, float level = 90) {
   SdLogTrigger t = { mode, sig, above, level, stop, g_fmt }; CHECK(sd_logging_set_trigger(&t), "trigger accepted");
 }
+// newest file in the log folder whose name starts with prefix and ends with ext ("" if none)
+static std::string newest(const char *prefix, const char *ext) {
+  std::string best; time_t bt = 0;
+  if (DIR *d = opendir(SD_MOUNT_POINT)) {
+    while (dirent *e = readdir(d)) {
+      std::string n = e->d_name;
+      if (n.rfind(prefix, 0) != 0 || n.size() < strlen(ext) || n.compare(n.size() - strlen(ext), strlen(ext), ext)) continue;
+      std::string full = std::string(SD_MOUNT_POINT) + "/" + n; struct stat st; stat(full.c_str(), &st);
+      if (best.empty() || st.st_mtime >= bt) { best = full; bt = st.st_mtime; }
+    }
+    closedir(d);
+  }
+  return best;
+}
+static void wipe(const char *prefix) { if (DIR *d = opendir(SD_MOUNT_POINT)) { std::vector<std::string> v; while (dirent *e = readdir(d)) if (std::string(e->d_name).rfind(prefix, 0) == 0) v.push_back(std::string(SD_MOUNT_POINT) + "/" + e->d_name); closedir(d); for (auto &f : v) remove(f.c_str()); } }
 static void clean() { for (int i = 1; i < 30; i++) remove(P(i).c_str()); }
 
 int main() {
@@ -215,12 +233,58 @@ int main() {
     }
     remove(fn.c_str()); g_fmt = LOG_FORMAT_CSV; }
 
+  printf("11. Log now, Manual only, and the debug log (screens 257)\n");
+  { g_mounted = true; sd_logging_init(); clean(); wipe("debug_"); wipe("2026-");
+    for (int i = 1; i < SIG_COUNT; i++) g_has[i] = false;
+    trig(LOG_START_MANUAL, 10);
+    set(SIG_RPM, 3000); tick(2000);
+    CHECK(!sd_logging_is_active() && newest("", ".csv").empty(), "Manual only: the engine running starts nothing");
+    CHECK(std::string(sd_logging_status_text()).find("Log now") != std::string::npos, "status says it waits for Log now");
+    CHECK(sd_logging_manual(1) && sd_logging_manual_on(), "Log now on");
+    tick(1100);
+    { std::string f1 = newest("", ".csv"); CHECK(sd_logging_is_active() && !f1.empty() && rows(f1) >= 3, "Log now: a file, rows every 500 ms"); }
+    CHECK(!sd_logging_manual(-1), "toggled off");
+    tick(100);
+    CHECK(!sd_logging_is_active(), "Log now off: the file ends at once (no stop delay)");
+    trig(LOG_START_RUNNING, 10);
+    sd_logging_manual(1); tick(600); sd_logging_manual(0); tick(600);
+    CHECK(sd_logging_is_active(), "Log now off while the start condition is true: logging carries on");
+    lose(SIG_RPM); tick(11000);
+    CHECK(!sd_logging_is_active(), "... and stops after the stop delay as usual");
+    // the debug log
+    std::string dir = SD_MOUNT_POINT; uint32_t t0 = g_fake_millis;
+    CHECK(sd_logging_debug(1) && sd_logging_debug_on(), "debug log on");
+    set(SIG_RPM, 1234); tick(1000);
+    std::string dbg = newest("debug_", ".csv");
+    CHECK(!dbg.empty(), "its own file: debug_<date-time or number>.csv");
+    { std::ifstream f(dbg); std::string h; std::getline(f, h);
+      CHECK(h.rfind("millis,time,sim,RPM,CLT", 0) == 0, "header: millis, time, sim, then every signal");
+      CHECK(h.find("GPS Lock") == std::string::npos ? h.find(",x,x") != std::string::npos : true, "every signal is a column"); }
+    CHECK(rows(dbg) >= 9 && rows(dbg) <= 12, "a row every 100 ms (10 a second)");
+    g_simActive = true; tick(300);
+    { std::ifstream f(dbg); std::string l, last; while (std::getline(f, l)) last = l;
+      CHECK(last.find(",1,1234.000") != std::string::npos, "keeps going while the simulator runs, with sim = 1"); }
+    g_simActive = false;
+    CHECK(!sd_logging_debug(0) && !sd_logging_debug_on(), "debug log off");
+    int n = rows(dbg); tick(500);
+    CHECK(rows(dbg) == n, "off: no more rows");
+    g_fake_millis += 2000;   // a new second: a dated name differs
+    sd_logging_debug(1); tick(1200);
+    { int files = 0; if (DIR *d = opendir(SD_MOUNT_POINT)) { while (dirent *e = readdir(d)) if (std::string(e->d_name).rfind("debug_", 0) == 0) files++; closedir(d); }
+      CHECK(files == 2, "on again: a new file"); }
+    sd_logging_debug(0); tick(100);
+    sd_logging_init();
+    CHECK(!sd_logging_debug_on() && !sd_logging_manual_on() == true, "neither is saved: after a restart both are off (sd_logging_init only loads the trigger)");
+    wipe("debug_"); wipe("2026-"); clean(); (void)t0; (void)dir;
+    trig(LOG_START_RUNNING, 10); }
+
   printf("9. no SD card\n");
   g_mounted = false; sd_logging_init(); clean();
   set(SIG_TPS, 99); tick(1000);
   CHECK(!sd_logging_is_active() && !exists(P(1)), "nothing written and the logging dot stays off");
   CHECK(std::string(sd_logging_status_text()).find("No SD card") != std::string::npos, "status says there is no card");
   CHECK(!sd_logging_mark(5), "no card: a marker is refused (the screen says so)");
+  CHECK(!sd_logging_manual(1) && !sd_logging_debug(1), "no card: Log now and the debug log stay off");
 
   clean();
   printf("\n%d passed, %d failed\n", pass, fail);

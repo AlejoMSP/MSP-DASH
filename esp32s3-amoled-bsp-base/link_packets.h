@@ -40,7 +40,8 @@ enum { LINK_CMD_PAGE_NEXT = 1, LINK_CMD_PAGE_PREV = 2, LINK_CMD_BRIGHTNESS = 3,
        LINK_CMD_HINT = 10,       // button held: pop-up "Release: <action>"; value = action << 8 | parameter
        LINK_CMD_SHOW_IP = 11,    // board info on every screen, 15 s (value = the hub's IP, last byte; target = "hub 76 | gauges 12", hub 76 on)
        LINK_CMD_POPUP = 12,      // every screen shows a pop-up; the text is in `target` (not a screen name here)
-       LINK_CMD_SHIFT = 13 };    // shift light (hub 56): value = level, `target` = the screen names left to right, comma-separated
+       LINK_CMD_SHIFT = 13,      // shift light (hub 56): value = level, `target` = the screen names left to right, comma-separated
+       LINK_CMD_LOG = 14 };      // screens with an SD card (hub 86 / screens 257): value 0 = Log now on/off, 1 = debug log on/off    // shift light (hub 56): value = level, `target` = the screen names left to right, comma-separated
 typedef struct __attribute__((packed)) { uint32_t magic; uint16_t seq; uint8_t cmd; int16_t value; char target[21]; } LinkCmdPacket;
 
 // "MSH1": a screen in remote role says hello every 2 s (its IP, build and name); the hub uses it for the online lights

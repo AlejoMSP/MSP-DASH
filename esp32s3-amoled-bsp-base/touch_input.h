@@ -50,6 +50,30 @@ static inline void tg_rotate(int rot, int res, int *x, int *y) {
   if (rot == 1 || rot == 3) { int t = *y; *y = *x; *x = res - t - 1; }
 }
 
+// ---- tap zones for logging (screens 257): work even with touch off ----
+//   two taps on the top third: Log now on/off; three taps on the bottom third: the debug log on/off.
+// Taps are counted here: a single tap is held back TG_MULTI_MS (more may follow) and then given out as TG_TAP, so a
+// tap action still works. Fed every touch read (tg_taps_feed with what tg_feed returned, and where the finger went down).
+enum { TG_LOG_TAPS = 20, TG_DEBUG_TAPS = 21 };   // not settable: always these
+#define TG_MULTI_MS 400
+typedef struct { uint8_t n, zone; uint32_t lastMs; } TgTaps;
+static inline int tg_zone(int y, int res) { return y < res / 3 ? 1 : y >= res - res / 3 ? 3 : 2; }   // 1 top, 2 middle, 3 bottom
+static inline int tg_taps_feed(TgTaps *t, int gesture, int y0, int res, uint32_t now) {
+  if (gesture == TG_TAP) {
+    int z = tg_zone(y0, res);
+    if (t->n && (z != t->zone || now - t->lastMs > TG_MULTI_MS)) t->n = 0;   // a new run of taps
+    t->zone = (uint8_t)z; t->n++; t->lastMs = now;
+    if (z == 1 && t->n == 2) { t->n = 0; return TG_LOG_TAPS; }
+    if (z == 3 && t->n == 3) { t->n = 0; return TG_DEBUG_TAPS; }
+    return TG_NONE;   // held back: maybe more taps
+  }
+  if (t->n && now - t->lastMs > TG_MULTI_MS) {   // the run ended: one tap is a tap; two or more that made nothing are dropped
+    int was = t->n; t->n = 0;
+    if (was == 1) return TG_TAP;
+  }
+  return gesture;   // swipes and long presses pass straight through
+}
+
 // ---- settings ----
 typedef struct { uint8_t on; uint8_t act[TG_COUNT]; uint8_t param[TG_COUNT]; } TouchCfg;
 // Off. The actions are what turning it on starts with: swipes change pages, a long press clears a warning.
@@ -62,7 +86,8 @@ static inline void touch_cfg_default(TouchCfg *c) {
 static inline int touch_action_ok(int a) { return a >= 0 && a < BA_COUNT && a != BA_NEXT_GAUGE; }
 // Runs on the screen itself (works with no hub): the page actions and Clear warning. The rest go to the hub.
 static inline int touch_action_local(int a) {
-  return a == BA_NEXT_PAGE || a == BA_PREV_PAGE || a == BA_GOTO_PAGE || a == BA_CLEAR_WARNING;
+  return a == BA_NEXT_PAGE || a == BA_PREV_PAGE || a == BA_GOTO_PAGE || a == BA_CLEAR_WARNING ||
+         a == BA_LOG_TOGGLE || a == BA_DEBUG_TOGGLE;   // logging: this screen's own card
 }
 // A loaded config made safe: unknown actions become Nothing.
 static inline void touch_cfg_clean(TouchCfg *c) {

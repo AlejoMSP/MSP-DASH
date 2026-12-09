@@ -51,6 +51,7 @@ extern volatile float g_fuel_pct;
 extern volatile float g_vss_mph;
 extern volatile float g_gps_mph;
 extern volatile float g_gps_sats;
+extern volatile float g_gps_fix;
 extern volatile float g_imu_val[4];   // SIG_GLAT .. SIG_YAW, from the hub
 extern volatile bool g_imu_has[4];
 
@@ -76,6 +77,7 @@ extern volatile bool g_fuel_has_data;
 extern volatile bool g_vss_has_data;
 extern volatile bool g_gps_has_data;
 extern volatile bool g_sats_has_data;
+extern volatile bool g_fix_has_data;
 // ECU on/off status flags: one bit per signal from SIG_FIRST_FLAG up (bit 0 = SIG_REVLIM ...). Written by the CAN task and the simulator.
 extern volatile uint16_t g_flag_bits;   // 1 = on
 extern volatile uint16_t g_flag_seen;   // 1 = a frame has carried this flag at least once
@@ -98,6 +100,7 @@ extern volatile int g_color_preset_req;   // recolour every gauge to this preset
 extern volatile int g_race_req;           // race mode: 1 on (remember the page), 0 off (go back)
 void gauge_app_popup(const char *text);   // safe to call from any task
 int gauge_app_alert_showing(void);        // the full-screen warning is up (a tap on it dismisses it)
+extern volatile bool g_gps_dot_on;       // GPS lock dot on this screen (Settings, Display; NVS disp "gpsdot")
 void gauge_app_shift(int color);   // shift light ring: 0 off, 1 yellow, 2 green, 3 red flashing; off by itself after 1 s of silence
 void gauge_app_popup_ms(const char *text, uint32_t ms);   // same, shown for ms instead of 1.5 s
 // Board info overlay (full screen, over everything): a title and lines of text, for ms (a page button closes it early).

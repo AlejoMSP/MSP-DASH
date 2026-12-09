@@ -1232,6 +1232,13 @@ R"rawliteral(<style>
 R"rawliteral(<div class="pad">
   <h1>Logging</h1>
   <div class="now" id="now">Loading...</div>
+  <h2>Log now</h2>
+  <div class="trig">
+    <button onclick="logNow()" id="bNow">Start logging now</button>
+    <button onclick="logDebug()" id="bDbg">Start the debug log</button>
+    <div class="lab" style="margin-top:6px">Log now runs until stopped, whatever the start condition says. The debug log is a separate CSV with every signal and the board's health, 10 rows a second. Neither survives a restart. Also: tap twice on the top third of the screen (logging), three times on the bottom third (debug log), or a hub button.</div>
+    <div id="nmsg"></div>
+  </div>
   <h2>Start logging when</h2>
   <div class="trig">
     <select id="tmode" onchange="showTrig()">
@@ -1239,6 +1246,7 @@ R"rawliteral(<div class="pad">
       <option value="1">The engine is running (RPM above 400)</option>
       <option value="2">The car is moving (speed above 2 mph)</option>
       <option value="3">A sensor goes above or below a level</option>
+      <option value="4">Only when I start it (Log now)</option>
     </select>
     <div id="tsigbox">
       <div class="lab">Sensor</div><select id="tsig"></select>
@@ -1314,8 +1322,13 @@ R"rawliteral(
         $("tmsg").textContent = r.ok ? "Saved." : "Not saved: " + t;
       } catch (e) { $("tmsg").textContent = "Save FAILED: " + e.message; }
     }
+    let nowOn = false, dbgOn = false;
+    async function logNow() { const r = await fetch("/log/now?on=" + (nowOn ? 0 : 1)); $("nmsg").textContent = await r.text(); pollNow(); }
+    async function logDebug() { const r = await fetch("/log/debug?on=" + (dbgOn ? 0 : 1)); $("nmsg").textContent = await r.text(); pollNow(); }
     async function pollNow() {
-      try { const st = await (await fetch("/status.json")).json(); $("now").textContent = st.logging ? st.logging : "No status"; }
+      try { const st = await (await fetch("/status.json")).json(); $("now").textContent = st.logging ? st.logging : "No status";
+            nowOn = !!st.log_now; dbgOn = !!st.log_debug;
+            $("bNow").textContent = nowOn ? "Stop logging" : "Start logging now"; $("bDbg").textContent = dbgOn ? "Stop the debug log" : "Start the debug log"; }
       catch (e) { $("now").textContent = "Could not reach the board"; }
     }
     load(); loadTrig(); pollNow(); setInterval(pollNow, 2000);
@@ -1387,6 +1400,7 @@ R"rawliteral(<div class="pad">
     <button type="button" onclick="saveDisplay()">Save display options</button>
     <p class="note">Demo and FPS change at once. The startup sweep applies at the next boot.</p>
     <div class="msg" id="mDisp"></div>
+    <label class="chk"><input type="checkbox" id="gpsdot" onchange="go('/display?gpsdot=' + (this.checked ? 1 : 0), 'mRot')"> GPS lock dot (green with a fix, grey without)</label>
     <label>Turn the picture<select id="rot"><option value="d">As built for this board</option><option value="0">0&deg;</option><option value="1">90&deg;</option><option value="2">180&deg;</option><option value="3">270&deg;</option></select></label>
     <button type="button" onclick="go('/display?rot=' + document.getElementById('rot').value, 'mRot')">Turn now</button>
     <p class="note">For a screen that sits upside down or sideways. Applies at once and is saved; touch turns with it.</p>
@@ -1526,6 +1540,7 @@ R"rawliteral(
     document.getElementById("demo").checked = st.demo !== false;
     document.getElementById("perf").checked = !!st.perf_overlay;
     document.getElementById("diam").value = st.diameter || 520;
+    document.getElementById("gpsdot").checked = !!st.gps_dot;
     document.getElementById("rot").value = st.rot_saved === undefined || st.rot_saved === null ? "d" : String(st.rot_saved);
     document.getElementById("static").checked = !!st.static_ip;
     const n = st.net || {};
@@ -1760,8 +1775,18 @@ static bool fw_online() {
   return online;
 }
 
+// Board health columns for the debug log (sd_logging_set_health)
+static void debugHealth(char *buf, int size) {
+  static uint32_t rssiMs = 0; static int rssi = 0;
+  if (millis() - rssiMs > 1000) { rssiMs = millis(); rssi = WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0; }   // once a second: it asks the WiFi driver
+  snprintf(buf, size, ",%lu,%lu,%u,%u,%ld,%lu,%d", (unsigned long)lcd_perf_fps(), (unsigned long)lcd_perf_busy_pct(),
+           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+           (long)espnow_link_last_ms(), (unsigned long)espnow_link_pps(), rssi);
+}
+
 void web_monitor_init(void) {
   fw_update_setup(s_fwFiles, 1, 0, FW_BUILD_NUMBER);
+  sd_logging_set_health("fps,draw_pct,ram_kb,psram_kb,link_age_ms,link_pps,rssi", debugHealth);
   homeLoad();
   WiFi.mode(WIFI_STA);
   { char nm[ESPNOW_NAME_LEN + 1], hn[32]; espnow_link_name(nm); mdns_host(nm, hn); WiFi.setHostname(hn); }   // msp-dash-left in the router
@@ -1944,6 +1969,17 @@ void web_monitor_init(void) {
 
   // Touch (screens 254): /touch.json = on/off, each gesture's action and value, and the actions to pick from;
   // /touch?on=1&tap=<action>,<value>&long=...&left=...&right=...&up=...&down=... saves and applies at once.
+  // Log now and the debug log (screens 257): ?on=1|0. Not saved: a restart turns both off.
+  server.on("/log/now", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (!sd_storage_is_mounted()) { request->send(409, "text/plain", "No SD card on this screen"); return; }
+    bool on = sd_logging_manual(request->hasParam("on") ? request->getParam("on")->value().toInt() : -1);
+    request->send(200, "text/plain", on ? "Logging now (until stopped or a restart)" : "Log now stopped");
+  });
+  server.on("/log/debug", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (!sd_storage_is_mounted()) { request->send(409, "text/plain", "No SD card on this screen"); return; }
+    bool on = sd_logging_debug(request->hasParam("on") ? request->getParam("on")->value().toInt() : -1);
+    request->send(200, "text/plain", on ? "Debug log on (CSV, until stopped or a restart)" : "Debug log stopped");
+  });
   server.on("/touch.json", HTTP_GET, [](AsyncWebServerRequest *request) {
     TouchCfg c; touch_settings_get(&c);
     String j = "{\"on\":"; j += c.on ? "true" : "false"; j += ",\"gestures\":[";
@@ -1980,6 +2016,12 @@ void web_monitor_init(void) {
   // Startup sweep and demo sweep: /display?sweep=1|0 and/or &demo=1|0. Saved; demo applies at once, sweep at next boot.
   // rot=0..3 turns the picture (90 degree steps), rot=d goes back to the board's own; saved, at once (screens 254).
   server.on("/display", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (request->hasParam("gpsdot")) {   // the GPS lock dot on this screen (screens 257), saved
+      bool on = request->getParam("gpsdot")->value() == "1";
+      gps_dot_set(on);
+      request->send(200, "text/plain", on ? "GPS lock dot on" : "GPS lock dot off");
+      return;
+    }
     if (request->hasParam("rot")) {
       String r = request->getParam("rot")->value();
       int v = r == "d" ? ROT_DEFAULT : r.toInt();
@@ -2009,6 +2051,7 @@ void web_monitor_init(void) {
     JsonDocument doc;
     doc["build"] = FW_BUILD_NUMBER;
     doc["logging"] = sd_logging_status_text();
+    doc["log_now"] = sd_logging_manual_on(); doc["log_debug"] = sd_logging_debug_on(); doc["gps_dot"] = (bool)g_gps_dot_on;
     doc["compiled"] = FW_COMPILED;
     doc["uptime_s"] = (uint32_t)(millis() / 1000);
     doc["heap_internal_free"] = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);

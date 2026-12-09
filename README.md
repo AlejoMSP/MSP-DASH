@@ -33,7 +33,7 @@ is not found, close PowerShell and open a new one.
 
 The stock tach and speedo: `aircore/` (ESP32 DevKitC + two DRV8833 at 5 V, aircore build 13, updated through the hub; set up on the hub's Stock gauges page). Pinout and calibration: aircore/README.md.
 
-Current builds: **screens 255**, **hub 84**. Screens: the Waveshare AMOLED 1.43 (tested) and 1.75 (`.\tools\build-screens.ps1 -Board 1.75`, not yet tested on a real board).
+Current builds: **screens 257**, **hub 86**. Screens: the Waveshare AMOLED 1.43 (tested) and 1.75 (`.\tools\build-screens.ps1 -Board 1.75`, not yet tested on a real board).
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
@@ -149,6 +149,14 @@ previous release with a full diff link (`tools/release-notes.py`), and has, per 
 | `screens-waveshare-amoled-1.43.bin`, `screens-waveshare-amoled-1.75.bin`, `hub-esp32-devkitc.bin`, `aircore-*.bin` | update over WiFi (the hub's Firmware page or the build scripts) |
 | the same names ending in `-full.bin` | first install over USB: bootloader, partitions and app in one file |
 | `manifest.json` | board, firmware, build number, size and sha256 of every file |
+
+**Logging any time, the debug log and the GPS lock dot (screens 257 / hub 86 on):** a screen with an SD card can log
+whenever you want: **Log now** on its Logging page, a hub button set to "Logging on/off", or two taps on the top third of
+the screen. The **debug log** (a separate CSV with every signal and the board's health, 10 rows a second) starts from
+the same page, a hub button set to "Debug log on/off", or three taps on the bottom third. Neither survives a restart.
+While logging, a LOGGING (or DEBUG LOG) pill shows on every page. "Only when I start it" is a start condition too.
+The GPS sends its satellite count all the time (a "GPS Satellites" gauge shows it climbing) and a "GPS Lock" signal;
+each screen can show a green lock dot at the top (Settings, Display).
 
 **Touch and turning the picture (screens 254 on):** each screen's Settings page has a Touch card (off by default;
 when on, tap, long press and four swipes each run one of the hub buttons' actions; page actions and Clear warning run

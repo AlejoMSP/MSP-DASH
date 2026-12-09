@@ -153,6 +153,7 @@ static void example_lvgl_unlock(void)
 // ---- the picture's turn and touch gestures (lcd_perf.h, touch_input.h) ----
 volatile int g_touch_on = 0, g_touch_gesture = 0;
 static TgState s_tg;
+static TgTaps s_taps;
 void lcd_set_rotation(int rot) { s_rotPending = rot & 3; }
 int lcd_get_rotation(void) { return s_rotPending >= 0 ? s_rotPending : s_rot; }
 static void rotation_apply(void) {   // LVGL task, lock held
@@ -269,12 +270,15 @@ static void example_lvgl_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
   uint16_t tp_x,tp_y;
   uint8_t win = getTouch(&tp_x,&tp_y);
-  if (g_touch_on) {   // gestures, with the point turned like the picture
+  {   // gestures, with the point turned like the picture. Always read: the logging tap zones work with touch off
     int gx = tp_x, gy = tp_y;
     tg_rotate(s_rot, BOARD_LCD_RES, &gx, &gy);
-    int g = tg_feed(&s_tg, win, gx, gy, lv_tick_get());
+    uint32_t now = lv_tick_get();
+    int g = tg_feed(&s_tg, win, gx, gy, now);
+    if (g == TG_TAP && gauge_app_alert_showing()) g = TG_NONE;   // that tap dismissed the warning: not counted
+    g = tg_taps_feed(&s_taps, g, s_tg.y0, BOARD_LCD_RES, now);
     if (g) g_touch_gesture = g;
-  } else s_tg.down = 0;
+  }
   if(win)
   {
     data->point.x = tp_x;

@@ -69,6 +69,7 @@ SimRange sim_range(int sig) {
     case SIG_GPS_SATS: return {0, 20, 1};
     case SIG_GLAT: case SIG_GLONG: case SIG_GVERT: return {-2, 2, 0.05f};
     case SIG_YAW: return {-120, 120, 1};
+    case SIG_GPS_FIX: return {0, 1, 1};
     default:        return gauge_signal_is_flag(sig) ? SimRange{0, 1, 1} : SimRange{0, 0, 1};   // an on/off flag: 0 or 1
   }
 }
@@ -155,6 +156,7 @@ static void writeValues(const float *v) {
   g_vss_mph = v[SIG_VSS];     g_vss_has_data = true;   gauge_config_mark_signal_active(SIG_VSS);
   g_gps_mph = v[SIG_GPS_SPD]; g_gps_has_data = true;   gauge_config_mark_signal_active(SIG_GPS_SPD);
   g_gps_sats = v[SIG_GPS_SATS]; g_sats_has_data = true; gauge_config_mark_signal_active(SIG_GPS_SATS);
+  g_gps_fix = v[SIG_GPS_FIX] >= 0.5f ? 1 : 0; g_fix_has_data = true; gauge_config_mark_signal_active(SIG_GPS_FIX);
   for (int k = 0; k < 4; k++) { g_imu_val[k] = v[SIG_GLAT + k]; g_imu_has[k] = true; gauge_config_mark_signal_active((SignalId)(SIG_GLAT + k)); }
   for (int i = 0; i < CUSTOM_SLOTS; i++) { g_custom_val[i] = v[SIG_C1 + i]; g_custom_has[i] = true; gauge_config_mark_signal_active((SignalId)(SIG_C1 + i)); }
 
@@ -186,7 +188,7 @@ void sim_stop(const char *why) {
   // Back to "never seen", so the gauges return to "--" instead of holding fake values.
   g_rpm_has_data = g_clt_has_data = g_boost_has_data = g_afr_has_data = g_oilp_has_data = false;
   g_oilt_has_data = g_fuelp_has_data = g_flex_has_data = g_tps_has_data = g_battv_has_data = false;
-  g_egt_has_data = g_iat_has_data = g_ambt_has_data = g_hum_has_data = g_fuel_has_data = g_vss_has_data = g_gps_has_data = g_sats_has_data = false;
+  g_egt_has_data = g_iat_has_data = g_ambt_has_data = g_hum_has_data = g_fuel_has_data = g_vss_has_data = g_gps_has_data = g_sats_has_data = g_fix_has_data = false;
   for (int i = 0; i < CUSTOM_SLOTS; i++) g_custom_has[i] = false;
   g_flag_seen = 0;
   strncpy(s_stopReason, why ? why : "stopped", sizeof(s_stopReason) - 1);

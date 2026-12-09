@@ -30,6 +30,8 @@ const char *gauge_config_signal_name(SignalId s) {
 }
 static bool g_logging = false, g_simActive = false;
 bool sd_logging_is_active(void) { return g_logging; }
+static bool g_dbg = false;
+bool sd_logging_debug_on(void) { return g_dbg; }
 bool sim_is_active(void) { return g_simActive; }
 
 /* ---------------- display ---------------- */
@@ -363,37 +365,54 @@ int main(void) {
   }
 
 
-  printf("T19 bench-simulator banner and the logging dot\n");
+  printf("T19 the SIMULATED banner, the LOGGING pill and the GPS lock dot\n");
   {
     lv_obj_t *sys = lv_layer_sys();
-    lv_obj_t *banner = NULL, *dot = NULL, *overlay = find_overlay();
+    lv_obj_t *banner = NULL, *pill = NULL, *dot = NULL, *overlay = find_overlay();
     for (uint32_t k = 0; k < lv_obj_get_child_cnt(sys); k++) {
       lv_obj_t *ch = lv_obj_get_child(sys, k);
       if (lv_obj_check_type(ch, &lv_label_class) && strcmp(lv_label_get_text(ch), "SIMULATED") == 0) banner = ch;
+      else if (lv_obj_check_type(ch, &lv_label_class) && strcmp(lv_label_get_text(ch), "LOGGING") == 0) pill = ch;
       else if (lv_obj_get_width(ch) == 14 && lv_obj_get_height(ch) == 14) dot = ch;
     }
-    CHECK(banner != NULL && dot != NULL, "both exist on the system layer");
-    CHECK(lv_obj_has_flag(banner, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dot, LV_OBJ_FLAG_HIDDEN), "both hidden at boot");
+    CHECK(banner != NULL && pill != NULL && dot != NULL, "all three exist on the system layer");
+    CHECK(lv_obj_has_flag(banner, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(pill, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dot, LV_OBJ_FLAG_HIDDEN), "all hidden at boot");
     g_simActive = true; run_ms(100);
     CHECK(!lv_obj_has_flag(banner, LV_OBJ_FLAG_HIDDEN), "banner shows while the simulator runs");
     g_simActive = false; run_ms(100);
     CHECK(lv_obj_has_flag(banner, LV_OBJ_FLAG_HIDDEN), "banner hides when it stops");
-    lv_obj_update_layout(sys);
-    lv_area_t ba, da; lv_obj_get_coords(banner, &ba); lv_obj_get_coords(dot, &da);
-    int ok = 1;
-    lv_area_t *areas[2] = { &ba, &da };
-    for (int i = 0; i < 2; i++) {
-      int cc[4][2] = { {areas[i]->x1, areas[i]->y1}, {areas[i]->x2, areas[i]->y1}, {areas[i]->x1, areas[i]->y2}, {areas[i]->x2, areas[i]->y2} };
-      for (int q = 0; q < 4; q++) { double dx = cc[q][0] - 233.0, dy = cc[q][1] - 233.0; if (dx * dx + dy * dy > 233.0 * 233.0) { ok = 0; printf("  %s corner (%d,%d) is off the glass\n", i ? "logging dot" : "SIMULATED banner", cc[q][0], cc[q][1]); } }
-    }
-    CHECK(ok, "the banner AND the logging dot are fully inside the round panel (the dot used to sit in the off-glass corner)");
-    CHECK(da.y2 < ba.y1 || da.y1 > ba.y2 || da.x2 < ba.x1 || da.x1 > ba.x2, "banner and dot do not overlap");
-    CHECK(lv_obj_get_index(banner) > lv_obj_get_index(overlay) && lv_obj_get_index(dot) > lv_obj_get_index(overlay), "both are layered above the full-screen alert");
+    // logging: a steady pill, not a blink
     g_logging = true; int seen = 0;
-    for (int i = 0; i < 80; i++) { run_ms(25); if (!lv_obj_has_flag(dot, LV_OBJ_FLAG_HIDDEN)) seen++; }
-    CHECK(seen > 10 && seen < 70, "while logging the dot blinks (visible part of the time)");
-    g_logging = false; run_ms(100);
-    CHECK(lv_obj_has_flag(dot, LV_OBJ_FLAG_HIDDEN), "dot off when not logging");
+    for (int i = 0; i < 40; i++) { run_ms(25); if (!lv_obj_has_flag(pill, LV_OBJ_FLAG_HIDDEN)) seen++; }
+    CHECK(seen >= 36 && strcmp(lv_label_get_text(pill), "LOGGING") == 0, "while logging the LOGGING pill shows, steadily");
+    g_dbg = true; run_ms(300);
+    CHECK(strcmp(lv_label_get_text(pill), "LOGGING + DEBUG") == 0, "with the debug log too: LOGGING + DEBUG");
+    g_logging = false; run_ms(300);
+    CHECK(!lv_obj_has_flag(pill, LV_OBJ_FLAG_HIDDEN) && strcmp(lv_label_get_text(pill), "DEBUG LOG") == 0, "the debug log alone: DEBUG LOG");
+    g_simActive = true; run_ms(300);
+    lv_obj_update_layout(sys);
+    lv_area_t ba, pa; lv_obj_get_coords(banner, &ba); lv_obj_get_coords(pill, &pa);
+    CHECK(pa.y1 > ba.y2, "with the simulator running the debug pill moves below the SIMULATED one (no overlap)");
+    g_simActive = false; g_dbg = false; run_ms(300);
+    CHECK(lv_obj_has_flag(pill, LV_OBJ_FLAG_HIDDEN), "pill off when not logging");
+    // GPS lock dot: only when switched on; green with a fix, grey without
+    g_gps_dot_on = true; s_has[SIG_GPS_FIX] = true; g_fix_has_data = true; g_gps_fix = 1; run_ms(300);
+    CHECK(!lv_obj_has_flag(dot, LV_OBJ_FLAG_HIDDEN) && lv_color_to32(lv_obj_get_style_bg_color(dot, 0)) == lv_color_to32(lv_color_hex(0x00E676)), "GPS dot on: green with a fix");
+    g_gps_fix = 0; run_ms(300);
+    CHECK(lv_color_to32(lv_obj_get_style_bg_color(dot, 0)) == lv_color_to32(lv_color_hex(0x3A3A3A)), "grey while searching");
+    g_gps_dot_on = false; run_ms(300);
+    CHECK(lv_obj_has_flag(dot, LV_OBJ_FLAG_HIDDEN), "switched off: hidden");
+    lv_obj_update_layout(sys);
+    lv_area_t da; lv_obj_get_coords(dot, &da);
+    int ok = 1;
+    lv_area_t *areas[3] = { &ba, &pa, &da };
+    for (int i = 0; i < 3; i++) {
+      int cc[4][2] = { {areas[i]->x1, areas[i]->y1}, {areas[i]->x2, areas[i]->y1}, {areas[i]->x1, areas[i]->y2}, {areas[i]->x2, areas[i]->y2} };
+      for (int q = 0; q < 4; q++) { double dx = cc[q][0] - 233.0, dy = cc[q][1] - 233.0; if (dx * dx + dy * dy > 233.0 * 233.0) { ok = 0; printf("  item %d corner (%d,%d) is off the glass\n", i, cc[q][0], cc[q][1]); } }
+    }
+    CHECK(ok, "banner, pill and dot are inside the round panel");
+    CHECK(da.y2 < ba.y1, "the dot sits above the pills");
+    CHECK(lv_obj_get_index(banner) > lv_obj_get_index(overlay) && lv_obj_get_index(pill) > lv_obj_get_index(overlay), "layered above the full-screen alert");
   }
 
   printf("T20 a trend graph with no data says NO DATA - promptly, whatever its history length\n");

@@ -19,6 +19,7 @@ enum {
   LOG_START_RUNNING = 1,  // RPM above 400 (engine running)
   LOG_START_MOVING = 2,   // speed above 2 mph
   LOG_START_SIGNAL = 3,   // a chosen signal goes above (or below) a level, e.g. throttle above 90 %
+  LOG_START_MANUAL = 4,   // never by itself: only Log now (screens 257)
   LOG_START_COUNT
 };
 #define LOG_RUNNING_RPM 400.0f
@@ -56,6 +57,21 @@ bool sd_logging_mark(int n);
 
 // Race mode: log as if the start condition were true, until switched off.
 void sd_logging_force(bool on);
+
+// Log now (screens 257): logging on regardless of the start condition until switched off; not saved, so a reboot
+// turns it off. on: 1 on, 0 off, -1 toggle. Returns the new state (false with no SD card).
+bool sd_logging_manual(int on);
+bool sd_logging_manual_on(void);
+
+// Debug logging (screens 257): a separate CSV (debug_<date-time>.csv), every signal plus board health columns, a row
+// every 100 ms. Never saved: off at every boot. Runs alongside normal logging, and during the simulator (a "sim"
+// column says so). on: 1, 0, -1 toggle. Returns the new state (false with no SD card).
+bool sd_logging_debug(int on);
+bool sd_logging_debug_on(void);
+// Board health for the debug log, given by the sketch: the extra column names ("fps,draw_pct,...") and a function
+// that writes the values for one row (",12,34,...", each starting with a comma).
+typedef void (*SdHealthFn)(char *buf, int size);
+void sd_logging_set_health(const char *columns, SdHealthFn fn);
 
 // One line for the web page: what logging is doing right now.
 const char *sd_logging_status_text(void);

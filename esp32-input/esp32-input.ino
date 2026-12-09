@@ -62,7 +62,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 84
+#define INPUT_BUILD 86
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -78,9 +78,9 @@ static uint16_t s_seq = 0;
 static volatile uint32_t s_dataSent = 0;   // data packets sent to the screens
 
 // ---- the hub: CAN values (written by the decoder from can_parsing.h) and the data packet the screens read ----
-volatile float g_rpm, g_clt_f, g_boost_psi, g_afr, g_oilp_psi, g_oilt_f, g_fuelp_psi, g_flex_pct, g_tps, g_battv, g_egt_f, g_iat_f, g_ambt_f, g_hum_pct, g_fuel_pct, g_vss_mph, g_gps_mph, g_gps_sats;
+volatile float g_rpm, g_clt_f, g_boost_psi, g_afr, g_oilp_psi, g_oilt_f, g_fuelp_psi, g_flex_pct, g_tps, g_battv, g_egt_f, g_iat_f, g_ambt_f, g_hum_pct, g_fuel_pct, g_vss_mph, g_gps_mph, g_gps_sats, g_gps_fix;
 volatile bool g_rpm_has_data, g_clt_has_data, g_boost_has_data, g_afr_has_data, g_oilp_has_data, g_oilt_has_data,
-              g_fuelp_has_data, g_flex_has_data, g_tps_has_data, g_battv_has_data, g_egt_has_data, g_iat_has_data, g_ambt_has_data, g_hum_has_data, g_fuel_has_data, g_vss_has_data, g_gps_has_data, g_sats_has_data;
+              g_fuelp_has_data, g_flex_has_data, g_tps_has_data, g_battv_has_data, g_egt_has_data, g_iat_has_data, g_ambt_has_data, g_hum_has_data, g_fuel_has_data, g_vss_has_data, g_gps_has_data, g_sats_has_data, g_fix_has_data;
 volatile uint16_t g_flag_bits, g_flag_seen;
 static volatile uint32_t s_seenMs[SIG_COUNT];
 #define STALE_MS 2000   // same as the screens: a signal not heard for 2 s shows "--"
@@ -187,7 +187,7 @@ extern "C" float gauge_config_signal_value(SignalId sig) {
     case SIG_BATTV: return g_battv;   case SIG_EGT: return g_egt_f;     case SIG_IAT: return g_iat_f;
     case SIG_AMBT: return g_ambt_f;  case SIG_HUM: return g_hum_pct;
     case SIG_FUEL: return g_fuel_pct;  case SIG_VSS: return g_vss_mph;
-    case SIG_GPS_SPD: return g_gps_mph; case SIG_GPS_SATS: return g_gps_sats;
+    case SIG_GPS_SPD: return g_gps_mph; case SIG_GPS_SATS: return g_gps_sats; case SIG_GPS_FIX: return g_gps_fix;
     case SIG_GLAT: case SIG_GLONG: case SIG_GVERT: case SIG_YAW: return g_imu_val[sig - SIG_GLAT];
     default: return gauge_signal_is_flag(sig) ? (((g_flag_bits >> (sig - SIG_FIRST_FLAG)) & 1u) ? 1.0f : 0.0f) : 0.0f;
   }
@@ -363,7 +363,7 @@ static void sendCmd(uint8_t cmd, int16_t value, const char *target) {
   const char *what = cmd == LINK_CMD_PAGE_NEXT ? "next page" : cmd == LINK_CMD_PAGE_PREV ? "previous page" : cmd == LINK_CMD_SELECT ? "buttons control"
                    : cmd == LINK_CMD_ALERT_ACK ? "clear warning" : cmd == LINK_CMD_LOG_MARK ? "log marker" : cmd == LINK_CMD_GOTO_PAGE ? "go to page"
                    : cmd == LINK_CMD_COLOR ? "color scheme" : cmd == LINK_CMD_RACE ? "race mode" : cmd == LINK_CMD_HINT ? "hint"
-                   : cmd == LINK_CMD_SHOW_IP ? "show IP" : cmd == LINK_CMD_POPUP ? "pop-up" : "brightness";
+                   : cmd == LINK_CMD_SHOW_IP ? "show IP" : cmd == LINK_CMD_POPUP ? "pop-up" : cmd == LINK_CMD_LOG ? (value ? "debug log on/off" : "logging on/off") : "brightness";
   if (cmd == LINK_CMD_SELECT) snprintf(s_last, sizeof(s_last), "%s %s", what, target[0] ? target : "all screens");
   else if (cmd == LINK_CMD_ALERT_ACK) snprintf(s_last, sizeof(s_last), "%s", what);
   else snprintf(s_last, sizeof(s_last), "%s %d%s%s", what, value, target[0] ? " to " : "", target);
@@ -579,7 +579,9 @@ static void gpsTask(void *) {
       if (!gps_feed(&s_gps, c) || simOwns()) continue;
       if (s_gps.newRmc && s_gps.utc) s_gpsUtcMs = millis();
       if (s_gps.newRmc) { s_gps.newRmc = false; if (s_gps.fix) { g_gps_mph = s_gps.mph; g_gps_has_data = true; markLocal(SIG_GPS_SPD, SRC_HUB_GPS); } }
-      if (s_gps.newGga) { s_gps.newGga = false; if (s_gps.fix) { g_gps_sats = s_gps.sats; g_sats_has_data = true; markLocal(SIG_GPS_SATS, SRC_HUB_GPS); } }
+      // satellites and the lock: sent all the time (hub 86), so a gauge shows the count climbing while it searches
+      if (s_gps.newGga) { s_gps.newGga = false; g_gps_sats = s_gps.sats; g_sats_has_data = true; markLocal(SIG_GPS_SATS, SRC_HUB_GPS);
+                          g_gps_fix = s_gps.fix ? 1 : 0; g_fix_has_data = true; markLocal(SIG_GPS_FIX, SRC_HUB_GPS); }
     }
     vTaskDelay(pdMS_TO_TICKS(20));
   }
@@ -768,6 +770,8 @@ static void runAction_(int action, int param, int target) {
       break;
     case BA_CLEAR_WARNING: sendCmd(LINK_CMD_ALERT_ACK, 0, ""); break;
     case BA_LOG_MARK: sendCmd(LINK_CMD_LOG_MARK, ++s_markN, ""); break;
+    case BA_LOG_TOGGLE: sendCmd(LINK_CMD_LOG, 0, ""); break;     // the screens with an SD card switch Log now
+    case BA_DEBUG_TOGGLE: sendCmd(LINK_CMD_LOG, 1, ""); break;   // ... or the debug log
     case BA_SHOW_IP: sendBoardInfo(); break;   // every screen: its info, the hub's and the gauge board's build
     case BA_OLED_NEXT: oledNextPage(); break;
     case BA_OUT_TOGGLE: outputToggle(param); break;

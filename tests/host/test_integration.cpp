@@ -25,6 +25,7 @@ bool g_ffat_mounts = true;
 FFatClass FFat;
 void *heap_caps_malloc(size_t n, int) { return malloc(n); }
 extern "C" bool sd_logging_is_active(void) { return false; }
+extern "C" bool sd_logging_debug_on(void) { return false; }
 
 // ---- display capture ----
 static uint8_t fb[466 * 466 * 3];

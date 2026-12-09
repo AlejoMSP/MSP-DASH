@@ -60,6 +60,7 @@ volatile float g_fuel_pct = 0;
 volatile float g_vss_mph = 0;
 volatile float g_gps_mph = 0;
 volatile float g_gps_sats = 0;
+volatile float g_gps_fix = 0;
 volatile float g_imu_val[4] = {0, 0, 0, 0};
 volatile bool g_imu_has[4] = {false, false, false, false};
 
@@ -81,6 +82,7 @@ volatile bool g_fuel_has_data = false;
 volatile bool g_vss_has_data = false;
 volatile bool g_gps_has_data = false;
 volatile bool g_sats_has_data = false;
+volatile bool g_fix_has_data = false;
 volatile uint16_t g_flag_bits = 0;
 volatile uint16_t g_flag_seen = 0;
 
@@ -300,6 +302,8 @@ static GaugePageRuntime pages[MAX_PAGES];
 static int s_num_active_pages = 0;
 static int s_current_page = 0;
 static uint32_t s_flash_counter = 0;
+static lv_obj_t *s_gpsDot = NULL;       // GPS lock dot (screens 257): green with a fix, dim grey without; per screen, off by default
+volatile bool g_gps_dot_on = false;
 static lv_obj_t *s_simBanner = NULL;    // "SIMULATED" pill on lv_layer_sys(): shown on every page while the bench simulator feeds fake data
 static lv_obj_t *s_logIndicator = NULL; // small dot on lv_layer_sys() - persists across every page without needing to be added to each one individually, same mechanism LVGL's own built-in perf monitor uses
 
@@ -1348,13 +1352,30 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
     else if (!want && !hidden) lv_obj_add_flag(s_simBanner, LV_OBJ_FLAG_HIDDEN);
   }
 
-  if (s_logIndicator) {
-    if (sd_logging_is_active()) {
-      bool blinkOn = (s_flash_counter / 24) % 2 == 0; // ~480ms per phase, same blink rate as the warning flash
-      if (blinkOn) lv_obj_clear_flag(s_logIndicator, LV_OBJ_FLAG_HIDDEN);
-      else lv_obj_add_flag(s_logIndicator, LV_OBJ_FLAG_HIDDEN);
-    } else {
-      lv_obj_add_flag(s_logIndicator, LV_OBJ_FLAG_HIDDEN);
+  // logging pill (screens 257), where the SIMULATED one sits (logging never runs with the simulator; debug can):
+  // LOGGING (green), DEBUG LOG (amber), or both
+  if (s_logIndicator && (s_flash_counter % 10) == 0) {
+    bool lg = sd_logging_is_active() && !sim_is_active(), dbg = sd_logging_debug_on();
+    static int8_t was = -1;
+    int now_ = (lg ? 1 : 0) | (dbg ? 2 : 0);
+    if (now_ != was) {
+      was = (int8_t)now_;
+      if (!now_) lv_obj_add_flag(s_logIndicator, LV_OBJ_FLAG_HIDDEN);
+      else {
+        lv_label_set_text(s_logIndicator, now_ == 3 ? "LOGGING + DEBUG" : lg ? "LOGGING" : "DEBUG LOG");
+        lv_obj_set_style_bg_color(s_logIndicator, lv_color_hex(lg ? 0x00C853 : 0xF5A623), 0);
+        lv_obj_clear_flag(s_logIndicator, LV_OBJ_FLAG_HIDDEN);
+      }
+    }
+    // with the simulator's pill showing too, the logging one moves down a row
+    lv_obj_align(s_logIndicator, LV_ALIGN_TOP_MID, 0, sim_is_active() ? 62 : 36);
+  }
+  if (s_gpsDot && (s_flash_counter % 10) == 0) {
+    if (!g_gps_dot_on) lv_obj_add_flag(s_gpsDot, LV_OBJ_FLAG_HIDDEN);
+    else {
+      bool lock = g_fix_has_data && g_gps_fix >= 0.5f && gauge_config_signal_has_data(SIG_GPS_FIX);
+      lv_obj_set_style_bg_color(s_gpsDot, lv_color_hex(lock ? 0x00E676 : 0x3A3A3A), 0);
+      lv_obj_clear_flag(s_gpsDot, LV_OBJ_FLAG_HIDDEN);
     }
   }
 
@@ -1567,17 +1588,27 @@ void build_gauge_app(void) {
   lv_obj_center(s_popupLabel);
   lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
 
-  // Logging indicator - a small circle on the system layer, so it
-  // shows on top of whichever page is currently active without being
-  // added to each page individually.
-  s_logIndicator = lv_obj_create(lv_layer_sys());
-  lv_obj_set_size(s_logIndicator, 14, 14);
-  lv_obj_set_style_radius(s_logIndicator, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_border_width(s_logIndicator, 0, 0);
-  lv_obj_set_style_bg_color(s_logIndicator, lv_color_hex(0x00C800), 0);
-  // Top centre, NOT the corner: the panel is a circle, and the old top-right
-  // corner position was entirely off the glass, so the dot was never visible.
-  lv_obj_align(s_logIndicator, LV_ALIGN_TOP_MID, 0, 14);
+  // GPS lock dot: top centre (the panel is a circle; a corner is off the glass), on the system layer so it shows on
+  // every page. Only when switched on for this screen (Settings, Display).
+  s_gpsDot = lv_obj_create(lv_layer_sys());
+  lv_obj_set_size(s_gpsDot, 14, 14);
+  lv_obj_set_style_radius(s_gpsDot, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_border_width(s_gpsDot, 0, 0);
+  lv_obj_set_style_bg_color(s_gpsDot, lv_color_hex(0x3A3A3A), 0);
+  lv_obj_align(s_gpsDot, LV_ALIGN_TOP_MID, 0, 14);
+  lv_obj_clear_flag(s_gpsDot, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(s_gpsDot, LV_OBJ_FLAG_HIDDEN);
+
+  // Logging pill (screens 257; was a small blinking dot): LOGGING / DEBUG LOG, like the SIMULATED one, on every page.
+  s_logIndicator = lv_label_create(lv_layer_sys());
+  lv_label_set_text(s_logIndicator, "LOGGING");
+  lv_obj_set_style_text_color(s_logIndicator, lv_color_black(), 0);
+  lv_obj_set_style_bg_color(s_logIndicator, lv_color_hex(0x00C853), 0);
+  lv_obj_set_style_bg_opa(s_logIndicator, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(s_logIndicator, 10, 0);
+  lv_obj_set_style_pad_hor(s_logIndicator, 10, 0);
+  lv_obj_set_style_pad_ver(s_logIndicator, 2, 0);
+  lv_obj_align(s_logIndicator, LV_ALIGN_TOP_MID, 0, 36);
   lv_obj_add_flag(s_logIndicator, LV_OBJ_FLAG_HIDDEN); // hidden until logging actually starts
 
   // Bench-simulator banner, just under the logging dot. Created after the alert

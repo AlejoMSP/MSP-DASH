@@ -6,12 +6,15 @@
 #include <stdint.h>
 enum BtnActionId {
   BA_NONE = 0, BA_NEXT_PAGE, BA_PREV_PAGE, BA_NEXT_GAUGE, BA_GOTO_PAGE, BA_DIM, BA_BRIGHT, BA_COLOR,
-  BA_RACE, BA_CLEAR_WARNING, BA_LOG_MARK, BA_SHOW_IP, BA_OLED_NEXT, BA_OUT_TOGGLE, BA_ECU_MAP, BA_COUNT   // new actions go before BA_COUNT, never in between
+  BA_RACE, BA_CLEAR_WARNING, BA_LOG_MARK, BA_SHOW_IP, BA_OLED_NEXT, BA_OUT_TOGGLE, BA_ECU_MAP,
+  BA_LOG_TOGGLE, BA_DEBUG_TOGGLE,   // screens 257 / hub 86: the screens with an SD card start or stop logging
+  BA_COUNT   // new actions go before BA_COUNT, never in between
 };
 // Names for the pop-up and the page (index = BtnActionId).
 static const char *const BA_NAMES[BA_COUNT] = {
   "Nothing", "Next page", "Previous page", "Next gauge (choose screen)", "Go to page", "Dim all", "Brighten all",
-  "Color scheme", "Race mode", "Clear warning", "Log marker", "Board info (IP, build)", "OLED next page", "Toggle output", "ECU map (next)"
+  "Color scheme", "Race mode", "Clear warning", "Log marker", "Board info (IP, build)", "OLED next page", "Toggle output", "ECU map (next)",
+  "Logging on/off", "Debug log on/off"
 };
 typedef struct { uint8_t action; uint8_t param; } BtnBinding;   // param: page number (Go to page / Race mode) or colour preset (255 = cycle)
 // Before hub 53 the two page buttons had a 3 x 6 table of bindings (left / right / both, press / held 1-10 s), saved in

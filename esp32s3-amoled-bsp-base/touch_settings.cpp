@@ -8,6 +8,8 @@
 #include "lcd_perf.h"
 #include "gauge_app.h"
 #include "espnow_link.h"
+#include "sd_logging.h"
+#include "sd_storage.h"
 
 static TouchCfg s_cfg;
 
@@ -18,6 +20,7 @@ void touch_settings_load(void) {
   p.end();
   touch_cfg_clean(&s_cfg);
   g_touch_on = s_cfg.on;
+  { Preferences d; d.begin("disp", true); g_gps_dot_on = d.getBool("gpsdot", false); d.end(); }
   int r = rotation_saved();
   if (r != ROT_DEFAULT) lcd_set_rotation(r);
 }
@@ -40,12 +43,23 @@ void rotation_set(int rot) {
   lcd_set_rotation(rot_pick(rot, BOARD_LCD_ROTATE));
 }
 
+void gps_dot_set(bool on) {
+  Preferences p; p.begin("disp", false); p.putBool("gpsdot", on); p.end();
+  g_gps_dot_on = on;
+}
+void log_switch_popup(int which) {
+  if (!sd_storage_is_mounted()) return;   // only the screens with a card log
+  bool on = which ? sd_logging_debug(-1) : sd_logging_manual(-1);
+  gauge_app_popup(which ? (on ? "Debug log ON" : "Debug log OFF") : (on ? "Logging ON" : "Logging OFF"));
+}
+
 void touch_settings_loop(void) {
   int g = g_touch_gesture;
   if (!g) return;
   g_touch_gesture = 0;
+  if (g == TG_LOG_TAPS) { if (sd_storage_is_mounted()) log_switch_popup(0); else gauge_app_popup("No SD card: no logging here"); return; }
+  if (g == TG_DEBUG_TAPS) { if (sd_storage_is_mounted()) log_switch_popup(1); else gauge_app_popup("No SD card: no logging here"); return; }
   if (!s_cfg.on || g <= TG_NONE || g >= TG_COUNT) return;
-  if (g == TG_TAP && gauge_app_alert_showing()) return;   // that tap dismissed the warning: nothing more
   int a = s_cfg.act[g], prm = s_cfg.param[g];
   if (a == BA_NONE) return;
   if (touch_action_local(a)) {
@@ -53,6 +67,8 @@ void touch_settings_loop(void) {
     else if (a == BA_PREV_PAGE) g_page_nav_delta = -1;
     else if (a == BA_GOTO_PAGE) g_requested_page = (prm >= 1 ? prm : 1) - 1;
     else if (a == BA_CLEAR_WARNING) g_alert_ack_req = 1;
+    else if (a == BA_LOG_TOGGLE) log_switch_popup(0);
+    else if (a == BA_DEBUG_TOGGLE) log_switch_popup(1);
     return;
   }
   if (!espnow_link_hub_heard()) { gauge_app_popup("No hub: touch action not sent"); return; }

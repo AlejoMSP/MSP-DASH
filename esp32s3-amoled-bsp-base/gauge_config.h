@@ -55,6 +55,7 @@ typedef enum {
   SIG_GLONG,       // longitudinal G: + = accelerating, - = braking
   SIG_GVERT,       // vertical G, 0 at rest (gravity removed by the zeroing)
   SIG_YAW,         // yaw rate, degrees per second, + = turning left
+  SIG_GPS_FIX,     // GPS lock (hub 86): 1 = a fix, 0 = searching; the screens' lock dot and a gauge field
   SIG_COUNT
 } SignalId;
 

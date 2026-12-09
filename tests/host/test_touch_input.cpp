@@ -54,6 +54,31 @@ int main() {
   CHECK(rot_pick(ROT_DEFAULT, 3) == 3 && rot_pick(0, 3) == 0 && rot_pick(2, 0) == 2 && rot_pick(9, 1) == 1, "saved turn wins, else the board's");
   CHECK(rot_degrees(1) == 90 && rot_degrees(3) == 270, "degrees");
   CHECK(sizeof(TouchActPacket) == 8 && TOUCH_MAGIC != HELLO_MAGIC && TOUCH_MAGIC != PKT_MAGIC && TOUCH_MAGIC != LINK_CMD_MAGIC, "MST1 packet: 8 bytes, its own magic");
+  // tap zones for logging (screens 257)
+  { TgTaps t = {}; uint32_t now = 1000; int top = 50, mid = 233, bot = 420;
+    CHECK(tg_zone(top, 466) == 1 && tg_zone(mid, 466) == 2 && tg_zone(bot, 466) == 3, "thirds: top, middle, bottom");
+    CHECK(tg_taps_feed(&t, TG_TAP, top, 466, now) == TG_NONE, "first tap on top: held back");
+    CHECK(tg_taps_feed(&t, TG_TAP, top, 466, now + 250) == TG_LOG_TAPS, "second within 0.4 s: logging on/off");
+    CHECK(tg_taps_feed(&t, TG_NONE, 0, 466, now + 1000) == TG_NONE, "nothing left over afterwards");
+    now = 5000;
+    tg_taps_feed(&t, TG_TAP, bot, 466, now); tg_taps_feed(&t, TG_TAP, bot, 466, now + 200);
+    CHECK(tg_taps_feed(&t, TG_TAP, bot, 466, now + 400) == TG_DEBUG_TAPS, "three taps on the bottom: the debug log");
+    now = 9000;
+    CHECK(tg_taps_feed(&t, TG_TAP, mid, 466, now) == TG_NONE && tg_taps_feed(&t, TG_NONE, 0, 466, now + 200) == TG_NONE,
+          "a single tap waits ...");
+    CHECK(tg_taps_feed(&t, TG_NONE, 0, 466, now + 450) == TG_TAP, "... then is a tap (its action still runs)");
+    now = 12000;
+    tg_taps_feed(&t, TG_TAP, top, 466, now);
+    CHECK(tg_taps_feed(&t, TG_TAP, top, 466, now + 600) == TG_NONE, "two taps too far apart: no logging switch");
+    tg_taps_feed(&t, TG_NONE, 0, 466, now + 1100);
+    now = 15000;
+    tg_taps_feed(&t, TG_TAP, bot, 466, now); tg_taps_feed(&t, TG_TAP, bot, 466, now + 200);
+    CHECK(tg_taps_feed(&t, TG_NONE, 0, 466, now + 700) == TG_NONE, "two taps on the bottom (needs three): nothing, and no stray tap");
+    now = 20000;
+    tg_taps_feed(&t, TG_TAP, top, 466, now);
+    CHECK(tg_taps_feed(&t, TG_TAP, bot, 466, now + 150) == TG_NONE, "top then bottom: not two taps in one place");
+    CHECK(tg_taps_feed(&t, TG_LEFT, 0, 466, now + 200) == TG_LEFT, "a swipe passes straight through");
+    CHECK(touch_action_local(BA_LOG_TOGGLE) && touch_action_local(BA_DEBUG_TOGGLE) && touch_action_ok(BA_LOG_TOGGLE), "logging actions: this screen's own"); }
   printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }
