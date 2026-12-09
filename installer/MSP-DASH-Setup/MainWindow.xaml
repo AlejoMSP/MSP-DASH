@@ -118,7 +118,7 @@
                   <TextBlock Text="Stock gauge driver" FontFamily="{StaticResource Head}" FontSize="17" Foreground="{StaticResource Cyan}" Margin="0,0,0,6"/>
                   <RadioButton x:Name="GNone" GroupName="g" IsChecked="True" Content="None"/>
                   <RadioButton x:Name="GS3" GroupName="g" Content="ESP32-S3 Super Mini"/>
-                  <RadioButton x:Name="GZero" GroupName="g" Content="Waveshare ESP32-S3-Zero  (not yet tested)"/>
+                  <RadioButton x:Name="GZero" GroupName="g" Content="Waveshare ESP32-S3-Zero"/>
                   <RadioButton x:Name="GDevkit" GroupName="g" Content="ESP32 DevKitC"/>
                 </StackPanel>
               </Grid>

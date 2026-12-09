@@ -131,7 +131,9 @@ One Zero runs both gauges. Its edge pads, wired to the two DRV8833 boards:
 | GPIO 5, 6 | board 1: IN3, IN4 | tach coil B |
 | GPIO 7, 8 | board 2: IN1, IN2 | speedo coil A |
 | GPIO 9, 10 | board 2: IN3, IN4 | speedo coil B |
+| 5V | both VCC (VM) | coil power |
 | GND | both GND | |
+| (EN jumper) | both: jumper ON | ties EN / nSLEEP high: the driver is awake. Boards without the jumper: 3V3 to EEP / nSLEEP |
 
 Status on its own RGB LED, dimmed: green with the same blinks as the Super Mini's light, blue during an update. Factory
 reset on its BOOT button (same press, let go, press again). No extra parts. First flash: hold BOOT, plug in the USB-C,
@@ -143,7 +145,7 @@ cls
 .\tools\build-aircore.ps1 -Zero -Upload               # after that, through the hub
 ```
 
-Not yet tested on a real Zero.
+Tested on a real Zero (2026-12-08): both gauges working.
 
 ## Updating over the air (aircore 13 and hub 77 on)
 
