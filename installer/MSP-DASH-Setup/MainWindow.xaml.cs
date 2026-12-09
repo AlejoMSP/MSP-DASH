@@ -51,6 +51,7 @@ namespace MspDashSetup
             if (Environment.GetCommandLineArgs().Any(a => a.Equals("-Flash", StringComparison.OrdinalIgnoreCase)) && saved != null && Directory.Exists(saved))
             { _flashMode = true; ShowPage(6); }
             else ShowPage(0);
+            Loaded += async (s, e) => await CheckSelfUpdate();
         }
 
         // ---- frame ----

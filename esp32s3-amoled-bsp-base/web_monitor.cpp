@@ -1748,7 +1748,17 @@ void web_monitor_factory_reset(void) {
 
 // ---- updates from GitHub (fw_update.h): only on the home network, never on the hub's own network in the car ----
 static FwWant s_fwFiles[] = { { "screens", BOARD_FW_NAME, {}, 0 } };   // this board's file only (board.h)
-static bool fw_online() { return WiFi.status() == WL_CONNECTED && s_homeSsid.length() && WiFi.SSID() == s_homeSsid; }
+// Asked of the WiFi driver at most once a second (screens 256): asked every loop (252-255) it took CPU time and WiFi
+// locks away from the display, and the needle and text tore.
+static bool fw_online() {
+  static uint32_t lastMs = 0; static bool online = false;
+  uint32_t now = millis();
+  if (!lastMs || now - lastMs >= 1000) {
+    lastMs = now ? now : 1;
+    online = WiFi.status() == WL_CONNECTED && s_homeSsid.length() && WiFi.SSID() == s_homeSsid;
+  }
+  return online;
+}
 
 void web_monitor_init(void) {
   fw_update_setup(s_fwFiles, 1, 0, FW_BUILD_NUMBER);

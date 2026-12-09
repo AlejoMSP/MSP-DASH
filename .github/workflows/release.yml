@@ -17,28 +17,16 @@ permissions:
   contents: write
 
 jobs:
-  setup-exe:   # the Windows installer, attached to the release
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-      - run: dotnet build installer/MSP-DASH-Setup/MSP-DASH-Setup.csproj -c Release -o out
-      - uses: actions/upload-artifact@v6
-        with:
-          name: setup-exe
-          path: out/MSP-DASH-Setup.exe
-
-  release:
-    needs: setup-exe
+  name:   # the release's name (publish only): the setup exe is stamped with it, so it knows when a newer one is out
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      ARDUINO_DIRECTORIES_USER: ${{ github.workspace }}/.arduino
+    outputs:
+      tag: ${{ steps.name.outputs.tag }}
+      prev: ${{ steps.name.outputs.prev }}
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0   # every commit and tag: the notes list the commits since the previous release
-
-      - name: Release name (publish only)
+          fetch-depth: 0
+      - name: Release name
         id: name
         if: inputs.publish
         run: |
@@ -48,6 +36,28 @@ jobs:
           prev=$(git tag -l '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' --sort=-creatordate | head -1)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "prev=$prev" >> "$GITHUB_OUTPUT"
           echo "Release $tag (previous: ${prev:-none})"
+
+  setup-exe:   # the Windows installer, attached to the release
+    needs: name
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: dotnet build installer/MSP-DASH-Setup/MSP-DASH-Setup.csproj -c Release -o out "-p:InformationalVersion=${{ needs.name.outputs.tag || 'dev' }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: setup-exe
+          path: out/MSP-DASH-Setup.exe
+
+  release:
+    needs: [name, setup-exe]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ARDUINO_DIRECTORIES_USER: ${{ github.workspace }}/.arduino
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # every commit and tag: the notes list the commits since the previous release
 
       - name: arduino-cli
         run: |
@@ -70,7 +80,7 @@ jobs:
           cp lvgl-config/lv_conf.h "$ARDUINO_DIRECTORIES_USER/libraries/lv_conf.h"
 
       - name: Build
-        run: bash tools/release-build.sh "${{ steps.name.outputs.tag || 'dev' }}"
+        run: bash tools/release-build.sh "${{ needs.name.outputs.tag || 'dev' }}"
 
       - name: Keep the files (every run)
         uses: actions/upload-artifact@v6
@@ -87,8 +97,8 @@ jobs:
         if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.name.outputs.tag }}
-          PREV: ${{ steps.name.outputs.prev }}
+          TAG: ${{ needs.name.outputs.tag }}
+          PREV: ${{ needs.name.outputs.prev }}
         run: |
           python3 tools/release-notes.py "$GITHUB_REPOSITORY" "$TAG" "$PREV" dist/manifest.json > notes.md
           cat notes.md

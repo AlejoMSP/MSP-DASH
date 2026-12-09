@@ -55,6 +55,14 @@
             <TextBlock Text="MSP-DASH" FontFamily="{StaticResource Head}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Cyan}"/>
             <TextBlock Text="  SETUP" FontFamily="{StaticResource Head}" FontSize="15" Foreground="{StaticResource Dim}"/>
           </StackPanel>
+          <!-- a newer setup on GitHub: shown after the check at start-up, installed only on a click -->
+          <Border x:Name="UpdBar" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="6"
+                  Background="#33FFB020" BorderBrush="#AAFFB020" BorderThickness="1" Padding="12,3">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="UpdText" VerticalAlignment="Center" Foreground="{StaticResource Amber}" FontSize="13"/>
+              <Button x:Name="UpdBtn" Content="Update" Padding="12,2" Margin="12,0,0,0" FontSize="13" Click="SelfUpdateClick"/>
+            </StackPanel>
+          </Border>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,10,0">
             <Button Content="&#x2014;" Padding="14,4" Click="MinClick" ToolTip="Minimize"/>
             <Button Content="&#x2715;" Padding="14,4" Click="CloseClick" ToolTip="Close"/>
@@ -194,6 +202,10 @@
                   <TextBlock Text="What" FontFamily="{StaticResource Head}" FontSize="16" Foreground="{StaticResource Cyan}"/>
                   <RadioButton x:Name="FBuild" GroupName="what" IsChecked="True" Content="Build from my copy (with my WiFi, a few minutes)" Checked="FlashModeChanged"/>
                   <RadioButton x:Name="FRelease" GroupName="what" Content="Latest release (no build, no WiFi inside)" Checked="FlashModeChanged"/>
+                  <StackPanel x:Name="FBehindRow" Orientation="Horizontal" Margin="0,6,0,0" Visibility="Collapsed">
+                    <TextBlock x:Name="FBehind" Style="{StaticResource Note}" Foreground="{StaticResource Amber}" VerticalAlignment="Center" MaxWidth="240"/>
+                    <Button x:Name="FBehindBtn" Content="Update my copy" Padding="10,2" FontSize="13" Click="PullClick"/>
+                  </StackPanel>
                 </StackPanel>
               </Grid>
               <Grid Grid.Row="2">

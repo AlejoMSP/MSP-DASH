@@ -12,6 +12,8 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
+    <!-- the release this exe belongs to (release.yml sets it to the date tag); "dev" for any other build: never offers updates -->
+    <InformationalVersion>dev</InformationalVersion>
     <Product>MSP-DASH Setup</Product>
     <Company>AlejoMSP</Company>
     <Copyright>Copyright (c) 2026 AlejoMSP, MIT license</Copyright>

@@ -96,6 +96,7 @@ namespace MspDashSetup
             var b = BoardOf((FBoard.SelectedItem as ComboBoxItem)?.Tag as string);
             FUsbHint.Text = b?.Hint ?? "";
             if (!usb && _found.Count == 0 && _page == 6 && !_finding) _ = Discover();
+            if (FBuild.IsChecked == true && _page == 6) _ = CheckBehind(); else FBehindRow.Visibility = Visibility.Collapsed;
         }
         void PortsRefreshClick(object s, RoutedEventArgs e) => RefreshPorts();
         void RefreshPorts()
