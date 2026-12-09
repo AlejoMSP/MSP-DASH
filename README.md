@@ -37,6 +37,11 @@ Current builds: **screens 255**, **hub 84**. Screens: the Waveshare AMOLED 1.43 
 
 ![OLED pages](tools/icons/oled_pages_preview.png)
 
+## Plans and open work
+
+What is being worked on, waiting for a test or planned is in [Issues](https://github.com/AlejoMSP/MSP-DASH/issues):
+labels `needs-test`, `hardware`, `software`, `docs`, `future`, `on-hold`. Tested something? Say so on its issue.
+
 ## What you need
 
 The exact boards (which ESP32 for which job) and every part with a buy link: **[docs/HARDWARE.md](docs/HARDWARE.md)**.
