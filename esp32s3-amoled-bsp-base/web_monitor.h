@@ -4,6 +4,7 @@
 #define WEB_MONITOR_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,6 +28,12 @@ void web_monitor_factory_reset(void);      // erase every setting and restart (k
 // this sees every ID on the bus regardless of whether we know how to
 // parse it.
 void web_monitor_track_can_frame(uint32_t id, uint8_t *data, uint8_t dlc);
+
+// Parses, applies live and saves a gauge-config JSON body from any source other than the web editor's own POST -
+// a config pushed from the hub over ESP-NOW (config_chunk.h), already reassembled and CRC-checked by the caller.
+// Same validation and save path the editor uses. Returns true on success; on failure, fills errMsg (if given)
+// with a short reason, same wording the editor's own page would show.
+bool web_monitor_apply_config_json(const char *body, size_t total, char *errMsg, size_t errMsgLen);
 
 #ifdef __cplusplus
 }

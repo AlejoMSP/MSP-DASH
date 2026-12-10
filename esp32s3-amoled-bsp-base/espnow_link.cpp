@@ -24,6 +24,7 @@
 #include "lcd_perf.h"
 
 #include "link_packets.h"   // HelloPacket, HELLO_MAGIC, HELLO_MS
+#include "config_chunk.h"   // CfgPushPacket/CfgAckPacket: a gauge config pushed from the hub (screens 260)
 #include "link_pair.h"      // listen to one hub only
 #include "cpu_load.h"       // busy % per core, for the hello's stats
 #include "lcd_perf.h"
@@ -52,6 +53,17 @@ static volatile uint32_t s_rxCount = 0;
 static uint32_t s_lastRxMs = 0;
 static bool s_everRx = false, s_rxLive = false;
 static uint8_t s_peer[6];
+
+// A config pushed from the hub (config_chunk.h): onRecv only stages the latest chunk packet addressed to this
+// screen (one slot, like s_rx above) - a chunk overwritten here before espnow_link_loop() reads it is exactly
+// like a chunk lost over the air, which the mask/retry scheme already has to tolerate, so losing one here changes
+// nothing about correctness. The actual reassembly, CRC check and apply all happen in espnow_link_loop(), never in
+// the radio callback, since applying a config parses JSON and writes flash - too slow to do with interrupts tied up.
+static CfgPushPacket s_cfgPkt;
+static volatile bool s_cfgPktNew = false;
+static CfgRecvState s_cfgRecv;
+static uint8_t *s_cfgBuf = NULL;
+static uint32_t s_cfgBufCap = 0;   // bytes s_cfgBuf can hold; grown (never shrunk) as bigger configs arrive
 
 static const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
@@ -219,6 +231,18 @@ static void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len
     if (!ok) return;   // not our hub (or not paired yet and not a data packet)
   }
   if (handleCmd(data, len)) return;
+  if (len >= (int)sizeof(CfgPushPacket) && ((const CfgPushPacket *)data)->magic == CFG_PUSH_MAGIC) {
+    const CfgPushPacket *pkt = (const CfgPushPacket *)data;
+    char nm[ESPNOW_NAME_LEN + 1]; espnow_link_name(nm);
+    char tgt[21]; memcpy(tgt, pkt->target, 21); tgt[20] = 0;
+    if (strcasecmp(nm, tgt) == 0) {   // every other screen's copy of the same broadcast chunk is ignored here
+      portENTER_CRITICAL(&s_mux);
+      memcpy(&s_cfgPkt, pkt, sizeof(s_cfgPkt));
+      s_cfgPktNew = true;
+      portEXIT_CRITICAL(&s_mux);
+    }
+    return;
+  }
   if (len >= HUBNET_MIN_LEN && ((const HubNetPacket *)data)->magic == HUBNET_MAGIC) {   // the hub's own network
     portENTER_CRITICAL(&s_mux); memset(&s_hubNetRx, 0, sizeof s_hubNetRx);   // an older hub sends no address: stays 0
     memcpy(&s_hubNetRx, data, len < (int)sizeof s_hubNetRx ? len : sizeof s_hubNetRx); s_hubNetNew = true; portEXIT_CRITICAL(&s_mux);
@@ -294,6 +318,50 @@ static void clearAll(void) {   // back to "--", as when CAN has gone quiet
   g_flag_seen = 0;
 }
 
+// Sends this screen's current config-transfer status back to the hub. Broadcast, like every other packet here;
+// the hub matches it by name the same way it already matches HelloPacket.
+static void cfgSendAck(uint8_t status) {
+  CfgAckPacket a = {};
+  a.magic = CFG_ACK_MAGIC;
+  char nm[ESPNOW_NAME_LEN + 1]; espnow_link_name(nm); memcpy(a.name, nm, ESPNOW_NAME_LEN);
+  a.crc32 = s_cfgRecv.crc32;
+  a.chunkTotal = s_cfgRecv.chunkTotal;
+  a.status = status;
+  memcpy(a.mask, s_cfgRecv.mask, sizeof(a.mask));
+  esp_now_send(BCAST, (const uint8_t *)&a, sizeof(a));
+}
+
+// Runs in espnow_link_loop() (normal task context), never in the radio callback: a new transfer's first chunk can
+// mean allocating a PSRAM buffer, and a finished one means parsing JSON and writing flash - both too slow for a
+// callback with interrupts tied up, and heap_caps_malloc itself should never run inside the portENTER_CRITICAL
+// sections this file otherwise uses to hand data from the radio callback to here.
+static void cfgChunkProcess(const CfgPushPacket *pkt) {
+  int r = cfg_recv_begin(&s_cfgRecv, pkt);
+  if (r == -1) {   // a different, still-incomplete transfer was in progress: the newest push wins
+    cfg_recv_reset(&s_cfgRecv);
+    r = cfg_recv_begin(&s_cfgRecv, pkt);
+  }
+  if (r == 0) { cfgSendAck(CFG_ACK_TOO_BIG); return; }   // past this file's chunk cap: never starts collecting
+
+  if (s_cfgBufCap < s_cfgRecv.totalLen) {
+    uint8_t *nb = (uint8_t *)heap_caps_malloc(s_cfgRecv.totalLen, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!nb) nb = (uint8_t *)malloc(s_cfgRecv.totalLen);   // PSRAM absent/exhausted: internal RAM rather than fail outright
+    if (!nb) { cfgSendAck(CFG_ACK_TOO_BIG); return; }      // genuinely out of memory: closest status this packet has
+    if (s_cfgBuf) free(s_cfgBuf);
+    s_cfgBuf = nb; s_cfgBufCap = s_cfgRecv.totalLen;
+  }
+
+  bool done = cfg_recv_apply(&s_cfgRecv, s_cfgBuf, pkt);
+  if (!done) { cfgSendAck(CFG_ACK_RECEIVING); return; }   // progress ack: lets the hub resend just what is missing
+
+  if (!cfg_recv_verify(&s_cfgRecv, s_cfgBuf)) { cfgSendAck(CFG_ACK_BAD_CRC); return; }
+  char err[96];
+  bool ok = web_monitor_apply_config_json((const char *)s_cfgBuf, s_cfgRecv.totalLen, err, sizeof(err));
+  if (ok) RT_LOG("Config pushed from the hub applied (%u bytes)\n", (unsigned)s_cfgRecv.totalLen);
+  else RT_LOG("Config pushed from the hub rejected: %s\n", err);
+  cfgSendAck(ok ? CFG_ACK_APPLIED : CFG_ACK_REJECTED);
+}
+
 void espnow_link_init(void) {
   espnow_link_is_remote();   // loads the role
   cpu_load_begin();          // idle counters per core (hello stats)
@@ -345,6 +413,13 @@ void espnow_link_loop(void) {
   }
   if (!s_up) return;
   custom_slots_loop();
+  if (s_cfgPktNew) {
+    CfgPushPacket pkt;
+    portENTER_CRITICAL(&s_mux);
+    pkt = s_cfgPkt; s_cfgPktNew = false;
+    portEXIT_CRITICAL(&s_mux);
+    cfgChunkProcess(&pkt);
+  }
   uint32_t now = millis();
   if (now - s_ppsWindowMs >= 1000) {
     if (s_remote) { s_pps = s_rxCount - s_ppsCount; s_ppsCount = s_rxCount; }

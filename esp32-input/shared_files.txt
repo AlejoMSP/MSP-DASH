@@ -4,6 +4,7 @@ can_parsing.h
 can_flags.h
 gauge_config.h
 link_packets.h
+config_chunk.h
 simulator.h
 simulator.cpp
 custom_slots.h

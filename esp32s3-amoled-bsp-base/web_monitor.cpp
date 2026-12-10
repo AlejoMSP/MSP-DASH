@@ -91,8 +91,11 @@ static unsigned long s_rebootAtMs = 0;   // when the /reboot request asked the b
 struct SaveResult { bool ok; char msg[128]; };
 static SaveResult s_displaySave = { true, "" };
 
-static void applyConfigBody(const char *body, size_t total) {
-  SaveResult &res = s_displaySave;
+// The actual parse/apply/save pipeline, shared by the web editor's POST handler (res = &s_displaySave, read back
+// by the page's own GET right after) and web_monitor_apply_config_json() (a config pushed from the hub over
+// ESP-NOW, config_chunk.h: res is the caller's own, local SaveResult - no other caller touches s_displaySave).
+static void applyConfigBodyTo(SaveResult *resPtr, const char *body, size_t total) {
+  SaveResult &res = *resPtr;
   res.ok = false;
   RT_LOG("Display config POST: %u bytes\n", (unsigned)total);
   if (total >= CONFIG_POST_MAX) {
@@ -119,6 +122,18 @@ static void applyConfigBody(const char *body, size_t total) {
     snprintf(res.msg, sizeof(res.msg), "NOT saved to flash: %s. The change is active until the next reboot.", gauge_config_last_error());
     RT_LOG("%s\n", res.msg);
   }
+}
+
+static void applyConfigBody(const char *body, size_t total) { applyConfigBodyTo(&s_displaySave, body, total); }
+
+// Public entry point for a config that arrived some way other than the web editor's own POST - right now that's
+// just a hub push over ESP-NOW (config_chunk.h / espnow_link.cpp), reassembled and CRC-checked before this is
+// ever called. Same pipeline, same validation, same gauge_config_save(); errMsg gets a short reason on failure.
+bool web_monitor_apply_config_json(const char *body, size_t total, char *errMsg, size_t errMsgLen) {
+  SaveResult res;
+  applyConfigBodyTo(&res, body, total);
+  if (!res.ok && errMsg && errMsgLen) strlcpy(errMsg, res.msg, errMsgLen);
+  return res.ok;
 }
 
 #define SD_MOUNT_POINT "/sd_card"

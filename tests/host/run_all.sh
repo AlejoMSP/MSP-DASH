@@ -63,6 +63,7 @@ ctest test_settings_backup "" "${CXX[@]}" -I"$S" test_settings_backup.cpp
 ctest test_shift_light     "" "${CXX[@]}" -I"$H" -I"$S" test_shift_light.cpp
 ctest test_speed_sensors   "" "${CXX[@]}" -I"$H" -I"$S" test_speed_sensors.cpp   # gps_time.h lives in the screen folder (copied next to the hub only at build time)
 ctest test_game_data       "" "${CXX[@]}" -I"$H" test_game_data.cpp
+ctest test_config_chunk    "" "${CXX[@]}" -I"$S" test_config_chunk.cpp
 
 echo "== C tests (no libraries)"
 ctest test_can_flags       "$ROOT/docs/rusefi.dbc" "${CC[@]}" -I"$S" test_can_flags.c

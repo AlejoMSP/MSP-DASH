@@ -34,6 +34,7 @@
 #include "gauge_config.h"   // copied in at compile time (see PREREQUISITES.md)
 #include "gauge_app.h"
 #include "link_packets.h"   // copied in at compile time: same packets as the screens
+#include "config_chunk.h"   // copied in at compile time: pushes a gauge config to one screen (hub 88 / screens 260)
 #include "web_monitor.h"   // raw CAN tracker, used by the /can page
 #include "gps_time.h"       // copied in: GPS date/time, the MST1 packet
 #include "speed_sensors.h" // the GPS reader (host-tested)
@@ -63,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 87
+#define INPUT_BUILD 88
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -375,8 +376,16 @@ static void touchIn(const uint8_t *mac, const TouchActPacket *t) {
   portEXIT_CRITICAL(&s_scrMux);
   if (run && t->action < BA_COUNT && t->action != BA_NEXT_GAUGE) { s_touchParam = t->param; s_touchAct = t->action; }
 }
+// The screen's running status on the config push currently (or most recently) in flight (config_chunk.h / hub 88).
+// The hub pushes one config at a time and waits for it (hub_push_config below), so one shared slot is enough -
+// there is never a second push running concurrently to mix its ack up with this one.
+static volatile CfgAckPacket s_cfgAckRx;
+static volatile bool s_cfgAckNew = false;
 static void onEspNowRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
   if (len >= (int)sizeof(TouchActPacket) && ((const TouchActPacket *)data)->magic == TOUCH_MAGIC) { touchIn(info->src_addr, (const TouchActPacket *)data); return; }
+  if (len >= (int)sizeof(CfgAckPacket) && ((const CfgAckPacket *)data)->magic == CFG_ACK_MAGIC) {
+    memcpy((void *)&s_cfgAckRx, data, sizeof(s_cfgAckRx)); s_cfgAckNew = true; return;
+  }
   if (len >= (int)offsetof(AcOtaAck, msg) && ((const AcOtaAck *)data)->magic == AC_OTA_ACK_MAGIC) {   // gauge board update answers
     memset((void *)&s_acOtaAck, 0, sizeof s_acOtaAck); memcpy((void *)&s_acOtaAck, data, len < (int)sizeof s_acOtaAck ? len : sizeof s_acOtaAck);
     s_acOtaAckN++;
@@ -467,6 +476,60 @@ static void sendCmd(uint8_t cmd, int16_t value, const char *target) {
   RT_LOG("sent: %s\n", s_last);   // runtime: off unless SERIAL_STREAM (can_parsing.h defines RT_LOG)
 }
 
+// ---- pushing a gauge config to one screen over ESP-NOW (config_chunk.h, hub 88) ----
+// Blocking, like /restore and /aircore/update above: this is an admin action a person triggers and waits on, not
+// something running every loop, so there is nothing wrong with tying up this one request's handler for a couple
+// of seconds while the chunks go out and the screen's ack comes back.
+static void cfgSendChunk(const uint8_t *buf, uint32_t totalLen, int idx, const char *target) {
+  CfgPushPacket p{};
+  if (!cfg_chunk_build(buf, totalLen, idx, &p)) return;
+  strncpy(p.target, target, sizeof(p.target) - 1);
+  esp_now_send(BCAST, (const uint8_t *)&p, sizeof(p));
+}
+// Sends every chunk the hub has, once. idx < 0 with count 0 means "all of them".
+static void cfgSendAll(const uint8_t *buf, uint32_t totalLen, const char *target) {
+  int n = cfg_chunk_count(totalLen);
+  for (int i = 0; i < n; i++) { cfgSendChunk(buf, totalLen, i, target); delay(3); }   // a short gap: no flow control under this
+}
+static void cfgSendSome(const uint8_t *buf, uint32_t totalLen, const char *target, const int *idx, int count) {
+  for (int i = 0; i < count; i++) { cfgSendChunk(buf, totalLen, idx[i], target); delay(3); }
+}
+
+// Pushes json (totalLen bytes) to the screen named target. Returns true once that screen's ack says it parsed,
+// applied and saved it; statusMsg (if given) gets a short reason either way. Up to a few seconds: see the comment
+// above on why that is fine here.
+static bool hub_push_config(const char *target, const uint8_t *json, uint32_t totalLen, char *statusMsg, size_t statusMsgLen) {
+  int chunkTotal = cfg_chunk_count(totalLen);
+  if (chunkTotal <= 0 || chunkTotal > CFG_CHUNK_MAX_CHUNKS) {
+    if (statusMsg) snprintf(statusMsg, statusMsgLen, "Config is %u bytes - too large to push", (unsigned)totalLen);
+    return false;
+  }
+  s_cfgAckNew = false;
+  cfgSendAll(json, totalLen, target);
+
+  for (int round = 0; round < 6; round++) {
+    uint32_t waitStart = millis();
+    bool heardThisRound = false;
+    while (millis() - waitStart < 700) {
+      if (!s_cfgAckNew) { delay(20); continue; }
+      CfgAckPacket a; memcpy(&a, (const void *)&s_cfgAckRx, sizeof a); s_cfgAckNew = false;
+      if (strcasecmp(a.name, target)) continue;   // another screen's ack (or this one's for a different, older push)
+      heardThisRound = true;
+      if (a.status == CFG_ACK_APPLIED) { if (statusMsg) snprintf(statusMsg, statusMsgLen, "Applied on %s", target); return true; }
+      if (a.status == CFG_ACK_BAD_CRC) { if (statusMsg) snprintf(statusMsg, statusMsgLen, "%s: transfer did not check out (CRC); retrying", target); heardThisRound = false; break; }
+      if (a.status == CFG_ACK_TOO_BIG) { if (statusMsg) snprintf(statusMsg, statusMsgLen, "%s: rejected as too large", target); return false; }
+      if (a.status == CFG_ACK_REJECTED) { if (statusMsg) snprintf(statusMsg, statusMsgLen, "%s rejected the config (bad shape)", target); return false; }
+      // CFG_ACK_RECEIVING: resend exactly what its mask says is still missing, rather than the whole thing again.
+      int missing[CFG_CHUNK_MAX_CHUNKS];
+      int n = cfg_chunk_missing(a.mask, a.chunkTotal, missing, CFG_CHUNK_MAX_CHUNKS);
+      if (n > 0) cfgSendSome(json, totalLen, target, missing, n);
+      break;   // one ack read per round is enough; loop back to the round timer
+    }
+    if (!heardThisRound) cfgSendAll(json, totalLen, target);   // nothing at all this round: resend everything, not just guesses
+  }
+  if (statusMsg) snprintf(statusMsg, statusMsgLen, "%s did not confirm the config (not powered, out of range, or not paired with this hub)", target);
+  return false;
+}
 
 // ---- shift light (shift_light.h, Setup page): the screens light up left to right with RPM ----
 static ShiftCfg s_shift;
@@ -1542,6 +1605,20 @@ static void setupWeb() {
     if (server.arg("confirm") != "yes") { server.send(400, "text/plain", "Not confirmed"); return; }
     server.send(200, "text/plain", "Factory reset: every hub setting is erased and the hub restarts.");
     delay(500); hubFactoryReset();
+  });
+  // Pushes a gauge config (the same JSON the screen's own editor saves) to one screen, over ESP-NOW, in chunks
+  // with a CRC32 (config_chunk.h, hub 88). target = the screen's name (as on the Board status page); the body is
+  // the config JSON itself. Blocks for up to a few seconds while chunks go out and the screen's ack comes back -
+  // see hub_push_config()'s own comment on why that is fine for an action like this.
+  server.on("/push_config", HTTP_POST, []() {
+    String target = server.arg("target");
+    String body = server.arg("plain");
+    if (!target.length()) { server.send(400, "text/plain", "No target screen given"); return; }
+    if (!body.length()) { server.send(400, "text/plain", "Nothing received"); return; }
+    if (body.length() > 0xFFFFFFFFu - 256) { server.send(400, "text/plain", "Config far too large"); return; }   // totalLen is a uint32_t
+    char msg[96] = "";
+    bool ok = hub_push_config(target.c_str(), (const uint8_t *)body.c_str(), (uint32_t)body.length(), msg, sizeof(msg));
+    server.send(ok ? 200 : 502, "text/plain", msg[0] ? msg : (ok ? "OK" : "Failed"));
   });
   server.on("/boards", HTTP_GET, []() { server.send_P(200, "text/html", BOARDS_HTML, strlen_P(BOARDS_HTML)); });
   server.on("/boards.json", HTTP_GET, []() {   // every board's numbers: the hub's own, then each screen from its hello
