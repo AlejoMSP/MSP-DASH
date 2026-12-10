@@ -45,6 +45,7 @@ static bool fw_begin(HTTPClient &h, NetworkClientSecure &c, const char *url) {
 }
 // Read the manifest and fill every FwWant. true when it was read.
 static bool fw_read_manifest() {
+  { IPAddress ip; bool ok = WiFi.hostByName("github.com", ip); Serial.printf("Release: DNS github.com -> %s\n", ok ? ip.toString().c_str() : "failed"); }
   NetworkClientSecure c; HTTPClient h;
   if (!fw_begin(h, c, FW_MANIFEST_URL)) { fw_msg("Could not start the check"); return false; }
   int code = h.GET();
