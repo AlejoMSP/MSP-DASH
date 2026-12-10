@@ -91,6 +91,28 @@ expanders, optional ADS1115 analog expanders, two page buttons, dash dimmer and 
 - Bench simulator (`/simulator`) that drives every screen without the car.
 - One web app at the hub's address, with a side menu: Dashboard (status tiles, warning panel, key readings), Setup (brightness, clock, accelerometer, I2C devices), Screens (each screen's own pages, picked Left / Center / Right), OLED, Live and custom sensors, Buttons, Logging, Firmware, Simulator, Raw CAN, 433 MHz.
 
+## Game data
+
+The hub can read sim-racing telemetry over Wi-Fi and show it on the gauges like any other signal, for bench testing
+or sofa racing with no car connected. Turn it on from **Setup > Game data** (`/setup`): on/off, and the UDP port
+(default 5300). The F1 games' own default port, 20777, is always listened on as well, so both ports are open at once.
+
+Supported games:
+- **Forza Motorsport 7 / Forza Horizon 4 / Forza Horizon 5 / Forza Motorsport (2023)** - Xbox: Settings > HUD and
+  Gameplay > Data Out, turn it on, set the IP to the hub's address and the port to the one set on the Setup page.
+- **F1 23 / F1 24 / F1 25** - Settings > Telemetry Settings, turn UDP Telemetry on, set the IP to the hub's address;
+  the port can stay at its default, 20777.
+
+Only recognized while the game is actually racing (not in a menu or replay); a format is told apart by its packet
+size (Forza) or a header field (F1), never guessed. Filled in: RPM, speed, MAP (from Forza's boost gauge only),
+throttle, brake (a flag, pedal over 5%), fuel level, coolant temp (from F1's engine temperature only), lateral/
+accel-brake/vertical G (Forza only), the rev limiter flag, and a new **Gear** signal (N = 0, R = -1). If a real CAN
+frame for a signal is also coming in, CAN wins; game data for a signal is dropped after 1 second of silence. The
+Setup page's card shows which game is talking and how many packets per second.
+
+Known gaps in this first pass: F1's fuel percentage and G-forces are not read (they are in different UDP packets
+than the ones decoded here), so those two stay CAN/Forza-only for now.
+
 ## Getting started
 
 New PC setup (arduino-cli, ESP32 core 3.3.11, libraries, `lv_conf.h`): [PREREQUISITES.md](PREREQUISITES.md).

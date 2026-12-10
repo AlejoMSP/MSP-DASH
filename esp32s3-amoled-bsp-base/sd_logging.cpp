@@ -165,6 +165,7 @@ static const char *mlgUnits(int sig, int8_t *digits) {
     case SIG_CLOCK: *digits = 0; return "min";
     case SIG_GLAT: case SIG_GLONG: case SIG_GVERT: *digits = 2; return "g";
     case SIG_YAW: return "deg/s";
+    case SIG_GEAR: *digits = 0; return "";
   }
   if (sig >= SIG_FIRST_FLAG && sig < SIG_FIRST_FLAG + SIG_FLAG_COUNT) *digits = 0;   // on/off flags: 0 or 1
   else *digits = 2;                                                                   // custom slots

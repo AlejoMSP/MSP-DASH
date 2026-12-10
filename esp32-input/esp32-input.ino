@@ -19,6 +19,7 @@
 #include "hub_wifi.h"         // the hub's own Wi-Fi network for the car (Setup page)
 #include "shift_light.h"      // staged shift light across the screens (Setup page)
 #include "hub_buttons.h"      // every button: digital or on a resistor ladder, one action each (Buttons page)
+#include "game_data.h"        // sim-racing telemetry (Forza / F1): Hub Setup page "Game data" card, hub 87 on
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include <AsyncUDP.h>
@@ -62,7 +63,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 86
+#define INPUT_BUILD 87
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -78,9 +79,9 @@ static uint16_t s_seq = 0;
 static volatile uint32_t s_dataSent = 0;   // data packets sent to the screens
 
 // ---- the hub: CAN values (written by the decoder from can_parsing.h) and the data packet the screens read ----
-volatile float g_rpm, g_clt_f, g_boost_psi, g_afr, g_oilp_psi, g_oilt_f, g_fuelp_psi, g_flex_pct, g_tps, g_battv, g_egt_f, g_iat_f, g_ambt_f, g_hum_pct, g_fuel_pct, g_vss_mph, g_gps_mph, g_gps_sats, g_gps_fix;
+volatile float g_rpm, g_clt_f, g_boost_psi, g_afr, g_oilp_psi, g_oilt_f, g_fuelp_psi, g_flex_pct, g_tps, g_battv, g_egt_f, g_iat_f, g_ambt_f, g_hum_pct, g_fuel_pct, g_vss_mph, g_gps_mph, g_gps_sats, g_gps_fix, g_gear;
 volatile bool g_rpm_has_data, g_clt_has_data, g_boost_has_data, g_afr_has_data, g_oilp_has_data, g_oilt_has_data,
-              g_fuelp_has_data, g_flex_has_data, g_tps_has_data, g_battv_has_data, g_egt_has_data, g_iat_has_data, g_ambt_has_data, g_hum_has_data, g_fuel_has_data, g_vss_has_data, g_gps_has_data, g_sats_has_data, g_fix_has_data;
+              g_fuelp_has_data, g_flex_has_data, g_tps_has_data, g_battv_has_data, g_egt_has_data, g_iat_has_data, g_ambt_has_data, g_hum_has_data, g_fuel_has_data, g_vss_has_data, g_gps_has_data, g_sats_has_data, g_fix_has_data, g_gear_has_data;
 volatile uint16_t g_flag_bits, g_flag_seen;
 static volatile uint32_t s_seenMs[SIG_COUNT];
 #define STALE_MS 2000   // same as the screens: a signal not heard for 2 s shows "--"
@@ -93,6 +94,7 @@ static volatile uint32_t s_seenMs[SIG_COUNT];
 #define SRC_HUB_GPS  0xFFFF0006u   // GPS
 #define SRC_HUB_IMU  0xFFFF0007u   // MPU6050 accelerometer
 #define SRC_HUB_INPUT 0xFFFF0008u  // a configurable input (Inputs page)
+#define SRC_HUB_GAME  0xFFFF0009u  // sim-racing telemetry (game_data.h)
 static volatile uint32_t s_srcId[SIG_COUNT];
 // Called by the CAN decoder (can_parsing.h, can_flags.h) from the CAN task: the source is the frame being decoded.
 // The simulator calls it too (from loop()); its values are tagged as coming from the simulator.
@@ -178,6 +180,100 @@ static void slotsSendNames() {
   }
 }
 
+// ---- Game data (sim-racing telemetry: Forza "Data Out" and the F1 series, game_data.h does the byte parsing) ----
+// Hub Setup page "Game data" card: on/off, and the port Forza is told to send to (default 5300). The fixed F1
+// default port 20777 is always listened on too, alongside the configurable one, whenever this is on - both at once.
+#define GAME_DEFAULT_PORT 5300
+#define GAME_FIXED_PORT   20777
+#define GAME_SILENCE_MS   1000   // no recognized packet for this long: the status page shows "no game data"
+static bool s_gameOn = false;
+static uint16_t s_gamePort = GAME_DEFAULT_PORT;
+static AsyncUDP s_gameUdpCfg, s_gameUdpFixed;
+static volatile uint32_t s_gameLastMs = 0;       // last recognized game packet (either port)
+static volatile uint32_t s_gameRxCount = 0;      // recognized packets, total (for the pps window)
+static uint32_t s_gamePpsWindowMs = 0, s_gamePpsSeen = 0, s_gamePps = 0;
+static char s_gameName[16] = "";                 // "" = no game heard recently
+
+static void gameLoad() {
+  Preferences p; p.begin("game", true);
+  s_gameOn = p.getBool("on", false);
+  s_gamePort = p.getUShort("port", GAME_DEFAULT_PORT);
+  p.end();
+}
+static void gameSave() {
+  Preferences p; p.begin("game", false);
+  p.putBool("on", s_gameOn); p.putUShort("port", s_gamePort);
+  p.end();
+}
+
+// Writes the decoded signals into the same globals the CAN decoder uses, each one only if real CAN data for that
+// signal is not already fresh (CAN wins when both are live). Only while g.racing - never between races/menus.
+static void gameApply(const GameSignals &g) {
+  if (!g.racing) return;
+  uint32_t now = millis();
+#define GAME_CAN_FRESH(sig) (s_srcId[sig] < 0xFFFF0000u && s_seenMs[sig] && now - (s_seenMs[sig] & ~1u) < STALE_MS)
+#define GAME_TAKE(sig) (!GAME_CAN_FRESH(sig))
+#define GAME_MARK(sig) do { s_seenMs[sig] = now | 1; s_srcId[sig] = SRC_HUB_GAME; } while (0)
+  if (g.has_rpm && GAME_TAKE(SIG_RPM))   { g_rpm = g.rpm; GAME_MARK(SIG_RPM); }
+  if (g.has_vss && GAME_TAKE(SIG_VSS))   { g_vss_mph = g.vss_mph; GAME_MARK(SIG_VSS); }
+  if (g.has_map && GAME_TAKE(SIG_MAP))   { g_boost_psi = g.map_psi; GAME_MARK(SIG_MAP); }
+  if (g.has_tps && GAME_TAKE(SIG_TPS))   { g_tps = g.tps_pct; GAME_MARK(SIG_TPS); }
+  if (g.has_fuel && GAME_TAKE(SIG_FUEL)) { g_fuel_pct = g.fuel_pct; GAME_MARK(SIG_FUEL); }
+  if (g.has_clt && GAME_TAKE(SIG_CLT))   { g_clt_f = g.clt_f; GAME_MARK(SIG_CLT); }
+  if (g.has_gear && GAME_TAKE(SIG_GEAR)) { g_gear = (float)g.gear; GAME_MARK(SIG_GEAR); }
+  if (g.has_g) {
+    if (GAME_TAKE(SIG_GLAT))  { g_imu_val[0] = g.glat;  GAME_MARK(SIG_GLAT); }
+    if (GAME_TAKE(SIG_GLONG)) { g_imu_val[1] = g.glong; GAME_MARK(SIG_GLONG); }
+    if (GAME_TAKE(SIG_GVERT)) { g_imu_val[2] = g.gvert; GAME_MARK(SIG_GVERT); }
+  }
+  if (g.has_brake && GAME_TAKE(SIG_BRAKE)) {
+    uint16_t bit = (uint16_t)(1u << (SIG_BRAKE - SIG_FIRST_FLAG));
+    g_flag_bits = g.brake_on ? (g_flag_bits | bit) : (g_flag_bits & ~bit);
+    g_flag_seen |= bit;
+    GAME_MARK(SIG_BRAKE);
+  }
+  if (g.has_revlim && GAME_TAKE(SIG_REVLIM)) {
+    uint16_t bit = (uint16_t)(1u << (SIG_REVLIM - SIG_FIRST_FLAG));
+    g_flag_bits = g.revlim_on ? (g_flag_bits | bit) : (g_flag_bits & ~bit);
+    g_flag_seen |= bit;
+    GAME_MARK(SIG_REVLIM);
+  }
+#undef GAME_MARK
+#undef GAME_TAKE
+#undef GAME_CAN_FRESH
+}
+
+static void gameOnPacket(AsyncUDPPacket &p) {
+  GameSignals g;
+  if (!game_data_parse(p.data(), (int)p.length(), &g)) return;   // not a recognized format: ignore
+  s_gameLastMs = millis();
+  s_gameRxCount++;
+  strncpy(s_gameName, g.name, sizeof s_gameName - 1); s_gameName[sizeof s_gameName - 1] = 0;
+  gameApply(g);
+}
+
+// Starts or stops the two listeners to match s_gameOn (both ports at once - the configurable one and the fixed
+// F1 default - whenever game data is on). Safe to call again with nothing changed: AsyncUDP ignores a repeat close.
+static void gameApplyListeners() {
+  s_gameUdpCfg.close();
+  s_gameUdpFixed.close();
+  s_gameName[0] = 0; s_gamePps = 0;
+  if (!s_gameOn) return;
+  if (s_gameUdpCfg.listen(s_gamePort)) s_gameUdpCfg.onPacket(gameOnPacket);
+  if (s_gamePort != GAME_FIXED_PORT && s_gameUdpFixed.listen(GAME_FIXED_PORT)) s_gameUdpFixed.onPacket(gameOnPacket);
+}
+
+// Call from loop(): the pps window, and "no game data" once nothing recognized has arrived for a second.
+static void gameLoop() {
+  uint32_t now = millis();
+  if (now - s_gamePpsWindowMs >= 1000) {
+    s_gamePps = s_gameRxCount - s_gamePpsSeen;
+    s_gamePpsSeen = s_gameRxCount;
+    s_gamePpsWindowMs = now;
+  }
+  if (s_gameName[0] && now - s_gameLastMs > GAME_SILENCE_MS) { s_gameName[0] = 0; s_gamePps = 0; }
+}
+
 extern "C" float gauge_config_signal_value(SignalId sig) {
   if (gauge_signal_is_custom(sig)) return g_custom_val[sig - SIG_C1];
   switch (sig) {
@@ -188,6 +284,7 @@ extern "C" float gauge_config_signal_value(SignalId sig) {
     case SIG_AMBT: return g_ambt_f;  case SIG_HUM: return g_hum_pct;
     case SIG_FUEL: return g_fuel_pct;  case SIG_VSS: return g_vss_mph;
     case SIG_GPS_SPD: return g_gps_mph; case SIG_GPS_SATS: return g_gps_sats; case SIG_GPS_FIX: return g_gps_fix;
+    case SIG_GEAR: return g_gear;
     case SIG_GLAT: case SIG_GLONG: case SIG_GVERT: case SIG_YAW: return g_imu_val[sig - SIG_GLAT];
     default: return gauge_signal_is_flag(sig) ? (((g_flag_bits >> (sig - SIG_FIRST_FLAG)) & 1u) ? 1.0f : 0.0f) : 0.0f;
   }
@@ -1547,6 +1644,20 @@ static void setupWeb() {
     server.send(200, "text/plain", c.on ? "Shift light saved" : "Saved, shift light off");
   });
   server.on("/shift/test", HTTP_GET, []() { s_shiftTestMs = millis(); server.send(200, "text/plain", "Testing: watch the screens for 4 s"); });
+  server.on("/game.json", HTTP_GET, []() {
+    char t[160];
+    snprintf(t, sizeof t, "{\"on\":%s,\"port\":%u,\"fixed\":%u,\"name\":\"%s\",\"pps\":%u}",
+             s_gameOn ? "true" : "false", s_gamePort, GAME_FIXED_PORT, s_gameName, (unsigned)s_gamePps);
+    server.send(200, "application/json", t);
+  });
+  server.on("/game/set", HTTP_GET, []() {
+    bool on = server.arg("on") == "1";
+    int port = server.hasArg("port") ? server.arg("port").toInt() : s_gamePort;
+    if (port < 1 || port > 65535) { server.send(400, "text/plain", "Port must be 1 to 65535"); return; }
+    s_gameOn = on; s_gamePort = (uint16_t)port;
+    gameSave(); gameApplyListeners();
+    server.send(200, "text/plain", s_gameOn ? "Game data on" : "Game data off");
+  });
   server.on("/buttons/clear", HTTP_GET, []() {
     int i = server.arg("i").toInt();
     if (i < 0 || i >= HUB_BUTTONS) { server.send(400, "text/plain", "Bad button"); return; }
@@ -2012,6 +2123,8 @@ void setup() {
       }
     });
   }
+  gameLoad();   // game data (Hub Setup page): on/off and port, before opening its listeners
+  gameApplyListeners();
   if (!s_wifiUp) {
     WiFi.setAutoReconnect(false);
     WiFi.disconnect(false, false);
@@ -2145,6 +2258,7 @@ void loop() {
   static uint32_t lastKnob = 0;
   if (millis() - lastKnob >= 50) { lastKnob = millis(); readKnob(); }
   sim_loop();
+  gameLoop();
   { static uint32_t lastTime = 0;   // GPS date/time to the screens (log names and timestamps), every 10 s
     uint32_t u = gpsUtcNow();
     if (s_wifiUp && u && millis() - lastTime > 10000) {

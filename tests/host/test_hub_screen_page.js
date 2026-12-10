@@ -60,7 +60,7 @@ function page(search) {
   console.log("4. Setup page sections");
   { const h = require('./hub_page.js').hubPage('SETUP_HTML');
     const ids = [...h.matchAll(/<div class="card" id="(\w+)"/g)].map(m => m[1]);
-    check(ids.join(",") === "brightness,clock,accel,i2c,shift,speed,wifi,hub", "cards in order: brightness, clock, accelerometer, I2C, shift light, speed check, Wi-Fi, hub");
+    check(ids.join(",") === "brightness,clock,accel,i2c,shift,game,speed,wifi,hub", "cards in order: brightness, clock, accelerometer, I2C, shift light, game data, speed check, Wi-Fi, hub");
     check(/href="#wifi">Wi-Fi/.test(h) && /id="wfmode"/.test(h) && /id="wfssid"/.test(h) && /id="wfpass" type="password"/.test(h) && /wfSave\(1\)">Save and restart/.test(h), "Wi-Fi card: when it is on, name, hidden password, save and restart");
     check(/id="hmssid"/.test(h) && /id="hmpass" type="password"/.test(h) && /hmSave\(1,0\)">Clear/.test(h), "Wi-Fi card: home network name, hidden password, clear (back to wifi_config.h)");
     check(/href="#shift">Shift light/.test(h) && /id="shstart"/.test(h) && /id="shshift"/.test(h) && /id="shover"/.test(h) && /shTest\(\)/.test(h), "shift light card: on, start, shift, over-rev, test");

@@ -264,6 +264,7 @@ static void applyPacket(const LinkPacket *p) {
   PUT(SIG_GPS_SPD, g_gps_mph, g_gps_has_data)
   PUT(SIG_GPS_SATS, g_gps_sats, g_sats_has_data)
   PUT(SIG_GPS_FIX, g_gps_fix, g_fix_has_data)
+  PUT(SIG_GEAR, g_gear, g_gear_has_data)
   for (int k = 0; k < 4; k++) PUT(SIG_GLAT + k, g_imu_val[k], g_imu_has[k])
   #undef PUT
   uint16_t bits = 0, seen = 0;
@@ -288,6 +289,7 @@ static void clearAll(void) {   // back to "--", as when CAN has gone quiet
   g_rpm_has_data = g_clt_has_data = g_boost_has_data = g_afr_has_data = g_oilp_has_data = false;
   g_oilt_has_data = g_fuelp_has_data = g_flex_has_data = g_tps_has_data = g_battv_has_data = false;
   g_egt_has_data = g_iat_has_data = g_ambt_has_data = g_hum_has_data = g_fuel_has_data = g_vss_has_data = g_gps_has_data = g_sats_has_data = g_fix_has_data = false;
+  g_gear_has_data = false;
   for (int i = 0; i < CUSTOM_SLOTS; i++) g_custom_has[i] = false;
   g_flag_seen = 0;
 }

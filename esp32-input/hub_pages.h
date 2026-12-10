@@ -52,7 +52,7 @@ canvas{image-rendering:pixelated;width:100%;max-width:384px;border:1px solid #33
 <script>
 const NAME={1:"RPM",2:"Coolant Temp",3:"MAP/Boost",4:"AFR",5:"Oil Pressure",6:"Oil Temp",7:"Fuel Pressure",8:"Ethanol",9:"Throttle Position",10:"Battery Voltage",
 11:"Rev Limiter",12:"Main Relay",13:"Fuel Pump",14:"Check Engine",15:"O2 Heater",16:"Lambda Protection",17:"Fan 1",18:"Fan 2",19:"Brake Pedal",
-20:"EGT",21:"Intake Air Temp",22:"Ambient Temp",23:"Humidity",24:"Fuel Level",25:"Speed",26:"GPS Speed",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock"};
+20:"EGT",21:"Intake Air Temp",22:"Ambient Temp",23:"Humidity",24:"Fuel Level",25:"Speed",26:"GPS Speed",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock",50:"Gear"};
 const $=id=>document.getElementById(id),j=async u=>(await fetch(u)).json(),order=n=>({left:0,center:1,centre:1,middle:1,right:2})[(n||"").toLowerCase()]??3;
 const tile=(k,v,cls,href)=>'<a class="tile '+cls+'" href="'+href+'"><b>'+k+'</b><span>'+v+'</span></a>';
 // The center screen's logging status (screens from build 204 allow this cross-origin read). Asked every 5 s.
@@ -113,7 +113,7 @@ button{margin-top:10px;padding:8px 12px;background:#4dd0e1;border:0;color:#000;b
 .card{scroll-margin-top:56px}
 )HTML" HUB_NAV_STYLE R"HTML(</style></head><body>)HTML" HUB_NAV R"HTML(
 <h2>Setup</h2>
-<div class="jump"><a href="#brightness">Brightness</a><a href="#clock">Clock</a><a href="#accel">Accelerometer</a><a href="#i2c">I2C bus</a><a href="#shift">Shift light</a><a href="#speed">Speed check</a><a href="#wifi">Wi-Fi</a><a href="#hub">Hub</a></div>
+<div class="jump"><a href="#brightness">Brightness</a><a href="#clock">Clock</a><a href="#accel">Accelerometer</a><a href="#i2c">I2C bus</a><a href="#shift">Shift light</a><a href="#game">Game data</a><a href="#speed">Speed check</a><a href="#wifi">Wi-Fi</a><a href="#hub">Hub</a></div>
 <div class="card" id="brightness"><details open><summary><b>Brightness</b> <span class="note" id="brisum"></span></summary>
 <label>Brightness mode<select id="mode"><option value="0">Auto: car lights and dimmer</option><option value="1">Knob</option></select></label>
 <label>Day brightness, lights off (%)<input type="number" id="day" min="5" max="100"></label>
@@ -146,6 +146,11 @@ button{margin-top:10px;padding:8px 12px;background:#4dd0e1;border:0;color:#000;b
 <label>Over-rev, 0 = off (RPM)<input type="number" id="shover" min="0" max="13000" step="100"></label></div>
 <div class="row"><button type="button" onclick="shSave()">Save</button><button type="button" onclick="shTest()">Test (4 s sweep)</button></div>
 <span id="shmsg" class="note"></span><p class="note" id="shorder"></p></details></div>
+<div class="card" id="game"><details open><summary><b>Game data</b> <span class="note" id="gmsum"></span></summary>
+<p class="note">RPM, speed, boost, throttle, brake, fuel, coolant temp, G-forces, rev limiter and gear from Forza or F1 (23/24/25), while racing. CAN wins if the car is also sending real data. On Xbox, set the game's telemetry output to this hub's IP, port below (Forza: Settings &gt; HUD and Gameplay &gt; Data Out, on, UDP; F1: Settings &gt; Telemetry, on). Port 20777 (the F1 default) is always listened on too, alongside the port set here.</p>
+<label><input type="checkbox" id="gmon" style="width:auto"> On</label>
+<label>Port (Forza; F1 usually 20777)<input type="number" id="gmport" min="1" max="65535"></label>
+<button type="button" onclick="gmSave()">Save</button> <span id="gmmsg" class="note"></span></details></div>
 <div class="card" id="speed"><h3>Hub sensors and speed check</h3><div class="grid" id="sens"></div>
 <p class="note">Speed comes from rusEFI (hall sensor on the ECU). If it disagrees with the GPS at a steady speed, multiply rusEFI's speed calibration by the factor shown.</p></div>
 <div class="card" id="wifi"><details open><summary><b>Hub Wi-Fi</b> <span class="note" id="wfsum"></span></summary>
@@ -190,6 +195,12 @@ async function sh(){try{const c=await (await fetch("/shift.json")).json();
 async function shSave(){const q="on="+($("shon").checked?1:0)+"&start="+$("shstart").value+"&shift="+$("shshift").value+"&over="+$("shover").value;
  const r=await fetch("/shift/set?"+q);$("shmsg").textContent=await r.text();}
 async function shTest(){$("shmsg").textContent=await (await fetch("/shift/test")).text();}
+// game data
+async function gm(){try{const c=await (await fetch("/game.json")).json();
+ $("gmsum").textContent="| "+(c.on?(c.name?c.name+", "+c.pps+" pkt/s":"on, no game heard"):"off");
+ if(!gm.done){$("gmon").checked=c.on;$("gmport").value=c.port;gm.done=1;}}catch(e){}}
+async function gmSave(){const q="on="+($("gmon").checked?1:0)+"&port="+$("gmport").value;
+ const r=await fetch("/game/set?"+q);$("gmmsg").textContent=await r.text();}
 // hub Wi-Fi
 async function wf(){try{const w=await (await fetch("/wifi.json")).json();
  $("wfsum").textContent="| "+(w.home?"home network":"no home network")+(w.apOn?", own network on ("+w.clients+" joined)":"");
@@ -222,7 +233,7 @@ const I2CNAME={0x3C:"OLED",0x3D:"OLED",0x68:"MPU6050",0x69:"MPU6050",0x48:"ADS11
 async function i2c(){try{const b=await (await fetch("/i2c.json")).json();
 let h=b.found.length?b.found.map(a=>kv("0x"+a.toString(16).toUpperCase().padStart(2,"0"),I2CNAME[a]||"unknown device")).join(""):kv("Bus","nothing found");
 $("i2c").innerHTML=h;}catch(e){}}
-poll();setInterval(poll,1000);i2c();setInterval(i2c,1000);imu();setInterval(imu,500);spd();setInterval(spd,1000);clk();setInterval(clk,1000);sh();setInterval(sh,1000);wf();setInterval(wf,3000);
+poll();setInterval(poll,1000);i2c();setInterval(i2c,1000);imu();setInterval(imu,500);spd();setInterval(spd,1000);clk();setInterval(clk,1000);sh();setInterval(sh,1000);gm();setInterval(gm,1000);wf();setInterval(wf,3000);
 </script></body></html>)HTML";
 
 static const char SENSORS_HTML[] PROGMEM = R"HTML(<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>MSP-DASH Sensors</title>
@@ -241,10 +252,10 @@ table{width:100%;border-collapse:collapse}td,th{padding:5px 8px;text-align:left;
 <script>
 const NAME={1:"RPM",2:"Coolant Temp",3:"MAP/Boost",4:"AFR",5:"Oil Pressure",6:"Oil Temp",7:"Fuel Pressure",8:"Ethanol",9:"Throttle Position",10:"Battery Voltage",
 11:"Rev Limiter",12:"Main Relay",13:"Fuel Pump",14:"Check Engine",15:"O2 Heater",16:"Lambda Protection",17:"Fan 1",18:"Fan 2",19:"Brake Pedal",
-20:"EGT",21:"Intake Air Temp",22:"Ambient Temp",23:"Humidity",24:"Fuel Level",25:"Speed",26:"GPS Speed",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock"};
-const UNIT={1:"rpm",2:"F",3:"psi",4:"",5:"psi",6:"F",7:"psi",8:"%",9:"%",10:"V",20:"F",21:"F",22:"F",23:"%",24:"%",25:"mph",26:"mph",27:"sats"};
-const DEC={1:0,2:0,3:0,4:1,5:0,6:0,7:0,8:0,9:0,10:1,20:0,21:0,22:1,23:0,24:0,25:0,26:0,27:0};
-const HUB={4294901761:"MAX31856 thermocouple (GPIO 18/19/23/12)",4294901762:"DHT22 (GPIO 4)",4294901763:"Fuel sender pot (GPIO 36)",4294901764:"Bench simulator (FAKE)",4294901766:"GT-U7 GPS (GPIO 16/17, R17/R16)"};
+20:"EGT",21:"Intake Air Temp",22:"Ambient Temp",23:"Humidity",24:"Fuel Level",25:"Speed",26:"GPS Speed",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock",50:"Gear"};
+const UNIT={1:"rpm",2:"F",3:"psi",4:"",5:"psi",6:"F",7:"psi",8:"%",9:"%",10:"V",20:"F",21:"F",22:"F",23:"%",24:"%",25:"mph",26:"mph",27:"sats",50:""};
+const DEC={1:0,2:0,3:0,4:1,5:0,6:0,7:0,8:0,9:0,10:1,20:0,21:0,22:1,23:0,24:0,25:0,26:0,27:0,50:0};
+const HUB={4294901761:"MAX31856 thermocouple (GPIO 18/19/23/12)",4294901762:"DHT22 (GPIO 4)",4294901763:"Fuel sender pot (GPIO 36)",4294901764:"Bench simulator (FAKE)",4294901766:"GT-U7 GPS (GPIO 16/17, R17/R16)",4294901769:"Game data (Forza / F1)"};
 function ecu(id){return id>=0x200&&id<=0x20F?"rusEFI":id>=0x5F0&&id<=0x63F?"MegaSquirt/Link":"";}
 async function u(){try{const l=(await (await fetch("/sensors.json")).json()).sort((a,b)=>(NAME[a.sig]||"").localeCompare(NAME[b.sig]||""));let h=0,c=0,e=new Set();
 document.getElementById("t").innerHTML=l.map(s=>{const isHub=HUB[s.src]!==undefined;isHub?h++:c++;const k=ecu(s.src);if(!isHub&&k)e.add(k);
@@ -276,7 +287,7 @@ static const char SIM_HTML[] PROGMEM = R"HTML(<!doctype html><html><head><meta n
 <script>
 const NAME={1:"RPM",2:"Coolant Temp (F)",3:"Boost (psi)",4:"AFR",5:"Oil Pressure (psi)",6:"Oil Temp (F)",7:"Fuel Pressure (psi)",8:"Ethanol %",9:"Throttle %",10:"Battery (V)",
 11:"Rev Limiter",12:"Main Relay",13:"Fuel Pump",14:"Check Engine",15:"O2 Heater",16:"Lambda Protection",17:"Fan 1",18:"Fan 2",19:"Brake Pedal",
-20:"EGT (F)",21:"Intake Air Temp (F)",22:"Ambient Temp (F)",23:"Humidity %",24:"Fuel Level %",25:"Speed (mph)",26:"GPS Speed (mph)",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock"};
+20:"EGT (F)",21:"Intake Air Temp (F)",22:"Ambient Temp (F)",23:"Humidity %",24:"Fuel Level %",25:"Speed (mph)",26:"GPS Speed (mph)",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock",50:"Gear (N=0, R=-1)"};
 let info=null,building="",sending=false,pending=null;
 function setMsg(t,bad){const m=document.getElementById("msg");m.textContent=t;m.className=bad?"bad":"";}
 async function post(p){const r=await fetch("/sim",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(p).toString()});
@@ -541,7 +552,7 @@ select,input{background:#000;color:#ddd;border:1px solid #333;border-radius:4px;
 <p class="note">Input wires: any free hub GPIO or MCP23017 pin (pins in use are greyed out with what uses them). Inputs have pull-ups: wire a switch to ground and pick "lit when LOW" (GPIO 34-39 need an outside 10 k pull-up).</p></div>
 <script>
 )HTML" OLED_ICONS_JS R"HTML(
-const NAME={1:"RPM",2:"Coolant Temp",3:"MAP/Boost",4:"AFR",5:"Oil Pressure",6:"Oil Temp",7:"Fuel Pressure",8:"Ethanol",9:"Throttle Position",10:"Battery Voltage",11:"Rev Limiter",12:"Main Relay",13:"Fuel Pump",14:"Check Engine",15:"O2 Heater",16:"Lambda Protection",17:"Fan 1",18:"Fan 2",19:"Brake Pedal",20:"EGT",21:"Intake Air Temp",22:"Ambient Temp",23:"Humidity",24:"Fuel Level",25:"Speed",26:"GPS Speed",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock"};
+const NAME={1:"RPM",2:"Coolant Temp",3:"MAP/Boost",4:"AFR",5:"Oil Pressure",6:"Oil Temp",7:"Fuel Pressure",8:"Ethanol",9:"Throttle Position",10:"Battery Voltage",11:"Rev Limiter",12:"Main Relay",13:"Fuel Pump",14:"Check Engine",15:"O2 Heater",16:"Lambda Protection",17:"Fan 1",18:"Fan 2",19:"Brake Pedal",20:"EGT",21:"Intake Air Temp",22:"Ambient Temp",23:"Humidity",24:"Fuel Level",25:"Speed",26:"GPS Speed",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock",50:"Gear"};
 const $=id=>document.getElementById(id);let cfg=null;
 const OPS=["Is on","Above","Below","Input wire"],STATE=["off","WARNING","DANGER"];
 const INPUTS=[0,2,4,5,12,13,14,15,16,17,18,19,21,22,23,25,26,27,32,33,34,35,36,39].map(g=>[64+g,"GPIO "+g]);   // see the Inputs page for what is free
@@ -776,7 +787,7 @@ button.sec{background:#1d2b2e;color:#4dd0e1}.free{color:#666}.cap{font-size:11px
 <script>
 const NAME={1:"RPM",2:"Coolant Temp",3:"MAP/Boost",4:"AFR",5:"Oil Pressure",6:"Oil Temp",7:"Fuel Pressure",8:"Ethanol",9:"Throttle Position",10:"Battery Voltage",
 11:"Rev Limiter",12:"Main Relay",13:"Fuel Pump",14:"Check Engine",15:"O2 Heater",16:"Lambda Protection",17:"Fan 1",18:"Fan 2",19:"Brake Pedal",
-20:"EGT",21:"Intake Air Temp",22:"Ambient Temp",23:"Humidity",24:"Fuel Level",25:"Speed",26:"GPS Speed",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock"};
+20:"EGT",21:"Intake Air Temp",22:"Ambient Temp",23:"Humidity",24:"Fuel Level",25:"Speed",26:"GPS Speed",27:"GPS Satellites",45:"Lateral G",46:"Accel/Brake G",47:"Vertical G",48:"Yaw Rate",49:"GPS Lock",50:"Gear"};
 const $=id=>document.getElementById(id);let D=null,editing=null,oedit=null;
 const TYPES=["","Button","Switch","Analog sensor"],CAPS={1:"in",2:"out",4:"analog",8:"pull-up"};
 const PARAM_ACTIONS={4:"page",7:"scheme",8:"race page"};

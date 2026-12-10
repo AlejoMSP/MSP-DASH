@@ -61,6 +61,7 @@ volatile float g_vss_mph = 0;
 volatile float g_gps_mph = 0;
 volatile float g_gps_sats = 0;
 volatile float g_gps_fix = 0;
+volatile float g_gear = 0;
 volatile float g_imu_val[4] = {0, 0, 0, 0};
 volatile bool g_imu_has[4] = {false, false, false, false};
 
@@ -83,6 +84,7 @@ volatile bool g_vss_has_data = false;
 volatile bool g_gps_has_data = false;
 volatile bool g_sats_has_data = false;
 volatile bool g_fix_has_data = false;
+volatile bool g_gear_has_data = false;
 volatile uint16_t g_flag_bits = 0;
 volatile uint16_t g_flag_seen = 0;
 

@@ -52,6 +52,7 @@ extern volatile float g_vss_mph;
 extern volatile float g_gps_mph;
 extern volatile float g_gps_sats;
 extern volatile float g_gps_fix;
+extern volatile float g_gear;         // selected gear (hub 87): game data only (Forza / F1). -1 = R, 0 = N, 1.. = forward
 extern volatile float g_imu_val[4];   // SIG_GLAT .. SIG_YAW, from the hub
 extern volatile bool g_imu_has[4];
 
@@ -78,6 +79,7 @@ extern volatile bool g_vss_has_data;
 extern volatile bool g_gps_has_data;
 extern volatile bool g_sats_has_data;
 extern volatile bool g_fix_has_data;
+extern volatile bool g_gear_has_data;
 // ECU on/off status flags: one bit per signal from SIG_FIRST_FLAG up (bit 0 = SIG_REVLIM ...). Written by the CAN task and the simulator.
 extern volatile uint16_t g_flag_bits;   // 1 = on
 extern volatile uint16_t g_flag_seen;   // 1 = a frame has carried this flag at least once

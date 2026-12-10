@@ -48,7 +48,8 @@
   X(SIG_GLAT,  -2, 2,    0, 0,    1) \
   X(SIG_GLONG, -2, 2,    0, 0,    1) \
   X(SIG_GVERT, -2, 2,    0, 0,    1) \
-  X(SIG_YAW,   -120, 120, 0, 0,   1)
+  X(SIG_YAW,   -120, 120, 0, 0,   1) \
+  X(SIG_GEAR,  -1,  8,   0, 0,    1)
 
 static inline bool gauge_signal_default_range(int sig, int32_t *mn, int32_t *mx) {
 #define GAUGE_RANGE_CASE(S, A, B, W, T, U) if (sig == (S)) { *mn = (A); *mx = (B); return true; }
