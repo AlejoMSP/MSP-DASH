@@ -21,6 +21,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace MspDashSetup
 {
@@ -125,12 +126,53 @@ namespace MspDashSetup
         // ---- finding the boards on the network ----
         bool _finding;
         void FindClick(object s, RoutedEventArgs e) { if (!_finding) _ = Discover(); }
+
+        // the build number this PC's copy would produce for a given kind of board, read straight out of its
+        // source (the same #define the firmware itself reports), so "green" always means "matches what's in
+        // this folder right now" - not "matches GitHub" (that's what the Update-my-copy row is for).
+        int? LatestBuild(string kind)
+        {
+            try
+            {
+                string path = kind == "hub" ? System.IO.Path.Combine(Repo, "esp32-input", "esp32-input.ino")
+                            : kind == "gauge" ? System.IO.Path.Combine(Repo, "aircore", "aircore.ino")
+                            : System.IO.Path.Combine(Repo, "esp32s3-amoled-bsp-base", "build_info.h");
+                string macro = kind == "hub" ? "INPUT_BUILD" : kind == "gauge" ? "AIRCORE_BUILD" : "FW_BUILD_NUMBER";
+                var m = Regex.Match(File.ReadAllText(path), "^\\s*#define\\s+" + macro + "\\s+(\\d+)", RegexOptions.Multiline);
+                return m.Success ? int.Parse(m.Groups[1].Value) : (int?)null;
+            }
+            catch { return null; }
+        }
+
+        // ---- select all ----
+        bool _settingAll;
+        void SelectAllChanged(object s, RoutedEventArgs e)
+        {
+            if (_settingAll) return;
+            bool check = FAll.IsChecked == true;
+            _settingAll = true;
+            foreach (var f in _found) if (f.Box != null && f.Box.IsEnabled) f.Box.IsChecked = check;
+            _settingAll = false;
+        }
+        void UpdateSelectAllState()
+        {
+            if (_settingAll) return;
+            var boxes = _found.Where(f => f.Box != null && f.Box.IsEnabled).Select(f => f.Box).ToList();
+            _settingAll = true;
+            if (boxes.Count == 0) FAll.IsChecked = false;
+            else if (boxes.All(b => b.IsChecked == true)) FAll.IsChecked = true;
+            else if (boxes.All(b => b.IsChecked == false)) FAll.IsChecked = false;
+            else FAll.IsChecked = null;
+            _settingAll = false;
+        }
+
         async Task Discover()
         {
             _finding = true;
             FFound.Text = "Searching the network...";
             FList.Children.Clear();
             _found.Clear();
+            _settingAll = true; FAll.IsChecked = false; _settingAll = false;
             var hw = Directory.Exists(Repo) ? Setup.LoadHardware(Repo) : new Setup.Hardware();
             try
             {
@@ -182,10 +224,15 @@ namespace MspDashSetup
                     (f.Key != null ? BoardOf(f.Key).Label.Replace("Screen, ", "").Replace("Gauge driver ", "") : "(set its type on the Hardware page)") +
                     "   " + (f.Kind == "gauge" ? f.Mac + " via the hub" : f.Ip) + "   build " + f.Build + (f.Online ? "" : "   offline");
                 f.Box = new CheckBox { Content = label, IsEnabled = f.Key != null && f.Online, IsChecked = false };
+                var latest = LatestBuild(f.Kind);
+                if (latest.HasValue && f.Build == latest.Value) f.Box.Foreground = (Brush)FindResource("Green");
+                f.Box.Checked += (s, e) => UpdateSelectAllState();
+                f.Box.Unchecked += (s, e) => UpdateSelectAllState();
                 FList.Children.Add(f.Box);
             }
             FFound.Text = _found.Count == 0 ? "No boards found. They must be on the same network as this PC (the hub joins your home WiFi)." :
                 _found.Count + " found. Tick the ones to flash.";
+            UpdateSelectAllState();
             _finding = false;
         }
         static string Str(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null ? v.ToString() : "";

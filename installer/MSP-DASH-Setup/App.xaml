@@ -5,6 +5,7 @@
   <Application.Resources>
     <SolidColorBrush x:Key="Cyan" Color="#00DCFF"/>
     <SolidColorBrush x:Key="Amber" Color="#FFB020"/>
+    <SolidColorBrush x:Key="Green" Color="#4ADE80"/>
     <SolidColorBrush x:Key="Ink" Color="#E6F4FF"/>
     <SolidColorBrush x:Key="Dim" Color="#7F93AD"/>
     <SolidColorBrush x:Key="Panel" Color="#B30B1630"/>

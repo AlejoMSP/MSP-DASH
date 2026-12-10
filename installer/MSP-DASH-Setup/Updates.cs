@@ -108,7 +108,17 @@ namespace MspDashSetup
                 await Setup.Run(git, "-C \"" + Repo + "\" rev-list --count HEAD..@{u}", null, l => behind += l.Trim());
                 await Setup.Run(git, "-C \"" + Repo + "\" status --porcelain --untracked-files=no", null, l => changed += l + "\n");
                 int n = int.TryParse(behind, out var x) ? x : 0;
-                if (n == 0) { FBehindRow.Visibility = Visibility.Collapsed; return; }
+                if (n == 0)
+                {
+                    // confirm the check actually ran, instead of just going quiet - a collapsed row with no
+                    // prior feedback reads the same as "didn't check" as it does as "nothing to pull"
+                    FBehindBtn.IsEnabled = false;
+                    FBehind.Text = "Up to date.";
+                    FBehindRow.Visibility = Visibility.Visible;
+                    await Task.Delay(1500);
+                    FBehindRow.Visibility = Visibility.Collapsed;
+                    return;
+                }
                 FBehind.Text = "Your copy is " + n + " change" + (n == 1 ? "" : "s") + " behind GitHub." + (changed.Trim().Length > 0 ? " (You changed files here: they are kept.)" : "");
                 FBehindBtn.IsEnabled = true;
                 FBehindRow.Visibility = Visibility.Visible;

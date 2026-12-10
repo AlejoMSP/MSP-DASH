@@ -234,6 +234,7 @@
                     <Button DockPanel.Dock="Right" Content="Find boards" Padding="14,4" Click="FindClick"/>
                     <TextBlock x:Name="FFound" Style="{StaticResource Note}" VerticalAlignment="Center" Text="Searching the network..."/>
                   </DockPanel>
+                  <CheckBox x:Name="FAll" DockPanel.Dock="Top" Margin="0,0,0,6" IsThreeState="True" Content="Select all" Checked="SelectAllChanged" Unchecked="SelectAllChanged"/>
                   <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="150">
                     <StackPanel x:Name="FList"/>
                   </ScrollViewer>
