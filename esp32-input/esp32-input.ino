@@ -64,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 88
+#define INPUT_BUILD 89
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -2188,6 +2188,7 @@ void setup() {
     while (WiFi.status() != WL_CONNECTED && millis() - t < 15000) delay(200);
   }
   s_wifiUp = WiFi.status() == WL_CONNECTED;
+  if (s_wifiUp) Serial.printf("IP %s, gateway %s, DNS %s\n", WiFi.localIP().toString().c_str(), WiFi.gatewayIP().toString().c_str(), WiFi.dnsIP().toString().c_str());
   if (s_wifiUp) {   // answer to msp-dash-hub.local on the home network
     char host[32]; mdns_host("hub", host);
     if (MDNS.begin(host)) { MDNS.addService("http", "tcp", 80); Serial.printf("Name on the network: %s.local\n", host); }
