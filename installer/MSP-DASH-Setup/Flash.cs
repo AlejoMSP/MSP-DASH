@@ -161,7 +161,9 @@ namespace MspDashSetup
                         var aj = js.Deserialize<Dictionary<string, object>>(await GetText("http://" + hub.Ip + "/aircore.json", 5));
                         if (aj.TryGetValue("gauges", out var go) && go is System.Collections.ArrayList gl)
                             foreach (Dictionary<string, object> g in gl)
-                                if (Int(g, "age") < 5000)
+                                // One board can drive two gauges (tach and speedo) and reports one "gauges" entry per
+                                // gauge, both with the same mac: one row per board here, not one row per gauge.
+                                if (Int(g, "age") < 5000 && !_found.Any(x => x.Kind == "gauge" && x.Mac == Str(g, "mac")))
                                     _found.Add(new FoundBoard { Kind = "gauge", Name = "Gauge driver", Mac = Str(g, "mac"), Ip = "via hub", Build = Int(g, "build"), Key = hw.Gauge == "none" ? null : hw.Gauge });
                     }
                     catch { }
