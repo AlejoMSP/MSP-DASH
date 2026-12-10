@@ -25,6 +25,7 @@
 #include <Preferences.h>   // still used for the small log-channel flags
 #include <FFat.h>
 #include <ArduinoJson.h>
+#include "json_psram_alloc.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -487,7 +488,7 @@ static bool loadConfig(const char *path, PageConfig *pages) {
     size_t len = 0;
     char *buf = readWholeFile(candidates[c], &len);
     if (!buf) continue;
-    JsonDocument doc;
+    JsonDocument doc(json_psram_allocator());
     DeserializationError err = deserializeJson(doc, buf, len);
     free(buf);
     if (err || !doc.is<JsonArray>()) {
@@ -502,7 +503,7 @@ static bool loadConfig(const char *path, PageConfig *pages) {
 
 static bool saveConfig(const char *path, const PageConfig *pages, int slot) {
   if (!fsEnsure()) return false;
-  JsonDocument doc;
+  JsonDocument doc(json_psram_allocator());
   gauge_config_pages_to_json(pages, doc);
   size_t need = measureJson(doc);
   char *buf = bigAlloc(need + 1);

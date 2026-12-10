@@ -31,6 +31,7 @@
 #include "link_packets.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
+#include "json_psram_alloc.h"
 #include <string.h>
 #include <dirent.h>
 #include <stdio.h>
@@ -98,7 +99,7 @@ static void applyConfigBody(const char *body, size_t total) {
     snprintf(res.msg, sizeof(res.msg), "Settings too large (%u bytes, limit %u)", (unsigned)total, (unsigned)CONFIG_POST_MAX);
     return;
   }
-  JsonDocument doc;
+  JsonDocument doc(json_psram_allocator());
   DeserializationError err = deserializeJson(doc, body, total);
   if (err) {
     snprintf(res.msg, sizeof(res.msg), "The board could not read the settings (%s)", err.c_str());
@@ -2048,7 +2049,7 @@ void web_monitor_init(void) {
   });
 
   server.on("/status.json", HTTP_GET, [](AsyncWebServerRequest *request) {
-    JsonDocument doc;
+    JsonDocument doc(json_psram_allocator());
     doc["build"] = FW_BUILD_NUMBER;
     doc["logging"] = sd_logging_status_text();
     doc["log_now"] = sd_logging_manual_on(); doc["log_debug"] = sd_logging_debug_on(); doc["gps_dot"] = (bool)g_gps_dot_on;
@@ -2155,7 +2156,7 @@ void web_monitor_init(void) {
 
 
   server.on("/signals.json", HTTP_GET, [](AsyncWebServerRequest *request) {
-    JsonDocument doc;
+    JsonDocument doc(json_psram_allocator());
     JsonArray arr = doc.to<JsonArray>();
     for (int sig = 0; sig < SIG_COUNT; sig++) {
       JsonObject o = arr.add<JsonObject>();
@@ -2177,7 +2178,7 @@ void web_monitor_init(void) {
   });
 
   server.on("/gauges.json", HTTP_GET, [](AsyncWebServerRequest *request) {
-    JsonDocument doc;
+    JsonDocument doc(json_psram_allocator());
     gauge_config_pages_to_json(gauge_config_get_pages(), doc);
     String out;
     serializeJson(doc, out);
@@ -2216,7 +2217,7 @@ void web_monitor_init(void) {
   });
 
   server.on("/sd/list", HTTP_GET, [](AsyncWebServerRequest *request) {
-    JsonDocument doc;
+    JsonDocument doc(json_psram_allocator());
     JsonArray arr = doc.to<JsonArray>();
     if (sd_storage_is_mounted()) {
       DIR *dir = opendir(SD_MOUNT_POINT);
@@ -2314,7 +2315,7 @@ void web_monitor_init(void) {
   // ---- when logging starts (sd_logging.h) ----
   server.on("/log-trigger.json", HTTP_GET, [](AsyncWebServerRequest *request) {
     SdLogTrigger t; sd_logging_get_trigger(&t);
-    JsonDocument doc;
+    JsonDocument doc(json_psram_allocator());
     doc["mode"] = t.mode; doc["sig"] = t.sig; doc["above"] = t.above; doc["level"] = t.level; doc["stop_delay_s"] = t.stop_delay_s; doc["format"] = t.format == LOG_FORMAT_MLG ? "mlg" : "csv";
     JsonArray arr = doc["signals"].to<JsonArray>();
     for (int sig = 1; sig < SIG_COUNT; sig++) {
@@ -2351,7 +2352,7 @@ void web_monitor_init(void) {
   });
 
   server.on("/log-channels.json", HTTP_GET, [](AsyncWebServerRequest *request) {
-    JsonDocument doc;
+    JsonDocument doc(json_psram_allocator());
     JsonArray arr = doc.to<JsonArray>();
     for (int sig = 1; sig < SIG_COUNT; sig++) { // skip SIG_NONE
       if (gauge_signal_is_custom(sig) && !custom_slot_info(sig - SIG_C1)->name[0]) continue;   // custom slot not set up
@@ -2381,7 +2382,7 @@ void web_monitor_init(void) {
         memcpy(logChanBuf + index, data, len);
       }
       if (index + len == total) {
-        JsonDocument doc;
+        JsonDocument doc(json_psram_allocator());
         DeserializationError err = deserializeJson(doc, logChanBuf);
         if (!err) {
           JsonArray arr = doc.as<JsonArray>();
@@ -2582,7 +2583,7 @@ void web_monitor_loop(void) {
   // (no CAN traffic at all vs traffic that isn't being decoded). The
   // message goes out every 500ms even when "v" is empty, so it doubles as
   // the page's heartbeat.
-  JsonDocument doc;
+  JsonDocument doc(json_psram_allocator());
   JsonObject values = doc["v"].to<JsonObject>();
   for (int sig = 1; sig < SIG_COUNT; sig++) { // skip SIG_NONE (0)
     // No live data (never seen, or the bus went quiet): omit it, and the

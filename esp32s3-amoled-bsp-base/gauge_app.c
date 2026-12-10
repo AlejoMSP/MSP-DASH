@@ -247,6 +247,8 @@ typedef struct {
   lv_obj_t *ampmLabel;              // Clock gauge, 12-hour style: the AM/PM under the time; NULL otherwise
   lv_color_t iconColor;             // its normal colour (it flashes red/white with a warning)
   int32_t peak_val; uint32_t peak_ms; uint32_t peak_hold_ms;
+  int32_t needleShownVal; bool needleShown;   // last value actually sent to the needle/glow lines: skips the redraw when nothing moved
+  int32_t peakShownVal;   bool peakShown;     // same, for the peak-hold needle
   lv_point_t needleStart;       // where the needle is drawn FROM when it is trimmed (needle_trim_cb points LVGL at this)
   int32_t needleHubPct;         // needle trim, % of the dial radius: gap at the centre ...
   int32_t needleTipPct;         // ... and how far short of its normal tip it stops
@@ -342,6 +344,11 @@ static bool time_reached(uint32_t now, uint32_t t) {
 static void set_label_if_changed(lv_obj_t *label, const char *text) {
   if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
 }
+
+// lv_meter_set_indicator_value() always invalidates the whole meter, however small the move - even called every
+// tick with a value that hasn't changed (which "no data" does, continuously: see shouldUpdate below). Skipping the
+// call when the value is the same as last time is what set_label_if_changed already does for text; the needle
+// updates below do the same, since an idle gauge was otherwise redrawing the full meter at the update loop's rate.
 
 static void alert_hide(void) {
   if (s_alertOverlay) lv_obj_add_flag(s_alertOverlay, LV_OBJ_FLAG_HIDDEN);
@@ -692,6 +699,8 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
   rt->chart = NULL;
   rt->chartSeries = NULL;
   rt->noDataLabel = NULL;
+  rt->needleShown = false;
+  rt->peakShown = false;
 
   lv_obj_t *container = lv_obj_create(page);
   lv_obj_set_pos(container, rect.x, rect.y);
@@ -1483,12 +1492,20 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
         }
       } else {
         if (c->meter) {
-          if (c->glow[0]) { lv_meter_set_indicator_value(c->meter, c->glow[0], displayValue); lv_meter_set_indicator_value(c->meter, c->glow[1], displayValue); }
-          lv_meter_set_indicator_value(c->meter, c->needle, displayValue);
+          // needle + both glow lines always move together (same displayValue): one check covers all three, so a
+          // still value skips all three redraws instead of just the last one checked.
+          if (!c->needleShown || c->needleShownVal != displayValue) {
+            if (c->glow[0]) { lv_meter_set_indicator_value(c->meter, c->glow[0], displayValue); lv_meter_set_indicator_value(c->meter, c->glow[1], displayValue); }
+            lv_meter_set_indicator_value(c->meter, c->needle, displayValue);
+            c->needleShownVal = displayValue; c->needleShown = true;
+          }
         }
         if (c->meter && c->peakNeedle) {   // peak hold: rises with the reading, holds the top for the set time, then drops back
           if (!has_data || displayValue >= c->peak_val || (uint32_t)(now - c->peak_ms) >= c->peak_hold_ms) { c->peak_val = displayValue; c->peak_ms = now; }
-          lv_meter_set_indicator_value(c->meter, c->peakNeedle, c->peak_val);
+          if (!c->peakShown || c->peakShownVal != c->peak_val) {
+            lv_meter_set_indicator_value(c->meter, c->peakNeedle, c->peak_val);
+            c->peakShownVal = c->peak_val; c->peakShown = true;
+          }
         }
         update_warning_flash(c, value, has_data);
         if (c->numberLabel) set_label_if_changed(c->numberLabel, buf); // the optional "show_value" readout for NEEDLE/HALFMOON

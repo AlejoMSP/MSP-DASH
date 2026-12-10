@@ -24,6 +24,8 @@ SerialClass Serial;
 bool g_ffat_mounts = true;
 FFatClass FFat;
 void *heap_caps_malloc(size_t n, int) { return malloc(n); }
+void *heap_caps_realloc(void *p, size_t n, int) { return realloc(p, n); }
+void heap_caps_free(void *p) { free(p); }
 extern "C" bool sd_logging_is_active(void) { return false; }
 extern "C" bool sd_logging_debug_on(void) { return false; }
 

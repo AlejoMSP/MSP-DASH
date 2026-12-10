@@ -58,8 +58,11 @@
     #define LV_MEM_ADR 0     /*0: unused*/
     /*Instead of an address give a memory allocator that will be called to get a memory pool for LVGL. E.g. my_malloc*/
     #if LV_MEM_ADR == 0
-        #undef LV_MEM_POOL_INCLUDE
-        #undef LV_MEM_POOL_ALLOC
+        // Screens 259: without this, LV_MEM_SIZE is a plain static array, which the linker puts in internal RAM -
+        // 48 KB that the board is desperately short of while PSRAM sits almost empty. heap_caps_malloc with
+        // MALLOC_CAP_SPIRAM gets LVGL its pool from PSRAM instead, once, at start-up.
+        #define LV_MEM_POOL_INCLUDE "esp_heap_caps.h"
+        #define LV_MEM_POOL_ALLOC(size) heap_caps_malloc((size), MALLOC_CAP_SPIRAM)
     #endif
 
 #else       /*LV_MEM_CUSTOM*/
