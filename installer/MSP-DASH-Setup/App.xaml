@@ -29,6 +29,19 @@
       <Setter Property="FontSize" Value="13"/>
     </Style>
 
+    <!-- the dropdown's own popup is the system's default white one (not restyled), so its item text needs
+         to stay dark on that white background - it must be a real Setter here, not just inherited, since the
+         global TextBlock style above would otherwise win and paint it the same pale Ink used on the dark panels -->
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="ContentTemplate">
+        <Setter.Value>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" Foreground="Black"/>
+          </DataTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- buttons: a thin glowing outline; the main one filled cyan -->
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
