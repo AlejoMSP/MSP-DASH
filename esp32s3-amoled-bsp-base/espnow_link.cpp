@@ -181,7 +181,11 @@ static volatile bool s_hubNetNew = false;
 static char s_hubSsid[33] = "", s_hubPass[65] = "";
 static uint8_t s_hubApIp[4] = { 0 }, s_hubApMask[4] = { 0 };   // the hub's network (0 = older hub: 192.168.4.1/24)
 static uint32_t s_hubJoinMs = 0;
+static int s_hubJoinTries = 0;
 #define HUBNET_RETRY_MS 20000
+#define HUBNET_MAX_TRIES 2   // each join attempt busies the radio enough to stutter the gauges; give up after this many
+                              // rather than keep trying every 20s for the whole drive. Resets on new hub-network
+                              // details, or once this screen is connected to anything again (a fresh "lost it" episode).
 static void hubNetLoad() {
   Preferences p; p.begin("hubnet", true);
   String a = p.getString("ssid", ""), b = p.getString("pass", "");
@@ -198,20 +202,23 @@ static void hubNetStep(uint32_t now) {
       strcpy(s_hubSsid, h.ssid); strcpy(s_hubPass, h.pass); memcpy(s_hubApIp, h.apIp, 4); memcpy(s_hubApMask, h.apMask, 4);
       Preferences p; p.begin("hubnet", false); p.putString("ssid", s_hubSsid); p.putString("pass", s_hubPass);
       p.putBytes("apip", s_hubApIp, 4); p.putBytes("apmask", s_hubApMask, 4); p.end();
-      s_hubJoinMs = 0;   // new details: try now
+      s_hubJoinMs = 0; s_hubJoinTries = 0;   // new details: try now, with a full set of tries
       if (WiFi.status() == WL_CONNECTED && WiFi.SSID() != web_monitor_home_ssid()) WiFi.disconnect(false, false);   // on the hub's old one: rejoin
     }
   }
-  if (!s_hubSsid[0] || WiFi.status() == WL_CONNECTED) return;
+  if (!s_hubSsid[0]) return;
+  if (WiFi.status() == WL_CONNECTED) { s_hubJoinTries = 0; return; }   // connected to something: next time it's lost is a fresh episode
+  if (s_hubJoinTries >= HUBNET_MAX_TRIES) return;   // tried enough for this episode; stop busying the radio over it
   if (s_hubJoinMs && now - s_hubJoinMs < HUBNET_RETRY_MS) return;
   s_hubJoinMs = now ? now : 1;
+  s_hubJoinTries++;
   Preferences p; p.begin("net", true); String home = p.getString("ip", ""); p.end();
   uint8_t ip[4], gw[4], mask[4];
   bool fixed = hubnet_addr(s_hubApIp, s_hubApMask, hubnet_host(home.c_str()), ip, gw, mask);   // the hub's network, not assumed
   if (fixed) WiFi.config(IPAddress(ip[0], ip[1], ip[2], ip[3]), IPAddress(gw[0], gw[1], gw[2], gw[3]), IPAddress(mask[0], mask[1], mask[2], mask[3]), IPAddress(gw[0], gw[1], gw[2], gw[3]));
   else WiFi.config(IPAddress((uint32_t)0), IPAddress((uint32_t)0), IPAddress((uint32_t)0));   // DHCP from the hub
   WiFi.begin(s_hubSsid, s_hubPass, HUBNET_CHANNEL);
-  RT_LOG("Joining the hub's network \"%s\" as %s\n", s_hubSsid, fixed ? IPAddress(ip[0], ip[1], ip[2], ip[3]).toString().c_str() : "DHCP");
+  RT_LOG("Joining the hub's network \"%s\" as %s (try %d/%d)\n", s_hubSsid, fixed ? IPAddress(ip[0], ip[1], ip[2], ip[3]).toString().c_str() : "DHCP", s_hubJoinTries, HUBNET_MAX_TRIES);
 }
 
 // ---- the one hub this screen listens to (link_pair.h) ----
