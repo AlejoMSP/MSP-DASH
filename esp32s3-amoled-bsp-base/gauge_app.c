@@ -275,6 +275,7 @@ typedef struct {
   int32_t sweep_pos, sweep_step;
   int8_t sweep_dir;
   uint32_t refresh_interval_ms, last_update_ms;
+  float gpsFilt; bool gpsFiltSet; uint32_t gpsFiltMs;   // GPS speed only: a low-pass, since GT-U7 fixes arrive at 10 Hz and jitter between them
 } CellRuntime;
 
 // One indicator lamp on an indicators page. Settings are copied here at build time, so editing the config
@@ -701,6 +702,7 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
   rt->noDataLabel = NULL;
   rt->needleShown = false;
   rt->peakShown = false;
+  rt->gpsFiltSet = false; rt->gpsFiltMs = 0;
 
   lv_obj_t *container = lv_obj_create(page);
   lv_obj_set_pos(container, rect.x, rect.y);
@@ -1444,6 +1446,23 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
 
       float value = gauge_config_signal_value(c->signal) / c->value_divisor;
       bool has_data = gauge_config_signal_has_data(c->signal);
+
+      if (c->signal == SIG_GPS_SPD) {   // GT-U7 fixes arrive at 10 Hz (every ~100 ms) and jitter a couple mph between
+        // them; a 400 ms low-pass (same shape as imu_smooth/aircore_lowpass elsewhere) takes that out without making
+        // the needle feel laggy. Runs every tick regardless of this cell's own refresh rate, so it tracks real time.
+        if (!has_data) {
+          c->gpsFiltSet = false;
+        } else if (!c->gpsFiltSet) {
+          c->gpsFilt = value; c->gpsFiltSet = true;
+        } else {
+          float dt = c->gpsFiltMs ? (now - c->gpsFiltMs) / 1000.0f : 0.0f;
+          float tau = 0.4f;
+          float a = dt > 0 ? dt / (tau + dt) : 0.0f;
+          c->gpsFilt += a * (value - c->gpsFilt);
+        }
+        c->gpsFiltMs = now;
+        if (c->gpsFiltSet) value = c->gpsFilt;
+      }
 
       if (c->noDataLabel) {                       // every tick, so it never lingers for a long history's slow sample interval
         bool hidden = lv_obj_has_flag(c->noDataLabel, LV_OBJ_FLAG_HIDDEN);
