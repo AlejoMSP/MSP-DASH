@@ -7,6 +7,7 @@
 //   screen's /fw.json for which board it is (1.43 or 1.75).
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Ports;
 using System.Linq;
@@ -21,7 +22,9 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Navigation;
 
 namespace MspDashSetup
 {
@@ -220,15 +223,32 @@ namespace MspDashSetup
             catch (Exception ex) { Log("search: " + ex.Message); }
             foreach (var f in _found.OrderBy(x => x.Kind == "hub" ? 0 : x.Kind == "screen" ? 1 : 2).ThenBy(x => x.Name))
             {
-                var label = (f.Kind == "hub" ? "Hub" : f.Kind == "screen" ? "Screen \"" + f.Name + "\"" : "Gauge driver") + "   " +
-                    (f.Key != null ? BoardOf(f.Key).Label.Replace("Screen, ", "").Replace("Gauge driver ", "") : "(set its type on the Hardware page)") +
-                    "   " + (f.Kind == "gauge" ? f.Mac + " via the hub" : f.Ip) + "   build " + f.Build + (f.Online ? "" : "   offline");
-                f.Box = new CheckBox { Content = label, IsEnabled = f.Key != null && f.Online, IsChecked = false };
+                var prefix = (f.Kind == "hub" ? "Hub" : f.Kind == "screen" ? "Screen \"" + f.Name + "\"" : "Gauge driver") + "   " +
+                    (f.Key != null ? BoardOf(f.Key).Label.Replace("Screen, ", "").Replace("Gauge driver ", "") : "(set its type on the Hardware page)");
+                var suffix = "   build " + f.Build + (f.Online ? "" : "   offline");
+                f.Box = new CheckBox { Content = prefix, IsEnabled = f.Key != null && f.Online, IsChecked = false };
                 var latest = LatestBuild(f.Kind);
                 if (latest.HasValue && f.Build == latest.Value) f.Box.Foreground = (Brush)FindResource("Green");
                 f.Box.Checked += (s, e) => UpdateSelectAllState();
                 f.Box.Unchecked += (s, e) => UpdateSelectAllState();
-                FList.Children.Add(f.Box);
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                row.Children.Add(f.Box);
+                // IP is its own control, not inside the CheckBox's content, so clicking it opens the board's page
+                // instead of toggling the checkbox. Gauge drivers have no page of their own (reached via the hub).
+                if (f.Kind == "gauge")
+                {
+                    row.Children.Add(new TextBlock { Text = "   " + f.Mac + " via the hub", VerticalAlignment = VerticalAlignment.Center });
+                }
+                else
+                {
+                    var ipText = new TextBlock { Text = "   ", VerticalAlignment = VerticalAlignment.Center };
+                    var link = new Hyperlink(new Run(f.Ip)) { NavigateUri = new Uri("http://" + f.Ip) };
+                    link.RequestNavigate += (s, e) => { try { Process.Start(new ProcessStartInfo(e.Uri.ToString()) { UseShellExecute = true }); } catch (Exception ex) { Log("open " + e.Uri + ": " + ex.Message); } e.Handled = true; };
+                    ipText.Inlines.Add(link);
+                    row.Children.Add(ipText);
+                }
+                row.Children.Add(new TextBlock { Text = suffix, VerticalAlignment = VerticalAlignment.Center });
+                FList.Children.Add(row);
             }
             FFound.Text = _found.Count == 0 ? "No boards found. They must be on the same network as this PC (the hub joins your home WiFi)." :
                 _found.Count + " found. Tick the ones to flash.";
