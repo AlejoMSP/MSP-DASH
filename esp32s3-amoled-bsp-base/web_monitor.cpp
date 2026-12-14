@@ -2488,6 +2488,7 @@ void web_monitor_init(void) {
   });
   server.addHandler(&ws);
   server.begin();
+  Serial.println("Web server started.");   // last line of web_monitor_init(): if this never prints, something above hung or crashed first
 }
 
 void web_monitor_loop(void) {
