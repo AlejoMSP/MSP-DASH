@@ -64,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 90
+#define INPUT_BUILD 91
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -2257,7 +2257,7 @@ void setup() {
   xTaskCreatePinnedToCore(oledTask, "oled", 4096, NULL, 1, NULL, 1);   // OLED panel; carries on without it if not wired
   xTaskCreatePinnedToCore(dataTask, "espnow_tx", 4096, NULL, 2, NULL, 0);
 
-  if (s_wifiUp) setupWeb();
+  setupWeb();   // serves on the home network and the hub's own hotspot alike, so the config page works with no home WiFi too
 }
 
 // Factory reset from the hub's BOOT button (GPIO 0): in the first 15 s after power-up hold it 5 s, then press again
@@ -2346,6 +2346,6 @@ void loop() {
     } }
   { static uint32_t lastNames = 0;   // custom slot names to the screens: on a change and every 10 s
     if (s_wifiUp && (s_slotsChanged || millis() - lastNames > SLOTS_MS)) { s_slotsChanged = false; lastNames = millis(); slotsSendNames(); } }
-  if (s_wifiUp) server.handleClient();
+  server.handleClient();   // was gated on s_wifiUp, which is why the hub's own hotspot could never reach the config page
   delay(2);
 }
