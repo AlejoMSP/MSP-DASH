@@ -165,7 +165,7 @@ static void fw_update_loop(bool online) {
   if (!online) { s_fwOnlineMs = 0; s_fwCheckNow = false; return; }
   if (!s_fwOnlineMs) s_fwOnlineMs = now ? now : 1;
   if (s_fwBusy || !s_fwWantN) return;
-  bool due = s_fwCheckNow || (!s_fwChecked && now - s_fwOnlineMs > FW_CHECK_FIRST_MS) || (s_fwChecked && now - s_fwCheckedMs > FW_CHECK_EVERY_MS);
+  bool due = s_fwCheckNow;   // only when asked (the "Check now" button) - the automatic check kept failing on networks with no real path to GitHub
   if (due) {
     s_fwCheckNow = false;
     if (!s_fwTask) { s_fwChecked = true; s_fwCheckedMs = now; return; }   // the message at start-up says why
