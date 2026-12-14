@@ -64,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 91
+#define INPUT_BUILD 92
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -2258,6 +2258,7 @@ void setup() {
   xTaskCreatePinnedToCore(dataTask, "espnow_tx", 4096, NULL, 2, NULL, 0);
 
   setupWeb();   // serves on the home network and the hub's own hotspot alike, so the config page works with no home WiFi too
+  Serial.println("Web server started.");   // if this never prints, setupWeb() itself hung or crashed
 }
 
 // Factory reset from the hub's BOOT button (GPIO 0): in the first 15 s after power-up hold it 5 s, then press again
