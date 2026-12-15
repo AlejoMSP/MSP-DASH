@@ -64,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 93
+#define INPUT_BUILD 94
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -416,7 +416,11 @@ static void onEspNowRecv(const esp_now_recv_info_t *info, const uint8_t *data, i
 static WebServer server(80);
 // ---- the hub's own numbers for the Board status page, worked out once a second ----
 static uint32_t s_loopN = 0;
-static struct { uint32_t loops, canFps, sentPs; uint32_t canTotal, sent, loopsAt, ms; } s_rate = {};
+static struct { uint32_t loops, canFps, sentPs, sendGapMaxMs; uint32_t canTotal, sent, loopsAt, ms; } s_rate = {};
+// Longest gap between back-to-back esp_now_send() calls in dataTask, since the last rateStep() window: tells
+// whether the hub's own send loop is stalling (a gap near or past the gauge board's 1.5 s "lost" cutoff) or
+// whether it is sending steadily and a drop is happening downstream instead (radio, or the receiver's own code).
+static volatile uint32_t s_sendGapMs = 0, s_lastSendAtMs = 0;
 static void rateStep() {
   s_loopN++;
   uint32_t now = millis();
@@ -426,6 +430,7 @@ static void rateStep() {
   s_rate.loops = (s_loopN - s_rate.loopsAt) * 1000 / dt; s_rate.loopsAt = s_loopN;
   s_rate.canFps = (ct - s_rate.canTotal) * 1000 / dt; s_rate.canTotal = ct;
   s_rate.sentPs = (sn - s_rate.sent) * 1000 / dt; s_rate.sent = sn;
+  s_rate.sendGapMaxMs = s_sendGapMs; s_sendGapMs = 0;   // report this window's worst gap, then start a new one
 }
 
 // ---- settings backup and factory reset (settings_backup.h) ----
@@ -1627,12 +1632,12 @@ static void setupWeb() {
     const char *canState = !canOk ? "off" : ts.state == TWAI_STATE_RUNNING ? "running" : ts.state == TWAI_STATE_BUS_OFF ? "bus off" : ts.state == TWAI_STATE_RECOVERING ? "recovering" : "stopped";
     char t[600];
     snprintf(t, sizeof t, "{\"hub\":{\"name\":\"Hub\",\"build\":%d,\"ip\":\"%s\",\"uptime\":%lu,\"mhz\":%lu,\"cpu0\":%u,\"cpu1\":%u,\"heap\":%u,\"heapMin\":%u,\"heapBig\":%u,"
-             "\"temp\":%d,\"rssi\":%d,\"loops\":%lu,\"canFps\":%lu,\"canState\":\"%s\",\"canRxMissed\":%lu,\"canBusErr\":%lu,\"canTxFail\":%lu,\"sentPs\":%lu,\"apClients\":%d},\"screens\":[",
+             "\"temp\":%d,\"rssi\":%d,\"loops\":%lu,\"canFps\":%lu,\"canState\":\"%s\",\"canRxMissed\":%lu,\"canBusErr\":%lu,\"canTxFail\":%lu,\"sentPs\":%lu,\"sendGapMaxMs\":%lu,\"apClients\":%d},\"screens\":[",
              INPUT_BUILD, (s_wifiUp ? WiFi.localIP() : WiFi.softAPIP()).toString().c_str(), (unsigned long)(millis() / 1000), (unsigned long)getCpuFrequencyMhz(), cpu[0], cpu[1],
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024), (int)temperatureRead(), s_wifiUp ? (int)WiFi.RSSI() : 0,
              (unsigned long)s_rate.loops, (unsigned long)s_rate.canFps, canState, canOk ? (unsigned long)ts.rx_missed_count : 0ul, canOk ? (unsigned long)ts.bus_error_count : 0ul,
-             canOk ? (unsigned long)ts.tx_failed_count : 0ul, (unsigned long)s_rate.sentPs, s_apOn ? WiFi.softAPgetStationNum() : 0);
+             canOk ? (unsigned long)ts.tx_failed_count : 0ul, (unsigned long)s_rate.sentPs, (unsigned long)s_rate.sendGapMaxMs, s_apOn ? WiFi.softAPgetStationNum() : 0);
     String j = t;
     ScreenSlot copy[SCREEN_MAX];
     portENTER_CRITICAL(&s_scrMux); memcpy(copy, s_screens, sizeof copy); portEXIT_CRITICAL(&s_scrMux);
@@ -2145,6 +2150,9 @@ static void dataTask(void *) {
       if (has) p.has_mask |= 1ull << i;
     }
     if (sim_is_active()) p.has_mask |= LINK_MASK_SIMULATED;   // the screens show SIMULATED and the main screen does not log
+    uint32_t sendNow = millis();
+    if (s_lastSendAtMs) { uint32_t gap = sendNow - s_lastSendAtMs; if (gap > s_sendGapMs) s_sendGapMs = gap; }
+    s_lastSendAtMs = sendNow;
     if (esp_now_send(BCAST, (const uint8_t *)&p, sizeof(p)) == ESP_OK) s_dataSent++;
     vTaskDelay(pdMS_TO_TICKS(50));
   }

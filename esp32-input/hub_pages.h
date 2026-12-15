@@ -939,7 +939,7 @@ function common(b){return kv("CPU busy, core 0",b.cpu0+" %",lvl(b.cpu0,80,95))+k
 function hub(h){return '<div class="card"><div class="head"><span class="dot on"></span><h3>Hub</h3><span class="note">build '+h.build+' | '+esc(h.ip)+'</span></div><div class="grid">'+
  kv("Main loop",h.loops+" /s",lvl(h.loops,200,50,1))+kv("CAN frames in",h.canFps+" /s",h.canFps?0:1)+kv("CAN bus",h.canState,h.canState==="running"?0:2)+
  kv("CAN missed / errors",h.canRxMissed+" / "+h.canBusErr,h.canRxMissed||h.canBusErr?1:0)+kv("CAN send failures",h.canTxFail,h.canTxFail?1:0)+
- kv("Sent to screens",h.sentPs+" /s",h.sentPs?0:1)+kv("Joined its Wi-Fi",h.apClients,0)+common(h)+'</div></div>';}
+ kv("Sent to screens",h.sentPs+" /s",h.sentPs?0:1)+kv("Longest send gap",h.sendGapMaxMs+" ms",lvl(h.sendGapMaxMs,200,1500))+kv("Joined its Wi-Fi",h.apClients,0)+common(h)+'</div></div>';}
 function scr(c){const head='<div class="head"><span class="dot '+(c.online?"on":"off")+'"></span><h3>'+esc(c.name||"Screen")+'</h3><span class="note">build '+c.build+' | '+esc(c.ip)+
  (c.online?' | heard '+(c.age/1000).toFixed(1)+' s ago':' | offline, last heard '+Math.round(c.age/1000)+' s ago')+'</span></div>';
  if(!c.stats)return '<div class="card">'+head+'<p class="note">This screen runs an older build that does not send its numbers. Update it to see them.</p></div>';
