@@ -63,9 +63,12 @@ void lcd_lvgl_Init(void)
   esp_lcd_panel_io_handle_t io_handle = NULL;
   extern esp_lcd_panel_io_handle_t s_lcd_io;
 
-  const esp_lcd_panel_io_spi_config_t io_config = SH8601_PANEL_IO_QSPI_CONFIG(EXAMPLE_PIN_NUM_LCD_CS,
-                                                                              example_notify_lvgl_flush_ready,
-                                                                              &disp_drv);
+  esp_lcd_panel_io_spi_config_t io_config = SH8601_PANEL_IO_QSPI_CONFIG(EXAMPLE_PIN_NUM_LCD_CS,
+                                                                        example_notify_lvgl_flush_ready,
+                                                                        &disp_drv);
+  // TEST (build 268, temporary): half the usual 40 MHz, to see whether the garbled rendering is a QSPI
+  // signal-integrity/bus-margin issue that only shows up once the display is driven at full throughput.
+  io_config.pclk_hz = 20 * 1000 * 1000;
 
   sh8601_vendor_config_t vendor_config = 
   {
