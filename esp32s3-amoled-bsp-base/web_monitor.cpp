@@ -2553,7 +2553,7 @@ void web_monitor_loop(void) {
         Serial.printf("%s | build %d | role %s | IP %s (%s) | MAC %s\n", nm, FW_BUILD_NUMBER, espnow_link_is_remote() ? "remote" : "main",
                       WiFi.localIP().toString().c_str(), st ? "static" : "DHCP", WiFi.macAddress().c_str());
       }
-      else Serial.println("commands: info | ip <ip> <gw> <mask> [dns] | dhcp | role main|remote | name <text> | perf on|off | diameter <px> | sweep on|off | demo on|off");
+      else Serial.println("commands: info | ip <ip> <gw> <mask> [dns] | dhcp | role main|remote | name <text> | perf on|off | diameter <px> | sweep on|off | demo on|off | logsig <name>|off");
     } else if (n < sizeof(line) - 1) line[n++] = ch;
   }
 
