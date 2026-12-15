@@ -29,6 +29,19 @@
       <Setter Property="FontSize" Value="13"/>
     </Style>
 
+    <!-- every other input control (TextBox, PasswordBox, below) gets an explicit Foreground here so its text
+         reads on the dark panels; ComboBox was missing the same override, so its closed box fell back to the
+         system theme's own black - unreadable on this background. The dropdown popup itself is unaffected:
+         it's the system's default white one (see the ComboBoxItem style right after this), and needs its own,
+         separate dark-text override for that different, light background. -->
+    <Style TargetType="ComboBox">
+      <Setter Property="Background" Value="#22000000"/>
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="FontSize" Value="14"/>
+    </Style>
+
     <!-- the dropdown's own popup is the system's default white one (not restyled), so its item text needs
          to stay dark on that white background - it must be a real Setter here, not just inherited, since the
          global TextBlock style above would otherwise win and paint it the same pale Ink used on the dark panels -->
