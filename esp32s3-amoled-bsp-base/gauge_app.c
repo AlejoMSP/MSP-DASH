@@ -1481,13 +1481,13 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
         continue;
       }
 
-      // TEST (build 272): build 266 changed this to always gate on refresh_interval_ms, even with no data. Bisection
-      // points at that change as the first bad build, even though it should be a no-op for a gauge with constant
-      // live data. Reverting it here, on top of everything else from 270/271, to test in isolation: if tearing goes
-      // away, 266 really is the cause and we dig into why; if it's still torn, something else is going on.
-      bool shouldUpdate = !has_data || (now - c->last_update_ms >= c->refresh_interval_ms);
+      // Same refresh rate whether there's data or not: without this, a signal with no data skipped the throttle
+      // entirely and the sweep stepped forward (and redrew the needle) every render tick instead of at the gauge's
+      // own rate - much faster than it looked and a steady source of tearing on a page with several silent signals.
+      // Tested reverting this (build 272): made no difference, so it's not the cause - restored.
+      bool shouldUpdate = (now - c->last_update_ms >= c->refresh_interval_ms);
       if (!shouldUpdate) continue;
-      if (has_data) c->last_update_ms = now;
+      c->last_update_ms = now;
 
       int32_t displayValue = clamped_or_sweep(c, value, has_data);
 
