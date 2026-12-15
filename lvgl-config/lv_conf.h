@@ -61,10 +61,8 @@
         // Screens 259: without this, LV_MEM_SIZE is a plain static array, which the linker puts in internal RAM -
         // 48 KB that the board is desperately short of while PSRAM sits almost empty. heap_caps_malloc with
         // MALLOC_CAP_SPIRAM gets LVGL its pool from PSRAM instead, once, at start-up.
-        // TEST (build 267, temporary): back on internal RAM, to see whether PSRAM is the cause of the garbled
-        // rendering reported during live testing. Revert to MALLOC_CAP_SPIRAM once that's settled either way.
         #define LV_MEM_POOL_INCLUDE "esp_heap_caps.h"
-        #define LV_MEM_POOL_ALLOC(size) heap_caps_malloc((size), MALLOC_CAP_INTERNAL)
+        #define LV_MEM_POOL_ALLOC(size) heap_caps_malloc((size), MALLOC_CAP_SPIRAM)
     #endif
 
 #else       /*LV_MEM_CUSTOM*/

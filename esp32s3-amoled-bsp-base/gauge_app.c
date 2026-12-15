@@ -343,9 +343,7 @@ static bool time_reached(uint32_t now, uint32_t t) {
 // identical - skip it so a held alert doesn't redraw the whole round
 // screen ten times a second for nothing.
 static void set_label_if_changed(lv_obj_t *label, const char *text) {
-  // TEST (build 269, temporary): always redraw, same as every build through 258, to see whether skipping the
-  // redraw when the text is unchanged is why a corrupted frame lingers instead of healing on the next tick.
-  lv_label_set_text(label, text);
+  if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
 }
 
 // lv_meter_set_indicator_value() always invalidates the whole meter, however small the move - even called every
@@ -1227,6 +1225,9 @@ static void gesture_event_cb(lv_event_t *e) {
 #endif
 
 static bool s_startupSweep = false, s_demo = true;   // the board turns the sweep on from its saved setting (default on); host tests start without it
+static int s_debugSig = 0;   // 0: off. Set by the "logsig" serial command: prints this one signal's raw value and
+                              // formatted text every tick it updates, to catch the data garbled before it's ever drawn.
+void gauge_app_debug_signal(int sig) { s_debugSig = sig; }
 static uint32_t s_sweepStartMs = 0;   // first update tick; 0 = not started yet
 #define STARTUP_SWEEP_MS 1600
 void gauge_app_set_options(bool startupSweep, bool demo) { s_startupSweep = startupSweep; s_demo = demo; }
@@ -1494,6 +1495,12 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
       char buf[16];
       if (has_data && isfinite(value)) snprintf(buf, sizeof(buf), "%.*f", (int)c->decimals, value);   // the big fonts only have digits: never feed them "nan"/"inf"
       else snprintf(buf, sizeof(buf), "--");
+
+      if (s_debugSig && c->signal == s_debugSig) {
+        // plain printf, not Serial.printf: this is a .c file, and ESP32 Arduino's libc printf already goes to the USB serial port
+        printf("[logsig] %lu ms  sig=%s  has_data=%d  value=%g  displayValue=%ld  buf=\"%s\"\n",
+               (unsigned long)now, gauge_config_signal_name((SignalId)c->signal), (int)has_data, (double)value, (long)displayValue, buf);
+      }
       if (c->signal == SIG_CLOCK && has_data) {   // the clock: 12 or 24 hour, with or without seconds (the digit fonts have ':')
         uint32_t u; int16_t o; screen_clock_now(&u, &o);
         int32_t t = (int32_t)(((int64_t)u + o * 60) % 86400); if (t < 0) t += 86400;
@@ -1515,18 +1522,21 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
           lv_chart_set_next_value(c->chart, c->chartSeries, (lv_coord_t)(y + 0.5f));
         }
       } else {
-        // TEST (build 269, temporary): both skip-if-unchanged checks below bypassed, same as before build 259 -
-        // always redraw the needle/glow/peak every tick, to see whether skipping them is why a corrupted frame
-        // lingers instead of healing on the next tick.
         if (c->meter) {
-          if (c->glow[0]) { lv_meter_set_indicator_value(c->meter, c->glow[0], displayValue); lv_meter_set_indicator_value(c->meter, c->glow[1], displayValue); }
-          lv_meter_set_indicator_value(c->meter, c->needle, displayValue);
-          c->needleShownVal = displayValue; c->needleShown = true;
+          // needle + both glow lines always move together (same displayValue): one check covers all three, so a
+          // still value skips all three redraws instead of just the last one checked.
+          if (!c->needleShown || c->needleShownVal != displayValue) {
+            if (c->glow[0]) { lv_meter_set_indicator_value(c->meter, c->glow[0], displayValue); lv_meter_set_indicator_value(c->meter, c->glow[1], displayValue); }
+            lv_meter_set_indicator_value(c->meter, c->needle, displayValue);
+            c->needleShownVal = displayValue; c->needleShown = true;
+          }
         }
         if (c->meter && c->peakNeedle) {   // peak hold: rises with the reading, holds the top for the set time, then drops back
           if (!has_data || displayValue >= c->peak_val || (uint32_t)(now - c->peak_ms) >= c->peak_hold_ms) { c->peak_val = displayValue; c->peak_ms = now; }
-          lv_meter_set_indicator_value(c->meter, c->peakNeedle, c->peak_val);
-          c->peakShownVal = c->peak_val; c->peakShown = true;
+          if (!c->peakShown || c->peakShownVal != c->peak_val) {
+            lv_meter_set_indicator_value(c->meter, c->peakNeedle, c->peak_val);
+            c->peakShownVal = c->peak_val; c->peakShown = true;
+          }
         }
         update_warning_flash(c, value, has_data);
         if (c->numberLabel) set_label_if_changed(c->numberLabel, buf); // the optional "show_value" readout for NEEDLE/HALFMOON

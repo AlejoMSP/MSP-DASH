@@ -2526,6 +2526,15 @@ void web_monitor_loop(void) {
         bool on = !strcmp(a, "on"); lcd_perf_overlay(on);
         Serial.printf("OK: perf overlay %s | %lu fps, drawing %lu%%\n", on ? "on" : "off", (unsigned long)lcd_perf_fps(), (unsigned long)lcd_perf_busy_pct());
       }
+      else if (!strcmp(cmd, "logsig")) {
+        if (!strcmp(a, "off")) { gauge_app_debug_signal(0); Serial.println("OK: logsig off"); }
+        else {
+          int found = 0;
+          for (int s = 1; s < SIG_COUNT; s++) if (!strcasecmp(gauge_config_signal_name((SignalId)s), a)) { found = s; break; }
+          if (!found) Serial.println("usage: logsig <signal name, as shown on the web dashboard> | logsig off");
+          else { gauge_app_debug_signal(found); Serial.printf("OK: logging %s (%d) every tick it updates\n", a, found); }
+        }
+      }
       else if (!strcmp(cmd, "diameter")) {
         int d = atoi(a);
         if (d < GAUGE_DIAMETER_MIN || d > GAUGE_DIAMETER_MAX) Serial.println("usage: diameter 466 (300 to 560)");
