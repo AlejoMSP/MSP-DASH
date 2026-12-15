@@ -1478,9 +1478,12 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
         continue;
       }
 
-      bool shouldUpdate = !has_data || (now - c->last_update_ms >= c->refresh_interval_ms);
+      // Same refresh rate whether there's data or not: without this, a signal with no data skipped the throttle
+      // entirely and the sweep stepped forward (and redrew the needle) every render tick instead of at the gauge's
+      // own rate - much faster than it looked and a steady source of tearing on a page with several silent signals.
+      bool shouldUpdate = (now - c->last_update_ms >= c->refresh_interval_ms);
       if (!shouldUpdate) continue;
-      if (has_data) c->last_update_ms = now;
+      c->last_update_ms = now;
 
       int32_t displayValue = clamped_or_sweep(c, value, has_data);
 
