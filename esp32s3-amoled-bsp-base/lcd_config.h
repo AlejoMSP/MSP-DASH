@@ -29,13 +29,9 @@
 #define EXAMPLE_LVGL_BUF_HEIGHT        (EXAMPLE_LCD_V_RES / 10)
 #define EXAMPLE_LVGL_TICK_PERIOD_MS    2                          //Timer time
 #define EXAMPLE_LVGL_TASK_MAX_DELAY_MS 500                        //LVGL Indicates the maximum time for a task to run
-// TEST (build 271, temporary): was 1 - lets the LVGL task loop run back-to-back with almost no gap, flushing to
-// the panel as fast as it possibly can. Raised to see whether a much lower flush rate, closer to what this board
-// ran at before build 266 freed up the CPU, makes the garbling rarer or go away - the garbling itself has survived
-// every other change tried (PSRAM pool location, QSPI clock, all the skip-if-unchanged redraw logic), and the
-// bisection points at 266 as the first bad build, even though its own code change shouldn't affect a gauge that
-// already has live data. Revert to 1 once this is settled either way.
-#define EXAMPLE_LVGL_TASK_MIN_DELAY_MS 50                         //LVGL Minimum time to run a task
+// Build 271's test (raised this to 50 to cap the flush rate) disproved the "frequency exposes a hardware flaw"
+// theory - garbling came back immediately, even flushing much slower. Reverted to 1.
+#define EXAMPLE_LVGL_TASK_MIN_DELAY_MS 1                           //LVGL Minimum time to run a task
 #define EXAMPLE_LVGL_TASK_STACK_SIZE   (4 * 1024)                 //LVGL runs the task stack
 #define EXAMPLE_LVGL_TASK_PRIORITY     2                          //LVGL Running task priority
 
