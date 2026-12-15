@@ -267,6 +267,10 @@
           <Button x:Name="BNext" Style="{StaticResource Primary}" Content="Next" Click="NextClick"/>
         </StackPanel>
       </Grid>
+
+      <!-- version, tucked in the corner -->
+      <TextBlock x:Name="VersionText" Text="" FontSize="11" Foreground="{StaticResource Dim}"
+                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,6" IsHitTestVisible="False"/>
     </Grid>
   </Border>
 </Window>

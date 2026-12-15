@@ -43,6 +43,7 @@ namespace MspDashSetup
         public MainWindow()
         {
             InitializeComponent();
+            VersionText.Text = MyTag == "dev" ? "dev build" : "v" + MyTag;
             StepList.ItemsSource = _steps;
             FolderBox.TextChanged += (s, e) => FolderNote.Text = "The project goes into " + Repo + ". If it is already there, it is updated.";
             DrawRing(0);
