@@ -8,6 +8,7 @@
 #include "read_lcd_id_bsp.h"
 #include "gauge_app.h"
 #include "touch_input.h"   // gestures and the picture's turn (screens 254)
+#include "esp_rom_sys.h"   // esp_rom_delay_us, for the phase-delay tearing test only
 static lv_disp_t *s_disp = NULL;
 static volatile int s_rotPending = -1, s_rot = BOARD_LCD_ROTATE;
 static SemaphoreHandle_t lvgl_mux = NULL; //mutex semaphores
@@ -254,6 +255,12 @@ static bool example_notify_lvgl_flush_ready(esp_lcd_panel_io_handle_t panel_io, 
   lv_disp_flush_ready(disp_driver);
   return false;
 }
+// Phase-delay tearing test only: a live-tunable wait right before each write, set from the serial monitor
+// (lcd_set_flush_delay_us), so Daniel can sweep it while watching the screen without reflashing each try.
+volatile uint32_t s_flushDelayUs = 0;
+void lcd_set_flush_delay_us(uint32_t us) { s_flushDelayUs = us; }
+uint32_t lcd_get_flush_delay_us(void) { return s_flushDelayUs; }
+
 static void example_lvgl_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_map)
 {
   if (lv_disp_flush_is_last(drv)) s_frames++;
@@ -262,6 +269,9 @@ static void example_lvgl_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_
   const int offsetx2 = (READ_LCD_ID == SH8601_ID) ? area->x2 : area->x2 + 0x06;
   const int offsety1 = area->y1;
   const int offsety2 = area->y2;
+
+  uint32_t d = s_flushDelayUs;
+  if (d) esp_rom_delay_us(d);
 
   esp_lcd_panel_draw_bitmap(panel_handle, offsetx1, offsety1, offsetx2 + 1, offsety2 + 1, color_map);
 }

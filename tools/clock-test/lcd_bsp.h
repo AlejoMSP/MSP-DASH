@@ -39,6 +39,8 @@ static bool example_lvgl_lock(int timeout_ms);
 void lcd_lvgl_Init(void);
 uint16_t lcd_read_scanline(void);   // scan-line tearing test only (SH8601 RDSCAN, 0x45): current panel scan line, or 0xFFFF on read error
 esp_err_t lcd_read_scanline_err(void);   // scan-line tearing test only: esp_err_t from the last lcd_read_scanline() call
+void lcd_set_flush_delay_us(uint32_t us);   // phase-delay tearing test only: wait this long before each screen write
+uint32_t lcd_get_flush_delay_us(void);      // phase-delay tearing test only: current wait, for the serial echo
 static void example_lvgl_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data);
 #ifdef __cplusplus
 }
