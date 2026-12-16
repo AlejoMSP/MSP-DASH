@@ -18,5 +18,6 @@ void setup() {
 void loop() {
   delay(1000);   // the LVGL task (lcd_bsp.c) runs on its own FreeRTOS task; nothing needed here
   uint16_t line = lcd_read_scanline();
-  Serial.printf("[%lu ms] scan line: %u\n", (unsigned long)millis(), line);
+  esp_err_t err = lcd_read_scanline_err();
+  Serial.printf("[%lu ms] scan line: %u  (err: %s)\n", (unsigned long)millis(), line, esp_err_to_name(err));
 }

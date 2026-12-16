@@ -178,10 +178,13 @@ static void brightness_apply(void) {
 // ---- scan-line tearing test only: SH8601 RDSCAN (0x45), read over the same QSPI command bus as the TE pin this
 // board doesn't have. Returns the panel's current scan line (0 = start of a new frame), or 0xFFFF if the read
 // didn't come back clean. Not used by anything else - this is purely to see whether the panel answers honestly. ----
+static volatile esp_err_t s_lastScanlineErr = ESP_OK;
+esp_err_t lcd_read_scanline_err(void) { return s_lastScanlineErr; }   // scan-line tearing test only
 uint16_t lcd_read_scanline(void) {
-  if (!s_lcd_io) return 0xFFFF;
+  if (!s_lcd_io) { s_lastScanlineErr = ESP_ERR_INVALID_STATE; return 0xFFFF; }
   uint8_t buf[2] = {0xAA, 0xAA};   // poison value: if the read leaves these untouched, we'll see it
   esp_err_t err = esp_lcd_panel_io_rx_param(s_lcd_io, (0x03 << 24) | (0x45 << 8), buf, 2);
+  s_lastScanlineErr = err;
   if (err != ESP_OK) return 0xFFFF;
   return ((uint16_t)buf[0] << 8) | buf[1];
 }
