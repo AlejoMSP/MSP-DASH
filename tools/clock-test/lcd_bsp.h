@@ -37,6 +37,7 @@ static void example_lvgl_port_task(void *arg);
 static void example_lvgl_unlock(void);
 static bool example_lvgl_lock(int timeout_ms);
 void lcd_lvgl_Init(void);
+uint16_t lcd_read_scanline(void);   // scan-line tearing test only (SH8601 RDSCAN, 0x45): current panel scan line, or 0xFFFF on read error
 static void example_lvgl_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data);
 #ifdef __cplusplus
 }
