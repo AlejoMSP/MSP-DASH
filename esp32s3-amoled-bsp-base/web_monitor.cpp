@@ -2524,7 +2524,7 @@ void web_monitor_loop(void) {
       }
       else if (!strcmp(cmd, "perf")) {
         bool on = !strcmp(a, "on"); lcd_perf_overlay(on);
-        Serial.printf("OK: perf overlay %s | %lu fps, drawing %lu%%\n", on ? "on" : "off", (unsigned long)lcd_perf_fps(), (unsigned long)lcd_perf_busy_pct());
+        Serial.printf("OK: perf overlay %s | %lu fps, drawing %lu%%, odd areas %lu\n", on ? "on" : "off", (unsigned long)lcd_perf_fps(), (unsigned long)lcd_perf_busy_pct(), (unsigned long)lcd_odd_areas());
       }
       else if (!strcmp(cmd, "logsig")) {
         if (!strcmp(a, "off")) { gauge_app_debug_signal(0); Serial.println("OK: logsig off"); }

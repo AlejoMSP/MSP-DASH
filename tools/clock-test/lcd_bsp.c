@@ -2,6 +2,7 @@
 // Copyright (c) 2026 AlejoMSP
 #include "lcd_bsp.h"
 #include "lcd_perf.h"
+#include "lcd_rotate.h"   // the picture's turn, in flush_cb (screens 274)
 #include "esp_lcd_sh8601.h"
 #include "lcd_config.h"
 #include "FT3168.h"
@@ -12,6 +13,13 @@
 static lv_disp_t *s_disp = NULL;
 static volatile int s_rotPending = -1, s_rot = BOARD_LCD_ROTATE;
 static SemaphoreHandle_t lvgl_mux = NULL; //mutex semaphores
+// ---- the picture's turn, done in flush_cb (screens 274) ----
+#define ROT_BUF_PX (BOARD_LCD_RES * 8)                 // pixels per turn buffer: 2 x 7.3 KB of DMA RAM on the 1.43
+static lv_color_t *s_rotBuf[2] = {NULL, NULL};
+static SemaphoreHandle_t s_rotDone = NULL;           // one give per finished chunk
+static volatile bool s_directPending = false;        // an unturned transfer is out: its interrupt tells LVGL
+static volatile uint32_t s_oddAreas = 0;             // areas the rounder didn't make even (should stay 0)
+uint32_t lcd_odd_areas(void) { return s_oddAreas; }
 #define LCD_HOST    SPI2_HOST
 
 #define SH8601_ID 0x86
@@ -105,8 +113,17 @@ void lcd_lvgl_Init(void)
   disp_drv.rounder_cb = example_lvgl_rounder_cb;
   disp_drv.draw_buf = &disp_buf;
   disp_drv.user_data = panel_handle;
-  disp_drv.sw_rotate = 1;                  // always: the turn can change while running (Settings, Display)
+  // Screens 274: the turn is done here in flush_cb (rotated_flush), not by LVGL's sw_rotate. LVGL 8.4's sw_rotate cuts
+  // each area into chunks of 5120 / width rows, often an odd number, and sends them without the rounder: the panel
+  // then gets odd start columns and odd widths, which the SH8601 / CO5300 draw garbled. Ours are always even.
+  // LVGL still uses .rotated for touch points and the (square) screen size.
+  disp_drv.sw_rotate = 0;
   disp_drv.rotated = BOARD_LCD_ROTATE;     // the board profile's (the 1.43" sits at 270 degrees); LV_DISP_ROT_90 = 1, _180 = 2, _270 = 3
+  s_rotBuf[0] = heap_caps_malloc(ROT_BUF_PX * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  s_rotBuf[1] = heap_caps_malloc(ROT_BUF_PX * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  assert(s_rotBuf[0] && s_rotBuf[1]);
+  s_rotDone = xSemaphoreCreateCounting(2, 0);
+  assert(s_rotDone);
   lv_disp_t *disp = lv_disp_drv_register(&disp_drv);
   s_disp = disp;
 
@@ -128,7 +145,8 @@ void lcd_lvgl_Init(void)
 
   lvgl_mux = xSemaphoreCreateMutex(); //mutex semaphores
   assert(lvgl_mux);
-  xTaskCreate(example_lvgl_port_task, "LVGL", EXAMPLE_LVGL_TASK_STACK_SIZE, NULL, EXAMPLE_LVGL_TASK_PRIORITY, NULL);
+  // Screens 274: pinned to core 1 (with loop() and CAN), away from WiFi and espnow_tx on core 0
+  xTaskCreatePinnedToCore(example_lvgl_port_task, "LVGL", EXAMPLE_LVGL_TASK_STACK_SIZE, NULL, EXAMPLE_LVGL_TASK_PRIORITY, NULL, 1);
   if (example_lvgl_lock(-1)) 
   {   
     build_gauge_app();      /* Our multi-page gauge cluster - replaces the original lv_demo_widgets() placeholder */
@@ -249,31 +267,64 @@ static void example_increase_lvgl_tick(void *arg)
 {
   lv_tick_inc(EXAMPLE_LVGL_TICK_PERIOD_MS);
 }
-static bool example_notify_lvgl_flush_ready(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_io_event_data_t *edata, void *user_ctx)
-{
-  lv_disp_drv_t *disp_driver = (lv_disp_drv_t *)user_ctx;
-  lv_disp_flush_ready(disp_driver);
-  return false;
-}
 // Phase-delay tearing test only: a live-tunable wait right before each write, set from the serial monitor
 // (lcd_set_flush_delay_us), so Daniel can sweep it while watching the screen without reflashing each try.
 volatile uint32_t s_flushDelayUs = 0;
 void lcd_set_flush_delay_us(uint32_t us) { s_flushDelayUs = us; }
 uint32_t lcd_get_flush_delay_us(void) { return s_flushDelayUs; }
-
+// A color transfer finished (DMA interrupt). An unturned frame part tells LVGL straight away; a turned one's chunks
+// are counted on s_rotDone by rotated_flush, which tells LVGL itself once the last chunk is out.
+static bool example_notify_lvgl_flush_ready(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_io_event_data_t *edata, void *user_ctx)
+{
+  if (s_directPending) {
+    s_directPending = false;
+    lv_disp_flush_ready((lv_disp_drv_t *)user_ctx);
+    return false;
+  }
+  BaseType_t woken = pdFALSE;
+  xSemaphoreGiveFromISR(s_rotDone, &woken);
+  return woken == pdTRUE;
+}
+// x1..x2, y1..y2 inclusive, in the panel's own (unturned) coordinates
+static void panel_write(esp_lcd_panel_handle_t panel, int x1, int y1, int x2, int y2, const void *px)
+{
+  const int dx = (READ_LCD_ID == SH8601_ID) ? 0 : 0x06;
+  esp_lcd_panel_draw_bitmap(panel, x1 + dx, y1, x2 + dx + 1, y2 + 1, px);
+}
+// Turn one LVGL area into the panel's coordinates, in chunks of an even number of rows, through two DMA buffers
+// (one is filled while the other is sent). The rounder makes every area start on an even pixel with an even width
+// and height, and the panel size is even, so every window sent here is even too.
+static void rotated_flush(esp_lcd_panel_handle_t panel, int rot, const lv_area_t *a, const lv_color_t *src)
+{
+  const int w = lv_area_get_width(a);
+  const int n = lcd_rot_rows(w, ROT_BUF_PX);
+  int inFlight = 0, k = 0;
+  for (int y = a->y1; y <= a->y2; y += n) {
+    int rows = a->y2 - y + 1;
+    if (rows > n) rows = n;
+    if (inFlight == 2) { xSemaphoreTake(s_rotDone, portMAX_DELAY); inFlight--; }   // this buffer's last send is done
+    lcd_win_t o = lcd_rot_chunk(rot, EXAMPLE_LCD_H_RES, EXAMPLE_LCD_V_RES, a->x1, a->x2, a->y1, y, rows,
+                                (const uint16_t *)src, (uint16_t *)s_rotBuf[k]);
+    panel_write(panel, o.x1, o.y1, o.x2, o.y2, s_rotBuf[k]);
+    inFlight++; k ^= 1;
+  }
+  while (inFlight--) xSemaphoreTake(s_rotDone, portMAX_DELAY);
+}
 static void example_lvgl_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_map)
 {
   if (lv_disp_flush_is_last(drv)) s_frames++;
-  esp_lcd_panel_handle_t panel_handle = (esp_lcd_panel_handle_t) drv->user_data;
-  const int offsetx1 = (READ_LCD_ID == SH8601_ID) ? area->x1 : area->x1 + 0x06;
-  const int offsetx2 = (READ_LCD_ID == SH8601_ID) ? area->x2 : area->x2 + 0x06;
-  const int offsety1 = area->y1;
-  const int offsety2 = area->y2;
-
   uint32_t d = s_flushDelayUs;
   if (d) esp_rom_delay_us(d);
-
-  esp_lcd_panel_draw_bitmap(panel_handle, offsetx1, offsety1, offsetx2 + 1, offsety2 + 1, color_map);
+  esp_lcd_panel_handle_t panel_handle = (esp_lcd_panel_handle_t) drv->user_data;
+  if (((area->x1 | area->y1) & 1) || !((area->x2 & area->y2) & 1)) s_oddAreas++;   // should stay 0 (rounder)
+  const int rot = drv->rotated;
+  if (rot == LV_DISP_ROT_NONE) {
+    s_directPending = true;
+    panel_write(panel_handle, area->x1, area->y1, area->x2, area->y2, color_map);
+    return;   // the DMA interrupt tells LVGL
+  }
+  rotated_flush(panel_handle, rot, area, color_map);
+  lv_disp_flush_ready(drv);
 }
 void example_lvgl_rounder_cb(struct _lv_disp_drv_t *disp_drv, lv_area_t *area)
 {
