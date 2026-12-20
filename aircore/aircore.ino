@@ -24,8 +24,9 @@ static uint8_t s_slow = 1;    // 1 = slow decay (brake between pulses, the defau
 #define PWM_FULL 1023
 #define STEP_MS 5             // needle update
 #define LOST_MS 1500          // no data for this long: needles go to the start of the scale
-#define HUNT_MS 5000          // no data for this long: hunt the channels for the hub (not sooner: a short gap is just a
-                              // missed packet, and while hunting the board misses the hub's commands too)
+#define HUNT_MS 15000         // no data, or a trickle, for this long: hunt the channels for the hub (not sooner: a short
+                              // gap is just WiFi being busy, and while hunting the board misses the hub's data and commands.
+                              // Aircore 16: was 5 s, and a 4 s trickle was enough, so a busy hub sent the needles hunting)
 #define HOP_MS 300            // channel scan: time on each channel
 #define RATE_MIN 8            // the hub sends ~20 packets a second: fewer than this over RATE_MS = wrong channel, scan
 #define RATE_MS 4000
@@ -148,6 +149,8 @@ static uint32_t s_hopMs = 0;
 // Stopping at the first channel with any packet was wrong on the bench: right next to the hub, a few of its packets
 // leak onto far-away channels (the board sat on 1 while the hub was on 10, hearing a trickle and missing the rest).
 static uint8_t s_scanCh = 0, s_bestCh = 1;     // s_scanCh 0 = not scanning
+static bool s_scanHold = false;                 // aircore 16: the hub was still heard when this scan began: needles stay put
+static uint32_t s_weakSince = 0;                // aircore 16: when the hub's packets first came in below RATE_MIN (0 = fine)
 static uint32_t s_scanRx0 = 0, s_bestN = 0, s_rateT0 = 0, s_rateRx0 = 0, s_scans = 0;
 static float s_rate = 0;
 
@@ -613,11 +616,12 @@ void loop() {
 #endif
   uint32_t now = millis();
   bool heard = s_lastRx && now - s_lastRx < LOST_MS;
+  bool hold = heard || (s_scanCh && s_scanHold);   // aircore 16: a scan started on a weak signal does not drop the needles to 0
   buttonAndLed(heard);
   static uint32_t lastSt = 0; static uint8_t stG = 0; bool stNow = false;
   if (s_cmdNew) { AcCmd c; LOCK(); c = s_cmdRx; s_cmdNew = false; UNLOCK(); applyCmd(c); stNow = true; stG = c.gauge < GAUGES ? c.gauge : 0; }
   if (heard && (stNow || now - lastSt >= 500 / GAUGES)) { lastSt = now; sendStatus(stG); stG = (stG + 1) % GAUGES; }   // half a second per gauge
-  bool lost = !s_lastRx || now - s_lastRx >= HUNT_MS;
+  bool lost = !s_lastRx || now - s_lastRx >= HUNT_MS;   // silence: at once after start-up, else after 15 s
   if (s_scanCh) {   // scanning: count the hub's packets on each channel, keep the best
     if (now - s_hopMs >= HOP_MS) {
       uint32_t n = s_rx - s_scanRx0;
@@ -633,19 +637,22 @@ void loop() {
     if (now - s_rateT0 >= RATE_MS) {   // how many of the hub's packets arrive here
       s_rate = (s_rx - s_rateRx0) * 1000.0f / (now - s_rateT0);
       s_rateT0 = now; s_rateRx0 = s_rx;
-      if (s_rate < RATE_MIN) lost = true;   // a trickle: most likely the wrong channel
+      if (s_rate >= RATE_MIN) s_weakSince = 0;
+      else if (!s_weakSince) s_weakSince = now;
+      if (s_weakSince && now - s_weakSince >= HUNT_MS) lost = true;   // a trickle for 15 s: most likely the wrong channel
     }
 #if AC_HAS_OTA
     if (s_otaOn) lost = false;   // never leave the hub's channel in the middle of an update
 #endif
     if (lost && (s_scans == 0 || now - s_hopMs >= HUNT_MS)) {   // start a scan: at once after start-up, then at most every HUNT_MS
       s_scans++; s_scanCh = 1; s_bestN = 0; s_bestCh = s_ch; setChannel(1); s_hopMs = now; s_scanRx0 = s_rx;
+      s_scanHold = heard; s_weakSince = 0;
     }
   }
   if (now - last < STEP_MS) return;
   float dt = (now - last) / 1000.0f; last = now;
   for (int g = 0; g < GAUGES; g++) {
-    float target = wantedAngle(g, now, heard, dt);
+    float target = wantedAngle(g, now, hold, dt);
     G[g].needle = aircore_slew(G[g].needle, target, G[g].cfg.slewDegS, dt);
     drive(g, G[g].needle);
   }

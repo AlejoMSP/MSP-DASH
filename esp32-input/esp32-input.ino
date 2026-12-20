@@ -62,6 +62,8 @@
 #include "hub_pages.h"     // the web pages (kept out of the .ino on purpose, see the file)
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
+#include <esp_task_wdt.h>   // hub 99: a stalled loop or data sender restarts the hub instead of freezing it
+#include <esp_system.h>     // esp_reset_reason(): why the hub last restarted, printed at boot
 #include "fw_release.h"    // copied in: the hub's board name (FW_BOARD_HUB). Hub 98: no GitHub checks or downloads on the hub; the PC app does them
 
 #define INPUT_BUILD 99
@@ -327,6 +329,7 @@ static int acOtaSend(AcOta &p, int len, uint32_t waitMs = 150, int tries = 8) {
       }
       delay(1);
     }
+    esp_task_wdt_reset();   // a gauge board update runs for a minute or two inside one web request
   }
   return -1;
 }
@@ -1581,6 +1584,7 @@ static void setupWeb() {
     }
     else if (!s_acOtaOn || s_acOtaErr) return;
     else if (u.status == UPLOAD_FILE_WRITE) {
+      esp_task_wdt_reset();
       ac_board_scan(&s_acOtaScan, u.buf, u.currentSize);
       if (s_acOtaBoard && s_acOtaScan.found && s_acOtaScan.found != s_acOtaBoard) {   // the other pin map: stop before it lands
         snprintf(s_acOtaMsg, sizeof s_acOtaMsg, "wrong file: it is for the %s, this board is the %s", ac_board_name(s_acOtaScan.found), ac_board_name(s_acOtaBoard));
@@ -2161,7 +2165,7 @@ static void setupWeb() {
       else if (!s_otaStarted) Update.printError(Serial);
     }
     else if (!s_otaStarted) return;
-    else if (u.status == UPLOAD_FILE_WRITE) { if (Update.write(u.buf, u.currentSize) != u.currentSize) Update.printError(Serial); }
+    else if (u.status == UPLOAD_FILE_WRITE) { esp_task_wdt_reset(); if (Update.write(u.buf, u.currentSize) != u.currentSize) Update.printError(Serial); }
     else if (u.status == UPLOAD_FILE_END) { if (!Update.end(true)) Update.printError(Serial); }
     else if (u.status == UPLOAD_FILE_ABORTED) Update.abort();
   });
@@ -2175,8 +2179,22 @@ static AsyncUDP s_disc;
 static volatile uint32_t s_liveIp = 0, s_liveUntilMs = 0;
 static volatile uint16_t s_livePort = 0;
 
+// Hub 99: the PC's Live view gets its copy from its own task. A slow WiFi send used to sit inside dataTask and hold up
+// the ESP-NOW sends to the screens and gauges (needles sputtered with the app's Live tab open), or stall it outright.
+static QueueHandle_t s_liveQ = nullptr;   // holds the newest packet only (xQueueOverwrite)
+static void liveTask(void *) {
+  LinkPacket p;
+  for (;;) {
+    if (xQueueReceive(s_liveQ, &p, portMAX_DELAY) != pdTRUE) continue;
+    if (s_liveIp && (int32_t)(s_liveUntilMs - millis()) > 0 && WiFi.status() == WL_CONNECTED)
+      s_disc.writeTo((const uint8_t *)&p, sizeof(p), IPAddress(s_liveIp), s_livePort);
+  }
+}
+#define HUB_WDT_S 30   // longer than any blocking web action between feeds (each upload piece, each gauge board piece)
 static void dataTask(void *) {
   uint16_t seq = 0;
+  esp_task_wdt_add(NULL);   // hub 99: if this stops, the screens and gauges lose the hub: restart rather than hang
+  TickType_t wake = xTaskGetTickCount();
   for (;;) {
     LinkPacket p; p.magic = PKT_MAGIC; p.seq = seq++; p.count = SIG_COUNT | LINK_COUNT_FROM_HUB; p.has_mask = 0;   // "from a hub" flag (factory setup)
     for (int i = 0; i < SIG_COUNT; i++) {
@@ -2189,14 +2207,33 @@ static void dataTask(void *) {
     if (s_lastSendAtMs) { uint32_t gap = sendNow - s_lastSendAtMs; if (gap > s_sendGapMs) s_sendGapMs = gap; }
     s_lastSendAtMs = sendNow;
     if (esp_now_send(BCAST, (const uint8_t *)&p, sizeof(p)) == ESP_OK) s_dataSent++;
-    if (s_liveIp && (int32_t)(s_liveUntilMs - sendNow) > 0 && WiFi.status() == WL_CONNECTED)   // the PC's Live view
-      s_disc.writeTo((const uint8_t *)&p, sizeof(p), IPAddress(s_liveIp), s_livePort);
-    vTaskDelay(pdMS_TO_TICKS(50));
+    if (s_liveQ && s_liveIp && (int32_t)(s_liveUntilMs - sendNow) > 0) xQueueOverwrite(s_liveQ, &p);   // never waits
+    esp_task_wdt_reset();
+    vTaskDelayUntil(&wake, pdMS_TO_TICKS(50));   // an even 50 ms beat (was 50 ms after the work: uneven steps on the needles)
+  }
+}
+static const char *resetReasonText(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON: return "power on";
+    case ESP_RST_EXT: return "reset pin";
+    case ESP_RST_SW: return "restart by the software (update, Push, restore)";
+    case ESP_RST_PANIC: return "CRASH (panic)";
+    case ESP_RST_INT_WDT: return "FROZE (interrupt watchdog)";
+    case ESP_RST_TASK_WDT: return "FROZE (task watchdog: the main loop or the data sender stalled)";
+    case ESP_RST_WDT: return "FROZE (watchdog)";
+    case ESP_RST_BROWNOUT: return "POWER DIP (brownout)";
+    case ESP_RST_DEEPSLEEP: return "deep sleep";
+    default: return "unknown";
   }
 }
 
 void setup() {
   Serial.begin(115200);
+  Serial.printf("\nHub restart reason: %s\n", resetReasonText(esp_reset_reason()));
+  {   // hub 99: watch the main loop and the data sender (the idle-task check on core 0 stays as it was)
+    esp_task_wdt_config_t w = { .timeout_ms = HUB_WDT_S * 1000, .idle_core_mask = 1, .trigger_panic = true };
+    if (esp_task_wdt_reconfigure(&w) != ESP_OK) esp_task_wdt_init(&w);
+  }
   pinsLoad();   // first: every pin below comes from the map
   s_adcLock = xSemaphoreCreateMutex();   // before any task reads the ADC
   analogReadResolution(12);
@@ -2314,7 +2351,10 @@ void setup() {
   xTaskCreatePinnedToCore(canTxTask, "can_tx", 3072, NULL, 2, NULL, 1);
   rfBegin();   // CC1101 on GPIO 13/14/27/33/39; carries on without it if not wired
   xTaskCreatePinnedToCore(oledTask, "oled", 4096, NULL, 1, NULL, 1);   // OLED panel; carries on without it if not wired
+  s_liveQ = xQueueCreate(1, sizeof(LinkPacket));
   xTaskCreatePinnedToCore(dataTask, "espnow_tx", 4096, NULL, 2, NULL, 0);
+  xTaskCreatePinnedToCore(liveTask, "live_udp", 3072, NULL, 1, NULL, 0);   // below dataTask: the PC waits, the car does not
+  esp_task_wdt_add(NULL);   // the main loop (setup and loop share this task); fed at the top of loop()
 
   setupWeb();   // serves on the home network and the hub's own hotspot alike, so the config page works with no home WiFi too
   Serial.println("Web server started.");   // if this never prints, setupWeb() itself hung or crashed
@@ -2369,6 +2409,7 @@ static void canLed() {
 }
 
 void loop() {
+  esp_task_wdt_reset();
   if (s_touchAct >= 0) { int a = s_touchAct, p = s_touchParam; s_touchAct = -1; Serial.printf("Touch from a screen: %s\n", BA_NAMES[a]); runAction(a, p, 0); }
   rateStep();
   canLed();
