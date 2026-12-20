@@ -32,6 +32,20 @@ namespace MspDashSetup
         public string UpdatedFrom { get; set; }     // set when an update just went in: the app shows What's new once
         public string PendingNotes { get; set; }    // the notes of that update, saved before the restart
         public string PendingTag { get; set; }
+        public string Channel { get; set; }         // "stable" or "nightly" (1a.2): the app's updates and the Flash page's default
+        public string OtaPwProtected { get; set; }  // the boards' update password, DPAPI-protected for this Windows user
+
+        [ScriptIgnore] public string ChannelOrDefault => Channel == "stable" || Channel == "nightly" ? Channel
+            : Install.MyTag.StartsWith("nightly.") || Install.MyTag.StartsWith("test.") ? "nightly" : "stable";
+        [ScriptIgnore] public string OtaPw   // never written to app.json in the clear
+        {
+            get
+            {
+                try { return string.IsNullOrEmpty(OtaPwProtected) ? "" : Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(OtaPwProtected), null, System.Security.Cryptography.DataProtectionScope.CurrentUser)); }
+                catch { return ""; }
+            }
+            set { OtaPwProtected = string.IsNullOrEmpty(value) ? null : Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, System.Security.Cryptography.DataProtectionScope.CurrentUser)); }
+        }
 
         public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MSP-DASH");
         public static string CopiesDir => Path.Combine(Dir, "copies");

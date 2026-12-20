@@ -64,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 95
+#define INPUT_BUILD 96
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -452,12 +452,28 @@ static void apSave() { Preferences p; p.begin("ap", false); p.putBytes("cfg", &s
 static char s_homeSavedSsid[33] = "", s_homeSavedPass[65] = "";
 static const char *s_homeSsid = "", *s_homePass = "";
 static int s_homeSrc = HOME_NONE;
+// Hub 96: what wifi_config.h held is remembered (NVS "built"), so a build without it (a release or a nightly from the
+// app) still joins the home network, keeps its fixed address and asks for the same update password.
+static char s_builtSsid[33] = "", s_builtPass[65] = "", s_otaSaved[65] = "";
+static void builtRemember() {
+  Preferences p; p.begin("built", false);
+  auto keep = [&](const char *key, const char *val, char *out, size_t n) {
+    if (val && val[0]) { if (p.getString(key, "") != val) p.putString(key, val); strlcpy(out, val, n); }
+    else if (p.isKey(key)) p.getString(key, out, n);
+  };
+  bool hasSsid = WIFI_SSID[0] && strcmp(WIFI_SSID, "YOUR_SSID_HERE");
+  keep("ssid", hasSsid ? WIFI_SSID : "", s_builtSsid, sizeof s_builtSsid);
+  keep("pass", hasSsid ? WIFI_PASSWORD : "", s_builtPass, sizeof s_builtPass);
+  keep("otapw", OTA_PASSWORD, s_otaSaved, sizeof s_otaSaved);
+  p.end();
+  ota_set_saved_password(s_otaSaved);
+}
 static void homeLoad() {
   Preferences p; p.begin("home", true);
   if (p.isKey("ssid")) p.getString("ssid", s_homeSavedSsid, sizeof s_homeSavedSsid);
   if (p.isKey("pass")) p.getString("pass", s_homeSavedPass, sizeof s_homeSavedPass);
   p.end();
-  s_homeSrc = home_pick(s_homeSavedSsid, s_homeSavedPass, WIFI_SSID, WIFI_PASSWORD, &s_homeSsid, &s_homePass);
+  s_homeSrc = home_pick(s_homeSavedSsid, s_homeSavedPass, s_builtSsid, s_builtPass, &s_homeSsid, &s_homePass);
 }
 // ---- updates from GitHub (fw_update.h): the hub's own file, and the screens' to show on the Firmware page ----
 static FwWant s_fwFiles[] = { { "hub", FW_BOARD_HUB, {}, 0 }, { "screens", FW_BOARD_SCREENS, {}, 0 } };
@@ -2177,20 +2193,33 @@ void setup() {
   // otherwise skip it and park on the car channel.
   WiFi.mode(WIFI_STA);
   { char hn[32]; mdns_host("hub", hn); WiFi.setHostname(hn); }   // the router lists it as msp-dash-hub
+  builtRemember();
+  {   // a fixed address: HUB_IP (+ HUB_GW, HUB_MASK) in wifi_config.h, remembered for builds without it (hub 96)
+    char ipS[16] = "", gwS[16] = "", mkS[16] = "";
+    Preferences p; p.begin("built", false);
 #ifdef HUB_IP
-  { IPAddress ip, gw, mk; ip.fromString(HUB_IP);
+    { IPAddress ip; ip.fromString(HUB_IP);
 #ifdef HUB_GW
-    gw.fromString(HUB_GW);
+      String gw = HUB_GW;
 #else
-    gw = IPAddress(ip[0], ip[1], ip[2], 1);
+      String gw = IPAddress(ip[0], ip[1], ip[2], 1).toString();
 #endif
 #ifdef HUB_MASK
-    mk.fromString(HUB_MASK);
+      String mk = HUB_MASK;
 #else
-    mk = IPAddress(255, 255, 255, 0);
+      String mk = "255.255.255.0";
 #endif
-    WiFi.config(ip, gw, mk, gw); }
+      if (p.getString("ip", "") != HUB_IP) p.putString("ip", HUB_IP);
+      if (p.getString("gw", "") != gw) p.putString("gw", gw);
+      if (p.getString("mask", "") != mk) p.putString("mask", mk); }
 #endif
+    if (p.isKey("ip")) p.getString("ip", ipS, sizeof ipS);
+    if (p.isKey("gw")) p.getString("gw", gwS, sizeof gwS);
+    if (p.isKey("mask")) p.getString("mask", mkS, sizeof mkS);
+    p.end();
+    IPAddress ip, gw, mk;
+    if (ipS[0] && ip.fromString(ipS) && gw.fromString(gwS) && mk.fromString(mkS)) WiFi.config(ip, gw, mk, gw);
+  }
   homeLoad();
   bool homeSeen = false;
   int n = s_homeSrc == HOME_NONE ? 0 : WiFi.scanNetworks(false, false, false, 100);

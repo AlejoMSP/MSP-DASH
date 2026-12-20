@@ -1854,11 +1854,28 @@ static char s_setupSsid[33] = "";
 #define SETUP_PASS "mspdash123"
 const char *web_monitor_home_ssid(void) { return s_homeSsid.c_str(); }
 bool web_monitor_setup_mode(void) { return s_setupMode; }
+// Screens 279: what wifi_config.h held is remembered (NVS "built"), so a build without it (a release or a nightly from
+// the app) still joins the home network and asks for the same update password.
+static String s_builtSsid, s_builtPass;
+static char s_otaSaved[65] = "";
+static void builtRemember() {
+  Preferences p; p.begin("built", false);
+  bool hasSsid = WIFI_SSID[0] && strcmp(WIFI_SSID, "YOUR_SSID_HERE");
+  if (hasSsid) {
+    if (p.getString("ssid", "") != WIFI_SSID) p.putString("ssid", WIFI_SSID);
+    if (p.getString("pass", "") != WIFI_PASSWORD) p.putString("pass", WIFI_PASSWORD);
+  }
+  if (OTA_PASSWORD[0] && p.getString("otapw", "") != OTA_PASSWORD) p.putString("otapw", OTA_PASSWORD);
+  s_builtSsid = p.getString("ssid", ""); s_builtPass = p.getString("pass", "");
+  if (p.isKey("otapw")) p.getString("otapw", s_otaSaved, sizeof s_otaSaved);
+  p.end();
+  ota_set_saved_password(s_otaSaved);
+}
 static void homeLoad() {
   Preferences p; p.begin("wifi", true);
   s_homeSsid = p.getString("ssid", ""); s_homePass = p.getString("pass", "");
   p.end();
-  if (!s_homeSsid.length()) { s_homeSsid = WIFI_SSID; s_homePass = WIFI_PASSWORD; }
+  if (!s_homeSsid.length()) { s_homeSsid = s_builtSsid; s_homePass = s_builtPass; }
   Preferences l; l.begin("link", true); s_setupMode = !l.isKey("name"); l.end();
 }
 // The settings this board backs up: its namespaces (the Wi-Fi passwords only on request) and its gauge file.
@@ -1904,6 +1921,7 @@ static void debugHealth(char *buf, int size) {
 void web_monitor_init(void) {
   fw_update_setup(s_fwFiles, 1, 0, FW_BUILD_NUMBER);
   sd_logging_set_health("fps,draw_pct,ram_kb,psram_kb,link_age_ms,link_pps,rssi", debugHealth);
+  builtRemember();
   homeLoad();
   WiFi.mode(WIFI_STA);
   { char nm[ESPNOW_NAME_LEN + 1], hn[32]; espnow_link_name(nm); mdns_host(nm, hn); WiFi.setHostname(hn); }   // msp-dash-left in the router

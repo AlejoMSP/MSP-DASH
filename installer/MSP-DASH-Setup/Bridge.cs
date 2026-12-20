@@ -68,7 +68,10 @@ namespace MspDashSetup
                 case "push": return await Push(S(a, "key"));
                 case "live": if (S(a, "on") == "True") StartLive(); else StopLive(); return true;
                 case "ssid": return await Task.Run(() => AppUpdate.CurrentSsid());
-                case "settings": _st.HomeSsid = S(a, "homeSsid").Trim(); Save(); return StateObj();
+                case "settings":
+                    if (a.ContainsKey("homeSsid")) _st.HomeSsid = S(a, "homeSsid").Trim();
+                    if (a.ContainsKey("channel") && (S(a, "channel") == "stable" || S(a, "channel") == "nightly")) { _st.Channel = S(a, "channel"); _win.Recheck(); }
+                    Save(); return StateObj();
                 case "flash": _win.Dispatcher.Invoke(() => { var w = new MainWindow(); w.OpenFlash(); w.Show(); }); return true;
                 case "setup": _win.Dispatcher.Invoke(() => new MainWindow().Show()); return true;
                 case "folder": Directory.CreateDirectory(AppState.CopiesDir); Process.Start(new ProcessStartInfo(AppState.CopiesDir) { UseShellExecute = true }); return true;
@@ -79,7 +82,7 @@ namespace MspDashSetup
 
         object StateObj() => new Dictionary<string, object>
         {
-            { "version", Install.MyTag }, { "pretty", Install.Pretty(Install.MyTag) }, { "homeSsid", _st.HomeSsid ?? "" },
+            { "version", Install.MyTag }, { "pretty", Install.Pretty(Install.MyTag) }, { "homeSsid", _st.HomeSsid ?? "" }, { "channel", _st.ChannelOrDefault },
             { "boards", _st.Boards.Select(b => new Dictionary<string, object> {
                 { "key", AppState.CopyKey(b.Kind, b.Name, b.Mac) }, { "kind", b.Kind }, { "name", b.Name }, { "ip", b.Ip ?? "" }, { "mac", b.Mac ?? "" },
                 { "board", b.Board ?? "" }, { "build", b.Build }, { "lastSeen", b.LastSeen ?? "" }, { "copy", CopyInfo(AppState.CopyKey(b.Kind, b.Name, b.Mac)) } }).ToList() },

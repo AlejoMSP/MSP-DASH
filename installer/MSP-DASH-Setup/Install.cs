@@ -26,7 +26,8 @@ namespace MspDashSetup
         }
         // "2026-12-20" -> "v2026-12-20"; "test.42" -> "test build 42"; "dev" -> "dev build"
         public static string Pretty(string tag) =>
-            tag == null || tag == "" || tag == "dev" ? "dev build" : tag.StartsWith("test.") ? "test build " + tag.Substring(5) : "v" + tag;
+            tag == null || tag == "" || tag == "dev" ? "dev build" : tag.StartsWith("test.") ? "test build " + tag.Substring(5) :
+            tag.StartsWith("nightly.") ? "nightly " + tag.Substring(8) : "v" + tag;
 
         // Runs exe -install with the Windows permission prompt; 0 = installed. -1: the prompt was refused or it failed.
         public static int Elevate(string exe)

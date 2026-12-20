@@ -113,6 +113,9 @@ $("pullAll").addEventListener("click", async () => {
 // ---- settings ----
 $("useSsid").addEventListener("click", async () => { const s = await call("ssid"); $("homeSsid").value = s; $("ssidNote").textContent = s ? "This PC is on " + s + "." : "This PC is not on WiFi right now."; });
 $("saveSsid").addEventListener("click", async () => { setState(await call("settings", { homeSsid: $("homeSsid").value })); toast("Saved."); });
+document.querySelectorAll("input[name=chan]").forEach(r => r.addEventListener("change", async () => {
+  setState(await call("settings", { channel: r.value })); toast(r.value === "nightly" ? "Nightly: the app and Flash firmware use nightly builds." : "Stable: the app and Flash firmware use tested releases.");
+}));
 $("openFlash").addEventListener("click", () => call("flash"));
 $("openSetup").addEventListener("click", () => call("setup"));
 $("openFolder").addEventListener("click", () => call("folder"));
@@ -230,7 +233,7 @@ setInterval(async () => {
 
 // ---- start ----
 (async () => {
-  try { setState(await call("state")); $("homeSsid").value = ST.homeSsid || ""; } catch (x) { toast(x.message, true); }
+  try { setState(await call("state")); $("homeSsid").value = ST.homeSsid || ""; document.querySelectorAll("input[name=chan]").forEach(r => r.checked = r.value === ST.channel); } catch (x) { toast(x.message, true); }
   await ping();
   if (!ST.boards.length) $("scan").click();
   setInterval(ping, 5000);

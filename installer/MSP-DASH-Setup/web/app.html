@@ -46,6 +46,11 @@
   <section id="tab-settings" class="tab">
     <header><h1>Settings</h1></header>
     <div class="card">
+      <h2>Updates</h2>
+      <p class="note"><b>Stable</b>: tested releases. <b>Nightly</b>: last night's build of the newest code (same-day fixes, not fully tested). The app updates itself from this channel, and Flash firmware uses it unless you pick the other one there.</p>
+      <div class="row"><label><input type="radio" name="chan" value="stable"> Stable</label><label><input type="radio" name="chan" value="nightly"> Nightly</label></div>
+    </div>
+    <div class="card">
       <h2>Home WiFi</h2>
       <p class="note">The app checks GitHub for updates only on this network (or on a cable). Leave it blank to check on a cable only.</p>
       <div class="row"><input id="homeSsid" placeholder="your home WiFi name"><button id="useSsid">Use this PC's WiFi</button><button id="saveSsid" class="primary">Save</button></div>

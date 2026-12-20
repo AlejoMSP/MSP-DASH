@@ -43,6 +43,12 @@ int main() {
 
   printf("5. no OTA_PASSWORD set in wifi_config.h\n");
   CHECK(ota_password_ok("") && ota_password_ok(NULL) && ota_password_ok("anything"), "no password asked, as before");
+  printf("6. a build without one, on a board that remembered one (hub 96 / screens 279)\n");
+  ota_set_saved_password("kept pw");
+  CHECK(ota_password_ok("kept pw"), "the remembered password: accepted");
+  CHECK(!ota_password_ok("") && !ota_password_ok(NULL) && !ota_password_ok("other"), "anything else: refused");
+  ota_set_saved_password("");
+  CHECK(ota_password_ok("anything"), "nothing remembered: no password asked");
 
   printf("%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;

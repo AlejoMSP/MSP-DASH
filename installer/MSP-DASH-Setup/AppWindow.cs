@@ -44,6 +44,7 @@ namespace MspDashSetup
             Closed += (s, e) => _bridge?.Dispose();
         }
 
+        public void Recheck() => Dispatcher.BeginInvoke(new Action(async () => await CheckUpdate()));   // the channel changed
         public void Status(string t) => Dispatcher.BeginInvoke(new Action(() => _status.Text = t));
 
         void SetVersion(bool green, string tip)
@@ -127,10 +128,11 @@ namespace MspDashSetup
         {
             var ch = AppUpdate.Channel(Install.MyTag);
             if (ch == "dev") { SetVersion(false, "A dev build: it does not look for updates"); Status(""); return; }
+            SetVersion(false, "Checking for updates...");
             string why = "";
             bool home = await Task.Run(() => AppUpdate.OnHomeNetwork(_st, out why));
             if (!home) { SetVersion(false, why); Status(why); return; }
-            _update = await AppUpdate.Check(Install.MyTag);
+            _update = await AppUpdate.Check(Install.MyTag, _st.ChannelOrDefault);
             if (_update != null) { SetVersion(true, "Click to see what's new and install " + Install.Pretty(_update.Tag)); Status(Install.Pretty(_update.Tag) + " is out. Click the green version in the corner."); }
             else { SetVersion(false, "Up to date" + (why.Length > 0 ? " (" + why + ")" : "")); Status(why); }
         }
@@ -160,7 +162,7 @@ namespace MspDashSetup
             var st = _st;   // the same object the pages save boards into, so nothing writes the flag back
             if (string.IsNullOrEmpty(st.UpdatedFrom)) return;
             var notes = st.PendingTag == Install.MyTag ? st.PendingNotes : null;
-            if (notes == null) { var u = await AppUpdate.Check(st.UpdatedFrom); notes = u?.Notes; }
+            if (notes == null) { var u = await AppUpdate.Check(st.UpdatedFrom, st.ChannelOrDefault); notes = u?.Notes; }
             st.UpdatedFrom = null; st.PendingNotes = null; st.PendingTag = null; st.Save();
             new WhatsNewWindow(this, "Updated to " + Install.Pretty(Install.MyTag), notes, "OK", null).ShowDialog();
         }

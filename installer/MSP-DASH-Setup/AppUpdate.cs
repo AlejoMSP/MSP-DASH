@@ -2,9 +2,9 @@
 // Copyright (c) 2026 AlejoMSP
 // AppUpdate.cs - the installed app updating itself (1a). Only on the home WiFi (AppState.HomeSsid; a PC with no WiFi
 // connected, on a cable, counts as home), once at start-up.
-//   release builds (tag 2026-12-20): GitHub's latest release; What's new = the notes of every release after this one
-//   test builds (tag test.42): the "setup-test" pre-release that installer.yml refreshes on every build
-//   dev builds: never
+// The channel is the user's (Settings, 1a.2): Stable = the newest full release (2026-12-20), Nightly = the newest
+// nightly-YYYY-MM-DD pre-release (nightly.yml; the app in it is "nightly.YYYY-MM-DD"). A newer one, or the other
+// channel's after a switch, shows as the green version. What's new = the notes of each one after this. Dev builds never.
 // The new exe is downloaded, checked against the sha256 GitHub lists for it, run with -install through Windows'
 // permission prompt (it copies itself to Program Files), and opened with -updated <old tag> (What's new, once).
 using System;
@@ -35,7 +35,7 @@ namespace MspDashSetup
             Http.DefaultRequestHeaders.UserAgent.ParseAdd("MSP-DASH-app");
         }
 
-        public static string Channel(string tag) => tag.StartsWith("test.") ? "test" : Regex.IsMatch(tag, "^\\d{4}-\\d{2}-\\d{2}") ? "release" : "dev";
+        public static string Channel(string tag) => tag.StartsWith("test.") ? "test" : tag.StartsWith("nightly.") ? "nightly" : Regex.IsMatch(tag, "^\\d{4}-\\d{2}-\\d{2}") ? "release" : "dev";
 
         // The WiFi network this PC is on now ("" = none: a cable, or WiFi off)
         public static string CurrentSsid()
@@ -79,39 +79,37 @@ namespace MspDashSetup
                     }
         }
 
-        // A newer version, or null (none, no internet, or a dev build)
-        public static async Task<UpdateInfo> Check(string mine)
+        // GitHub's releases, newest first (drafts left out)
+        public static async Task<List<Dictionary<string, object>>> Releases()
         {
-            var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            var t = await Get(Api + "/releases?per_page=60"); if (t == null) return null;
+            return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<ArrayList>(t).Cast<Dictionary<string, object>>()
+                .Where(r => !(r.TryGetValue("draft", out var dr) && dr is bool d && d)).ToList();
+        }
+        // The releases of a channel, newest first: "stable" = the full releases (2026-12-20), "nightly" = nightly-YYYY-MM-DD
+        public static List<Dictionary<string, object>> OfChannel(List<Dictionary<string, object>> all, string channel) =>
+            channel == "nightly"
+                ? all.Where(r => S(r, "tag_name").StartsWith("nightly-")).OrderByDescending(r => S(r, "created_at"), StringComparer.Ordinal).ToList()
+                : all.Where(r => !(r.TryGetValue("prerelease", out var pr) && pr is bool b && b) && Regex.IsMatch(S(r, "tag_name"), "^\\d{4}-\\d{2}-\\d{2}"))
+                     .OrderByDescending(r => S(r, "tag_name"), Comparer<string>.Create(CompareTags)).ToList();
+        // The version an app build of that release carries: the release's title for a nightly (nightly.2026-12-21), its tag otherwise
+        public static string VersionOf(Dictionary<string, object> r) => S(r, "tag_name").StartsWith("nightly-") ? S(r, "name") : S(r, "tag_name");
+
+        // The newest version of the channel when it is not this one (an update, or a switch of channel), else null
+        public static async Task<UpdateInfo> Check(string mine, string channel)
+        {
             try
             {
-                var ch = Channel(mine);
-                if (ch == "test")
-                {
-                    var t = await Get(Api + "/releases/tags/setup-test"); if (t == null) return null;
-                    var rel = js.Deserialize<Dictionary<string, object>>(t);
-                    var tag = S(rel, "name");   // "test.43": the build it holds
-                    if (!tag.StartsWith("test.") || !int.TryParse(tag.Substring(5), out var theirs) || !int.TryParse(mine.Substring(5), out var ours) || theirs <= ours) return null;
-                    var u = new UpdateInfo { Tag = tag, Notes = S(rel, "body") };
-                    Asset(rel, u);
-                    return u.Url == null ? null : u;
-                }
-                if (ch == "release")
-                {
-                    var t = await Get(Api + "/releases?per_page=30"); if (t == null) return null;
-                    var list = js.Deserialize<ArrayList>(t).Cast<Dictionary<string, object>>()
-                        .Where(r => !(r.TryGetValue("prerelease", out var pr) && pr is bool b && b) && !(r.TryGetValue("draft", out var dr) && dr is bool d && d))
-                        .Where(r => Regex.IsMatch(S(r, "tag_name"), "^\\d{4}-\\d{2}-\\d{2}"))
-                        .Where(r => CompareTags(S(r, "tag_name"), mine) > 0)
-                        .OrderByDescending(r => S(r, "tag_name"), Comparer<string>.Create(CompareTags)).ToList();
-                    if (list.Count == 0) return null;
-                    var u = new UpdateInfo { Tag = S(list[0], "tag_name"), Notes = string.Join("\n\n", list.Select(r => "## " + S(r, "tag_name") + "\n" + S(r, "body"))) };
-                    Asset(list[0], u);
-                    return u.Url == null ? null : u;
-                }
+                if (Channel(mine) == "dev") return null;
+                var all = await Releases(); if (all == null) return null;
+                var list = OfChannel(all, channel);
+                if (list.Count == 0 || VersionOf(list[0]) == mine) return null;
+                var newer = list.TakeWhile(r => VersionOf(r) != mine).Take(10).ToList();
+                var u = new UpdateInfo { Tag = VersionOf(list[0]), Notes = string.Join("\n\n", newer.Select(r => "## " + VersionOf(r) + "\n" + S(r, "body"))) };
+                Asset(list[0], u);
+                return u.Url == null ? null : u;
             }
-            catch { }
-            return null;
+            catch { return null; }
         }
         // "2026-12-08" < "2026-12-08.2" < "2026-12-09"
         public static int CompareTags(string a, string b)
