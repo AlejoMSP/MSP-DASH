@@ -35,8 +35,8 @@ namespace MspDashSetup
         public string Channel { get; set; }         // "stable" or "nightly" (1a.2): the app's updates and the Flash page's default
         public string OtaPwProtected { get; set; }  // the boards' update password, DPAPI-protected for this Windows user
 
-        [ScriptIgnore] public string ChannelOrDefault => Channel == "stable" || Channel == "nightly" ? Channel
-            : Install.MyTag.StartsWith("nightly.") || Install.MyTag.StartsWith("test.") ? "nightly" : "stable";
+        [ScriptIgnore] public string ChannelOrDefault => Channel == "stable" || Channel == "nightly" || Channel == "test" ? Channel
+            : Install.MyTag.StartsWith("test.") ? "test" : Install.MyTag.StartsWith("nightly.") ? "nightly" : "stable";
         [ScriptIgnore] public string OtaPw   // never written to app.json in the clear
         {
             get

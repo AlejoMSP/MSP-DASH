@@ -87,13 +87,18 @@ namespace MspDashSetup
                 .Where(r => !(r.TryGetValue("draft", out var dr) && dr is bool d && d)).ToList();
         }
         // The releases of a channel, newest first: "stable" = the full releases (2026-12-20), "nightly" = nightly-YYYY-MM-DD
+        // "test" = the setup-test pre-release (the app only, built on every push: test.N)
         public static List<Dictionary<string, object>> OfChannel(List<Dictionary<string, object>> all, string channel) =>
-            channel == "nightly"
+            channel == "test" ? all.Where(r => S(r, "tag_name") == "setup-test").ToList()
+            : channel == "nightly"
                 ? all.Where(r => S(r, "tag_name").StartsWith("nightly-")).OrderByDescending(r => S(r, "created_at"), StringComparer.Ordinal).ToList()
                 : all.Where(r => !(r.TryGetValue("prerelease", out var pr) && pr is bool b && b) && Regex.IsMatch(S(r, "tag_name"), "^\\d{4}-\\d{2}-\\d{2}"))
                      .OrderByDescending(r => S(r, "tag_name"), Comparer<string>.Create(CompareTags)).ToList();
         // The version an app build of that release carries: the release's title for a nightly (nightly.2026-12-21), its tag otherwise
-        public static string VersionOf(Dictionary<string, object> r) => S(r, "tag_name").StartsWith("nightly-") ? S(r, "name") : S(r, "tag_name");
+        public static string VersionOf(Dictionary<string, object> r) => S(r, "tag_name").StartsWith("nightly-") || S(r, "tag_name") == "setup-test" ? S(r, "name") : S(r, "tag_name");
+        // When GitHub published it (UTC)
+        static DateTime? Published(Dictionary<string, object> r) =>
+            DateTime.TryParse(S(r, "published_at"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? t : (DateTime?)null;
 
         // The newest version of the channel when it is not this one (an update, or a switch of channel), else null
         public static async Task<UpdateInfo> Check(string mine, string channel)
@@ -104,6 +109,10 @@ namespace MspDashSetup
                 var all = await Releases(); if (all == null) return null;
                 var list = OfChannel(all, channel);
                 if (list.Count == 0 || VersionOf(list[0]) == mine) return null;
+                // Never a downgrade: a release published before this exe was built is older code (a nightly from this
+                // morning against a test build from this afternoon), whatever its name says
+                var built = Install.MyBuildTime; var pub = Published(list[0]);
+                if (mine == Install.MyTag && built != null && pub != null && pub.Value <= built.Value) return null;
                 var newer = list.TakeWhile(r => VersionOf(r) != mine).Take(10).ToList();
                 var u = new UpdateInfo { Tag = VersionOf(list[0]), Notes = string.Join("\n\n", newer.Select(r => "## " + VersionOf(r) + "\n" + S(r, "body"))) };
                 Asset(list[0], u);

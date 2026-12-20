@@ -77,7 +77,7 @@ namespace MspDashSetup
             foreach (var k in keys) FBoard.Items.Add(new ComboBoxItem { Content = BoardOf(k).Label, Tag = k });
             FBoard.SelectedIndex = Math.Max(0, keys.IndexOf(prev ?? (hw.S143 ? "s143" : keys.Last())));
             if (FPw.Password.Length == 0) { var saved = AppState.Load().OtaPw; FPw.Password = saved.Length > 0 ? saved : ReadOtaPassword(); }
-            if (!_srcInit) { _srcInit = true; if (AppState.Load().ChannelOrDefault == "nightly") FNightly.IsChecked = true; else FRelease.IsChecked = true; }
+            if (!_srcInit) { _srcInit = true; if (AppState.Load().ChannelOrDefault != "stable") FNightly.IsChecked = true; else FRelease.IsChecked = true; }
             RefreshPorts();
             FlashModeChanged(null, null);
             if (FWifi.IsChecked == true && _found.Count == 0) _ = Discover();

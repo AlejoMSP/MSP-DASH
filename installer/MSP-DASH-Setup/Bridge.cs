@@ -85,7 +85,7 @@ namespace MspDashSetup
                 case "ssid": return await Task.Run(() => AppUpdate.CurrentSsid());
                 case "settings":
                     if (a.ContainsKey("homeSsid")) _st.HomeSsid = S(a, "homeSsid").Trim();
-                    if (a.ContainsKey("channel") && (S(a, "channel") == "stable" || S(a, "channel") == "nightly")) { _st.Channel = S(a, "channel"); _win.Recheck(); }
+                    if (a.ContainsKey("channel") && (S(a, "channel") == "stable" || S(a, "channel") == "nightly" || S(a, "channel") == "test")) { _st.Channel = S(a, "channel"); _win.Recheck(); }
                     Save(); return StateObj();
                 case "flash": _win.Dispatcher.Invoke(() => { var w = new MainWindow(); w.OpenFlash(); w.Show(); }); return true;
                 case "setup": _win.Dispatcher.Invoke(() => new MainWindow().Show()); return true;

@@ -46,4 +46,11 @@
   <ItemGroup>
     <Resource Include="app.ico" />
   </ItemGroup>
+  <!-- When this exe was built (UTC): the updater never offers a release published before it (no downgrades) -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

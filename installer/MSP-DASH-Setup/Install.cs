@@ -21,6 +21,15 @@ namespace MspDashSetup
         public static string Me => Process.GetCurrentProcess().MainModule.FileName;
         public static bool IsInstalledCopy => string.Equals(Path.GetFullPath(Me), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase);
         public static string MyTag => Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? "dev";
+        // When this exe was built (UTC), from the csproj; null for an exe from before app 1a.6
+        public static DateTime? MyBuildTime
+        {
+            get
+            {
+                var v = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "BuildTime")?.Value;
+                return DateTime.TryParse(v, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? t : (DateTime?)null;
+            }
+        }
         public static string VersionOf(string exe)
         {
             try { return (FileVersionInfo.GetVersionInfo(exe).ProductVersion ?? "").Split('+')[0]; } catch { return ""; }

@@ -116,7 +116,7 @@ $("pullAll").addEventListener("click", async () => {
 $("useSsid").addEventListener("click", async () => { const s = await call("ssid"); $("homeSsid").value = s; $("ssidNote").textContent = s ? "This PC is on " + s + "." : "This PC is not on WiFi right now."; });
 $("saveSsid").addEventListener("click", async () => { setState(await call("settings", { homeSsid: $("homeSsid").value })); toast("Saved."); });
 document.querySelectorAll("input[name=chan]").forEach(r => r.addEventListener("change", async () => {
-  setState(await call("settings", { channel: r.value })); toast(r.value === "nightly" ? "Nightly: the app and Flash firmware use nightly builds." : "Stable: the app and Flash firmware use tested releases.");
+  setState(await call("settings", { channel: r.value })); toast(r.value === "nightly" ? "Nightly: the app and Flash firmware use nightly builds." : r.value === "test" ? "Test builds: the app updates from test builds; Flash firmware uses nightly builds." : "Stable: the app and Flash firmware use tested releases.");
 }));
 $("openFlash").addEventListener("click", () => call("flash"));
 $("openSetup").addEventListener("click", () => call("setup"));
