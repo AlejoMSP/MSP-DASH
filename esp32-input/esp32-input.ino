@@ -64,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 96
+#define INPUT_BUILD 97
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -1332,8 +1332,11 @@ static void setupWeb() {
       if (last && millis() - last < 1000) { server.send(409, "text/plain", "Real CAN frames are arriving, so the simulator will not start. It only runs while the bus is silent."); return; }
       sim_start(server.arg("mode") == "manual");
       server.send(200, "text/plain", "OK");
+    } else if (cmd == "keep") {   // the PC app, every 30 s while its "run until stopped" is on (hub 97)
+      if (sim_keepalive()) server.send(200, "text/plain", "OK");
+      else server.send(409, "text/plain", sim_last_stop_reason()[0] ? sim_last_stop_reason() : "The simulator is not running");
     } else if (cmd == "stop") {
-      sim_stop("stopped from the web page");
+      sim_stop(server.hasArg("by") ? "stopped from the MSP-DASH app" : "stopped from the web page");
       server.send(200, "text/plain", "OK");
     } else if (cmd == "set") {
       float val = server.hasArg("val") ? server.arg("val").toFloat() : NAN;

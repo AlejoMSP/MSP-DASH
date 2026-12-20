@@ -28,3 +28,22 @@ function Assert-RepoLibraries {
     exit 1
   }
 }
+# arduino-cli compile, with one automatic retry when its shared cache is broken. A build that was cut off can leave a bad
+# compiled ESP32 core in arduino-cli's cache (%LOCALAPPDATA%\arduino\cores); --clean does not touch it, so the link then
+# fails with every core name missing (millis, String, Serial...). Seen 2026-12-20. Sets $LASTEXITCODE like arduino-cli.
+function Invoke-ArduinoCompile([string[]]$CompileArgs) {
+  for ($try = 1; $try -le 2; $try++) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"   # arduino-cli writes progress to stderr
+    & arduino-cli compile @CompileArgs 2>&1 | ForEach-Object { $s = "$_"; $lines.Add($s); Write-Host $s }
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $eap
+    if ($code -eq 0) { return }
+    $text = $lines -join "`n"
+    $brokenCore = $text -match "undefined reference to ``(millis|delay|pinMode)'" -or $text -match "core\.a.*(No such file|file format not recognized|malformed)"
+    if ($try -eq 2 -or -not $brokenCore) { $global:LASTEXITCODE = $code; return }
+    Write-Host "The Arduino core in arduino-cli's cache looks broken: clearing the cache and building once more..." -ForegroundColor Yellow
+    & arduino-cli cache clean 2>&1 | Out-Null
+    foreach ($d in @("cores", "sketches")) { Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA "arduino\$d") -ErrorAction SilentlyContinue }
+  }
+}

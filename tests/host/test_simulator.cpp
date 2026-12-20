@@ -7,6 +7,7 @@
 #include "simulator.h"
 #include <cstdio>
 #include <cmath>
+#include <cstring>
 
 uint32_t g_fake_millis = 0;
 uint32_t millis() { return g_fake_millis; }
@@ -173,6 +174,26 @@ int main() {
   sim_note_remote(); g_fake_millis = 0xFFFFFF00u; sim_note_remote(); g_fake_millis += 500;
   CHECK(sim_is_active(), "correct across the 32-bit millis wrap");
   g_fake_millis += 2000; CHECK(!sim_is_active(), "and ends after it");
+
+  printf("S the PC app's keep-alive (hub 97): runs until stopped or the app closes\n");
+  {
+    sim_stop("t"); g_fake_millis += 1000;
+    CHECK(!sim_keepalive(), "keep-alive while off: refused (the app shows the stop reason)");
+    sim_start(false); sim_loop();
+    bool kept = true;
+    for (int i = 0; i < 60; i++) { g_fake_millis += 30000; kept = sim_keepalive() && kept; sim_loop(); }
+    CHECK(kept, "every keep-alive accepted while it runs");
+    CHECK(sim_is_active(), "30 minutes of 30 s keep-alives: still running (past the 10 minutes)");
+    CHECK(sim_seconds_left() >= 119 && sim_seconds_left() <= 120, "each keep-alive holds it 2 minutes");
+    g_fake_millis += SIM_KEEP_MS - 1000; sim_loop();
+    CHECK(sim_is_active(), "app closed: still on just under 2 minutes later");
+    g_fake_millis += 2000; sim_loop();
+    CHECK(!sim_is_active() && strstr(sim_last_stop_reason(), "app"), "then off, saying the app stopped keeping it on");
+    sim_start(false); sim_loop();
+    CHECK(sim_keepalive() && sim_seconds_left() >= 599, "a keep-alive never shortens the normal 10 minutes");
+    sim_keepalive(); sim_notify_real_frame(); g_fake_millis += 60; sim_loop();
+    CHECK(!sim_is_active() && strstr(sim_last_stop_reason(), "CAN"), "real CAN traffic still stops it at once");
+  }
 
   printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;

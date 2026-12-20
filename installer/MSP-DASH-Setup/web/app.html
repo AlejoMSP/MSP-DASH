@@ -33,6 +33,18 @@
       <div class="live-ctl"><span id="liveState" class="pill">off</span><button id="liveBtn" class="primary">Start</button></div>
     </header>
     <p class="note">Each screen as it looks now, moving with the hub's data. Pages follow the screens; click a page name to switch that screen. Pull a screen (Backup) after changing its gauges.</p>
+    <div class="drive">
+      <div class="card">
+        <h2>Simulator</h2>
+        <p class="note">Fake engine data from the hub, so you can watch the gauges on the bench. It runs until you click Stop or close this app (hub 97 on; older hubs stop after 10 minutes). Real CAN data stops it at once.</p>
+        <div class="row"><span id="simState" class="pill">checking...</span><button id="simStart" class="primary">Start</button><button id="simStop">Stop</button></div>
+      </div>
+      <div class="card">
+        <h2>Car Dash</h2>
+        <p class="note">Game data: the hub reads Forza or F1 telemetry from your console or PC and drives the gauges with it. In the game, turn on Data Out / UDP telemetry and point it at the hub's address on this port.</p>
+        <div class="row"><span id="gameState" class="pill">checking...</span><label>Port <input id="gamePort" size="6"></label><button id="gameOn" class="primary">Turn on</button><button id="gameOff">Turn off</button></div>
+      </div>
+    </div>
     <div id="screens"></div>
     <p id="liveEmpty" class="empty">No screen copies yet. Go to Backup and click Pull all.</p>
   </section>

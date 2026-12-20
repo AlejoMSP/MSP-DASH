@@ -26,7 +26,7 @@ foreach ($f in $shared) { Copy-Item (Join-Path $screens $f) $hub -Force }
 Write-Host "Copied $($shared.Count) shared files into esp32-input"
 
 $fqbn = "esp32:esp32:esp32:FlashFreq=40,FlashMode=dio,PartitionScheme=min_spiffs"
-& arduino-cli compile --clean --fqbn $fqbn --build-path $BuildPath $hub
+Invoke-ArduinoCompile @("--clean", "--fqbn", $fqbn, "--build-path", $BuildPath, $hub)
 if ($LASTEXITCODE -ne 0) { Write-Host "Build FAILED" -ForegroundColor Red; exit 1 }
 
 if ($Upload) {

@@ -8,6 +8,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Reflection;
 using System.Threading;
 
@@ -40,30 +41,80 @@ namespace MspDashSetup
             catch { return -1; }
         }
 
-        // The elevated side: copy this exe into Program Files.
+        // The elevated side: copy this exe into Program Files. 0 = done; 1 = an error (written to install.log); 2 = still locked.
+        // Old copies that are still running (a stale MSP-DASH.exe.old) are closed; a locked .old gets a new name instead.
+        public static string LogPath => Path.Combine(Dir, "install.log");
         public static int RunInstallMode()
         {
             try
             {
                 Directory.CreateDirectory(Dir);
                 if (IsInstalledCopy) return 0;
-                var old = InstalledExe + ".old";
-                for (int i = 0; i < 20; i++)
+                Log("install " + MyTag + " from " + Me);
+                KillStale();
+                foreach (var o in Directory.GetFiles(Dir, "MSP-DASH.exe.old*")) { try { File.Delete(o); } catch (Exception ex) { Log("could not delete " + Path.GetFileName(o) + ": " + ex.Message); } }
+                Exception last = null;
+                for (int i = 0; i < 40; i++)
                 {
                     try
                     {
-                        if (File.Exists(old)) File.Delete(old);
-                        if (File.Exists(InstalledExe)) File.Move(InstalledExe, old);
+                        if (File.Exists(InstalledExe))
+                        {
+                            var old = InstalledExe + ".old";
+                            if (File.Exists(old)) old = InstalledExe + ".old" + DateTime.Now.Ticks;   // a locked .old: leave it, the next install deletes it
+                            File.SetAttributes(InstalledExe, FileAttributes.Normal);
+                            File.Move(InstalledExe, old);
+                        }
                         File.Copy(Me, InstalledExe, true);
+                        Log("done");
                         return 0;
                     }
-                    catch (IOException) { Thread.Sleep(250); }   // the old one is still closing
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { last = ex; Thread.Sleep(250); }   // the old one is still closing
                 }
+                Log("failed: " + last?.GetType().Name + ": " + last?.Message);
                 return 2;
             }
-            catch { return 1; }
+            catch (Exception ex) { Log("failed: " + ex.GetType().Name + ": " + ex.Message); return 1; }
         }
-        public static void CleanOld() { try { var o = InstalledExe + ".old"; if (File.Exists(o)) File.Delete(o); } catch { } }   // only works elevated; harmless otherwise
+        // Other MSP-DASH processes running from Program Files (an old copy or a second window): they lock the files
+        static void KillStale()
+        {
+            int me = Process.GetCurrentProcess().Id;
+            foreach (var p in Process.GetProcessesByName("MSP-DASH"))
+            {
+                try
+                {
+                    if (p.Id == me) continue;
+                    var path = p.MainModule.FileName;
+                    if (!path.StartsWith(Dir, StringComparison.OrdinalIgnoreCase) || path.Equals(InstalledExe, StringComparison.OrdinalIgnoreCase) && !p.HasExited && IsCaller(p)) continue;
+                    Log("closing " + Path.GetFileName(path) + " (pid " + p.Id + ")");
+                    p.Kill(); p.WaitForExit(5000);
+                }
+                catch (Exception ex) { Log("could not close pid " + p.Id + ": " + ex.Message); }
+                finally { p.Dispose(); }
+            }
+        }
+        // The app that asked for this install (its update button) waits for it: never close that one
+        static bool IsCaller(Process p)
+        {
+            try
+            {
+                using (var q = new ManagementObjectSearcher("SELECT ParentProcessId FROM Win32_Process WHERE ProcessId=" + Process.GetCurrentProcess().Id))
+                    foreach (ManagementObject o in q.Get()) return Convert.ToInt32(o["ParentProcessId"]) == p.Id;
+            }
+            catch { }
+            return true;   // unknown: keep it
+        }
+        static void Log(string line) { try { File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine); } catch { } }
+        // What went wrong, for a message box: the code and the log's last line
+        public static string WhyNot(int code)
+        {
+            if (code == -1) return "Windows' permission prompt was closed, so nothing was installed.";
+            string last = null;
+            try { last = File.ReadAllLines(LogPath).LastOrDefault(l => l.Contains("failed") || l.Contains("could not")); } catch { }
+            return "Installing failed (code " + code + ")." + (last != null ? "\n\n" + last.Substring(Math.Min(20, last.Length)).Trim() : "") + "\n\nLog: " + LogPath;
+        }
+        public static void CleanOld() { }   // kept for the old callers: RunInstallMode cleans up (it runs elevated)
 
         // "MSP-DASH" on the desktop and in the Start menu; the old "MSP-DASH Flash" shortcut now opens the installed app's Flash page
         public static void MakeShortcuts()
@@ -94,7 +145,7 @@ namespace MspDashSetup
             if (!IsInstalledCopy)
             {
                 int r = Elevate(Me);
-                if (r != 0) return r == -1 ? "Windows' permission prompt was closed, so the app was not copied to Program Files." : "Copying to Program Files failed (code " + r + ").";
+                if (r != 0) return Install.WhyNot(r);
             }
             try { MakeShortcuts(); } catch { }
             var st = AppState.Load();

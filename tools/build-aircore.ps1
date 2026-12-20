@@ -26,7 +26,7 @@ if ($Zero) {   # Waveshare ESP32-S3-Zero: same chip, its own pins, RGB LED and B
   $fqbn = "esp32:esp32:esp32s3:CDCOnBoot=cdc"; $build = Join-Path $root "build\aircore-zero"
   $props = @("--build-property", "compiler.cpp.extra_flags=-DAC_BOARD_ZERO", "--build-property", "compiler.c.extra_flags=-DAC_BOARD_ZERO")
 }
-& arduino-cli compile --clean --fqbn $fqbn @props --build-path $build $sketch
+Invoke-ArduinoCompile (@("--clean", "--fqbn", $fqbn) + $props + @("--build-path", $build, $sketch))
 if ($LASTEXITCODE -ne 0) { Write-Host "Build FAILED" -ForegroundColor Red; exit 1 }
 if ($Upload) {   # over the air: the hub passes it on over ESP-NOW (1 to 2 minutes, engine off)
   . (Join-Path $PSScriptRoot "boards.ps1")

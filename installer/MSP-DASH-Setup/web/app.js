@@ -15,6 +15,7 @@ function call(op, args) {
 window.chrome.webview.addEventListener("message", e => {
   const m = e.data;
   if (m && m.event === "live") { onLive(m); return; }
+  if (m && m.event === "sim") { simKeeping = false; toast("Simulator stopped: " + (m.reason || "by the hub"), true); simPoll(); return; }
   const w = m && waiting.get(m.id); if (!w) return;
   waiting.delete(m.id);
   m.ok ? w.resolve(m.data) : w.reject(new Error(m.error || "failed"));
@@ -230,6 +231,42 @@ setInterval(async () => {
     } catch (x) { }
   }
 }, 1000);
+
+// ---- Simulator (run until stopped: the app keeps it on, hub 97) and Car Dash (the hub's game data) ----
+let simKeeping = false;
+function pill(id, text, cls) { const el = $(id); el.textContent = text; el.className = "pill" + (cls ? " " + cls : ""); }
+async function simPoll() {
+  if (!ST.boards.some(b => b.kind === "hub")) { pill("simState", "no hub yet: Scan", "bad"); return; }
+  try {
+    const r = await call("sim", { cmd: "state" }); simKeeping = r.keeping;
+    const j = JSON.parse(r.text);
+    if (!j.active) pill("simState", "off" + (j.stop_reason ? " (" + j.stop_reason + ")" : ""));
+    else pill("simState", (j.manual ? "manual" : "demo") + " running" + (simKeeping ? ", until you stop it" : ", " + Math.ceil(j.seconds_left / 60) + " min left"), "sim");
+  } catch (x) { pill("simState", "hub not answering", "bad"); }
+}
+$("simStart").addEventListener("click", async () => {
+  try { const r = await call("sim", { cmd: "start", mode: "demo" }); simKeeping = r.keeping; if (r.note) toast(r.note, true); } catch (x) { toast(x.message, true); }
+  simPoll();
+});
+$("simStop").addEventListener("click", async () => { try { await call("sim", { cmd: "stop" }); simKeeping = false; } catch (x) { toast(x.message, true); } simPoll(); });
+let gamePortSet = false;
+async function gamePoll() {
+  if (!ST.boards.some(b => b.kind === "hub")) { pill("gameState", "no hub yet: Scan", "bad"); return; }
+  try { showGame(JSON.parse(await call("game", {}))); } catch (x) { pill("gameState", /404|Not found/i.test(x.message) ? "this hub has no game data: flash it" : "hub not answering", "bad"); }
+}
+function showGame(j) {
+  if (!gamePortSet) { $("gamePort").value = j.port; gamePortSet = true; }
+  if (!j.on) pill("gameState", "off");
+  else if (j.name) pill("gameState", j.name + " · " + j.pps + "/s", "ok");
+  else pill("gameState", "on, waiting for the game (port " + j.port + (j.fixed && j.fixed !== j.port ? " or " + j.fixed : "") + ")", "sim");
+}
+async function gameSet(on) {
+  try { showGame(JSON.parse(await call("game", $("gamePort").value.trim() ? { on, port: $("gamePort").value.trim() } : { on }))); toast(on ? "Car Dash on" : "Car Dash off"); } catch (x) { toast(x.message, true); }
+}
+$("gameOn").addEventListener("click", () => gameSet(true));
+$("gameOff").addEventListener("click", () => gameSet(false));
+setInterval(() => { if ($("tab-live").classList.contains("on")) { simPoll(); gamePoll(); } }, 3000);
+document.querySelector('#rail button[data-tab="live"]').addEventListener("click", () => { simPoll(); gamePoll(); });
 
 // ---- start ----
 (async () => {

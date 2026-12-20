@@ -44,14 +44,29 @@ namespace MspDashSetup
             {
                 if (st.SetupDone && File.Exists(Install.InstalledExe))
                 {
-                    // A downloaded exe after the first setup: no setup again. A different version replaces the installed one.
+                    // A downloaded exe after the first setup: no setup again. A different version replaces the installed one;
+                    // when that one is open, ask first, close it, then replace it (1a.3).
                     var installed = Install.VersionOf(Install.InstalledExe);
+                    bool running = SingleInstance.OtherRunning();
                     string from = null;
                     if (installed != Install.MyTag)
                     {
-                        if (Install.Elevate(Install.Me) == 0) from = installed;
-                        else MessageBox.Show("Windows did not let it replace the installed MSP-DASH (" + installed + "), so that one opens instead.", "MSP-DASH");
+                        if (running)
+                        {
+                            var ans = MessageBox.Show("MSP-DASH " + Install.Pretty(installed) + " is open.\n\nUpdate it to " + Install.Pretty(Install.MyTag) +
+                                "? It closes, updates and opens again.", "MSP-DASH", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                            if (ans != MessageBoxResult.Yes) { SingleInstance.SignalShow(); Shutdown(0); return; }
+                            if (!SingleInstance.AskQuitAndWait(20000))
+                            {
+                                MessageBox.Show("The open MSP-DASH did not close, so nothing was updated. Close it, then open this file again.", "MSP-DASH");
+                                SingleInstance.SignalShow(); Shutdown(0); return;
+                            }
+                        }
+                        int r = Install.Elevate(Install.Me);
+                        if (r == 0) from = installed;
+                        else MessageBox.Show(Install.WhyNot(r) + "\n\nThe installed MSP-DASH (" + Install.Pretty(installed) + ") opens instead.", "MSP-DASH");
                     }
+                    else if (running) { SingleInstance.SignalShow(); Shutdown(0); return; }   // same version, already open: bring it up
                     var pass = string.Join(" ", args.Select(a => "\"" + a + "\""));
                     if (from != null) { st.UpdatedFrom = from; st.Save(); }
                     Process.Start(new ProcessStartInfo(Install.InstalledExe, pass) { UseShellExecute = false });
@@ -62,7 +77,10 @@ namespace MspDashSetup
                 return;
             }
 
-            Install.CleanOld();
+            // One app at a time: a second start brings the open one to the front. After an update the old copy is still
+            // closing, so wait for it.
+            if (!SingleInstance.TryTake(After(args, "-updated") != null ? 20000 : 0)) { SingleInstance.SignalShow(); Shutdown(0); return; }
+            SingleInstance.Listen(this);
             if (!st.SetupDone) { new MainWindow().Show(); return; }
             if (Has(args, "-Flash")) { var w = new MainWindow(); w.OpenFlash(); w.Show(); return; }
             if (After(args, "-updated") is string u) { st.UpdatedFrom = u; st.Save(); }

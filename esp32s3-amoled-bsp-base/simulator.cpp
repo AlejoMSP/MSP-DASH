@@ -30,6 +30,7 @@ static uint32_t s_deadlineMs = 0;
 static uint32_t s_lastTickMs = 0;
 static float s_values[SIG_COUNT];
 static char s_stopReason[64] = "";
+static bool s_kept = false;            // the PC app's keep-alive moved the deadline
 
 static volatile uint32_t s_remoteMs = 0;    // when a packet flagged "simulated" last arrived from the hub
 static volatile bool s_remoteSeen = false;   // a flagged packet has arrived at least once
@@ -180,6 +181,7 @@ void sim_start(bool manual) {
   s_lastTickMs = now - 1000;          // tick immediately
   s_realFrame = false;
   s_stopReason[0] = '\0';
+  s_kept = false;
   sim_demo_values(0.0f, s_values);    // manual mode starts from the idle values
   s_active = true;
   RT_LOG("Simulator ON (%s). Real CAN traffic, a reboot or 10 idle minutes will switch it off.\n", manual ? "manual" : "demo");
@@ -215,6 +217,13 @@ bool sim_set_manual(int sig, float value) {
   return true;
 }
 
+bool sim_keepalive(void) {
+  if (!s_active) return false;
+  uint32_t until = millis() + SIM_KEEP_MS;
+  if ((int32_t)(until - s_deadlineMs) > 0) { s_deadlineMs = until; s_kept = true; }
+  return true;
+}
+
 int sim_seconds_left(void) {
   if (!s_active) return 0;
   int32_t left = (int32_t)(s_deadlineMs - millis());
@@ -225,7 +234,7 @@ void sim_loop(void) {
   if (!s_active) return;
   uint32_t now = millis();
   if (s_realFrame) { sim_stop("real CAN traffic arrived"); return; }
-  if ((int32_t)(now - s_deadlineMs) >= 0) { sim_stop("10 minutes passed"); return; }
+  if ((int32_t)(now - s_deadlineMs) >= 0) { sim_stop(s_kept ? "the MSP-DASH app stopped keeping it on" : "10 minutes passed"); return; }
   if (now - s_lastTickMs < 50) return;       // ~20 updates a second, like the real ECU's fastest frames
   s_lastTickMs = now;
   if (!s_manual) sim_demo_values((now - s_startMs) / 1000.0f, s_values);

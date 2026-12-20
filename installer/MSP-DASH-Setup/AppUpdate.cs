@@ -133,7 +133,7 @@ namespace MspDashSetup
             status("Installing (Windows asks for permission)...");
             int r = await Task.Run(() => Install.Elevate(tmp));
             try { File.Delete(tmp); } catch { }
-            if (r != 0) return r == -1 ? "Windows' permission prompt was closed: not installed." : "Installing failed (code " + r + ").";
+            if (r != 0) return Install.WhyNot(r);
             st.PendingNotes = u.Notes; st.PendingTag = u.Tag; st.Save();
             Process.Start(new ProcessStartInfo(Install.InstalledExe, "-updated \"" + Install.MyTag + "\"") { UseShellExecute = false });
             return null;

@@ -67,6 +67,8 @@ namespace MspDashSetup
                 case "diff": return await Diff(S(a, "key"));
                 case "push": return await Push(S(a, "key"));
                 case "live": if (S(a, "on") == "True") StartLive(); else StopLive(); return true;
+                case "sim": return await Sim(S(a, "cmd"), S(a, "mode"));
+                case "game": return await Game(a);
                 case "ssid": return await Task.Run(() => AppUpdate.CurrentSsid());
                 case "settings":
                     if (a.ContainsKey("homeSsid")) _st.HomeSsid = S(a, "homeSsid").Trim();
@@ -297,6 +299,83 @@ namespace MspDashSetup
             });
         }
         void StopLive() { try { _liveStop?.Cancel(); _udp?.Close(); } catch { } _udp = null; _liveStop = null; }
-        public void Dispose() => StopLive();
+
+        // ---- the hub's simulator, run until stopped (hub 97): a keep-alive every 30 s while the app is open; the hub
+        // switches it off 2 minutes after the last one, so closing the app (or a crash, or leaving WiFi) ends it ----
+        string _simIp; CancellationTokenSource _simKeep;
+        string HubIp()
+        {
+            var hub = _st.Boards.FirstOrDefault(b => b.Kind == "hub" && !string.IsNullOrEmpty(b.Ip));
+            if (hub == null) throw new Exception("No hub yet: Scan first.");
+            return hub.Ip;
+        }
+        async Task<object> Sim(string cmd, string mode)
+        {
+            if (cmd == "state")
+            {
+                var ip = _simIp ?? HubIp();
+                var (c0, t0) = await Req("GET", "http://" + ip + "/sim.json", null, new Dictionary<string, string>(), 3);
+                return new Dictionary<string, object> { { "status", c0 }, { "text", t0 }, { "keeping", _simKeep != null }, { "hubBuild", _st.Boards.FirstOrDefault(b => b.Kind == "hub")?.Build ?? 0 } };
+            }
+            if (cmd == "stop")
+            {
+                StopKeep();
+                var (c1, t1) = await Req("POST", "http://" + HubIp() + "/sim?cmd=stop&by=app", "", new Dictionary<string, string>(), 4);
+                if (c1 != 200) throw new Exception(t1.Length > 0 ? t1 : "The hub said " + c1);
+                return true;
+            }
+            if (cmd != "start") throw new Exception("bad request");
+            var hubIp = HubIp();
+            var (c, t) = await Req("POST", "http://" + hubIp + "/sim?cmd=start&mode=" + (mode == "manual" ? "manual" : "demo"), "", new Dictionary<string, string>(), 4);
+            if (c != 200) throw new Exception(t.Length > 0 ? t : "The hub said " + c);
+            var (k, kt) = await Req("POST", "http://" + hubIp + "/sim?cmd=keep", "", new Dictionary<string, string>(), 4);
+            if (k != 200) return new Dictionary<string, object> { { "keeping", false }, { "note", "Started, but this hub stops it after 10 minutes: flash hub 97 to run it until you stop it." } };
+            StopKeep();
+            _simIp = hubIp; _simKeep = new CancellationTokenSource();
+            var stop = _simKeep.Token;
+            _ = Task.Run(async () =>
+            {
+                int misses = 0;
+                while (!stop.IsCancellationRequested)
+                {
+                    try { await Task.Delay(30000, stop); } catch { break; }
+                    int kc; string ktext;
+                    try { (kc, ktext) = await Req("POST", "http://" + hubIp + "/sim?cmd=keep", "", new Dictionary<string, string>(), 4); }
+                    catch { kc = 0; ktext = ""; }
+                    if (stop.IsCancellationRequested) break;
+                    if (kc == 200) { misses = 0; continue; }
+                    if (kc == 409 || ++misses >= 4)   // stopped on the hub (real CAN data, the web page), or 2 minutes unreachable
+                    {
+                        Post(new Dictionary<string, object> { { "event", "sim" }, { "on", false }, { "reason", kc == 409 ? ktext : "the hub stopped answering" } });
+                        break;
+                    }
+                }
+            });
+            return new Dictionary<string, object> { { "keeping", true } };
+        }
+        void StopKeep() { try { _simKeep?.Cancel(); } catch { } _simKeep = null; }
+
+        // ---- Car Dash: the hub's game data (Forza / F1 telemetry, game_data.h) ----
+        async Task<object> Game(Dictionary<string, object> a)
+        {
+            var ip = HubIp();
+            string path = "/game.json";
+            if (a.ContainsKey("on")) path = "/game/set?on=" + (S(a, "on") == "True" ? "1" : "0") + (a.ContainsKey("port") ? "&port=" + Uri.EscapeDataString(S(a, "port")) : "");
+            var (c, t) = await Req("GET", "http://" + ip + path, null, new Dictionary<string, string>(), 4);
+            if (c != 200) throw new Exception(t.Length > 0 ? t : "The hub said " + c);
+            if (path != "/game.json") (c, t) = await Req("GET", "http://" + ip + "/game.json", null, new Dictionary<string, string>(), 4);
+            return t;
+        }
+
+        public void Dispose()
+        {
+            StopLive();
+            if (_simKeep != null)   // the app is closing: stop the simulator now instead of 2 minutes from now
+            {
+                StopKeep();
+                var ip = _simIp;   // off the UI thread: Req's await would wait for this (closing) window's thread
+                try { Task.Run(() => Req("POST", "http://" + ip + "/sim?cmd=stop&by=app", "", new Dictionary<string, string>(), 2)).Wait(2500); } catch { }
+            }
+        }
     }
 }
