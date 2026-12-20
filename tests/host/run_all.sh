@@ -89,6 +89,7 @@ if [ -n "$ARDUINOJSON" ]; then
     "$S/sd_logging.cpp" "$S/screen_clock.cpp" test_sim_logging.cpp
   run typecheck                  ./typecheck.sh
   run check_pages_match_compiler ./check_pages_match_compiler.sh
+  run check_app_copies           ./check_app_copies.sh
 else
   skipped+=("ArduinoJson tests"); echo "SKIP  ArduinoJson tests: set ARDUINOJSON=<ArduinoJson>/src"
 fi

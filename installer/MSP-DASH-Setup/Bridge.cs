@@ -400,7 +400,7 @@ namespace MspDashSetup
                     {
                         var (c, t) = await Req("GET", b + "index.json", null, null, 8);
                         if (c != 200) continue;
-                        _remote = ((ArrayList)_js.DeserializeObject(t)).Cast<Dictionary<string, object>>().ToList(); _remoteBase = b; break;
+                        _remote = ((IEnumerable)_js.DeserializeObject(t)).Cast<Dictionary<string, object>>().ToList();   // a top-level array comes back as object[] _remoteBase = b; break;
                     }
                     catch { }
                 }
