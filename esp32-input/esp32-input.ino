@@ -62,9 +62,9 @@
 #include "hub_pages.h"     // the web pages (kept out of the .ino on purpose, see the file)
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
-#include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
+#include "fw_release.h"    // copied in: the hub's board name (FW_BOARD_HUB). Hub 98: no GitHub checks or downloads on the hub; the PC app does them
 
-#define INPUT_BUILD 97
+#define INPUT_BUILD 98
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -475,8 +475,6 @@ static void homeLoad() {
   p.end();
   s_homeSrc = home_pick(s_homeSavedSsid, s_homeSavedPass, s_builtSsid, s_builtPass, &s_homeSsid, &s_homePass);
 }
-// ---- updates from GitHub (fw_update.h): the hub's own file, and the screens' to show on the Firmware page ----
-static FwWant s_fwFiles[] = { { "hub", FW_BOARD_HUB, {}, 0 }, { "screens", FW_BOARD_SCREENS, {}, 0 } };
 static char s_last[48] = "none yet";
 static int s_briPct = -1;
 static bool s_wifiUp = false;
@@ -1719,18 +1717,9 @@ static void setupWeb() {
     if (restart) { delay(300); ESP.restart(); }
   });
   // updates from GitHub: what the latest release has (checked on the home network), and Install (a click on the Firmware page)
-  server.on("/fw.json", HTTP_GET, []() { server.send(200, "application/json", fw_update_json()); });
-  server.on("/fw/check", HTTP_GET, []() {
-    if (!s_wifiUp) { server.send(409, "text/plain", "Not on the home network"); return; }
-    fw_update_check_now(); server.send(200, "text/plain", "Checking...");
-  });
-  server.on("/fw/install", HTTP_GET, []() {
-    if (!ota_password_ok(server.arg("pw").c_str())) { server.send(403, "text/plain", OTA_WRONG_PASSWORD); return; }
-    const char *why = ota_refusal();
-    if (!why) why = fw_update_install(s_wifiUp && WiFi.status() == WL_CONNECTED);
-    if (why) { server.send(409, "text/plain", why); return; }
-    server.send(200, "text/plain", "Installing");
-  });
+  // its build and board (the PC app's online check and Flash firmware read it). Hub 98: updates come from the PC app
+  // (it checks GitHub) or a .bin sent on the Firmware page; the hub no longer checks or downloads releases itself.
+  server.on("/fw.json", HTTP_GET, []() { server.send(200, "application/json", String("{\"build\":") + INPUT_BUILD + ",\"board\":\"" FW_BOARD_HUB "\"}"); });
   server.on("/shift.json", HTTP_GET, []() {
     char t[200];
     snprintf(t, sizeof t, "{\"on\":%s,\"start\":%u,\"shift\":%u,\"over\":%u,\"order\":\"%s\",\"level\":%d,\"rpm\":%d,\"test\":%s}", s_shift.on ? "true" : "false",
@@ -2277,7 +2266,6 @@ void setup() {
   esp_now_add_peer(&peer);
   esp_now_register_recv_cb(onEspNowRecv);   // screen hellos, for the status lights
 
-  fw_update_setup(s_fwFiles, 2, 0, INPUT_BUILD);
   slotsLoad();   // custom sensor slots, before CAN starts decoding them
   tzLoad();      // time zone for the GPS clock
   oledLoad();    // OLED warning panel
@@ -2360,7 +2348,6 @@ static void canLed() {
 
 void loop() {
   if (s_touchAct >= 0) { int a = s_touchAct, p = s_touchParam; s_touchAct = -1; Serial.printf("Touch from a screen: %s\n", BA_NAMES[a]); runAction(a, p, 0); }
-  fw_update_loop(s_wifiUp && WiFi.status() == WL_CONNECTED);   // update check on the home network only
   rateStep();
   canLed();
   hubFactoryButton();
