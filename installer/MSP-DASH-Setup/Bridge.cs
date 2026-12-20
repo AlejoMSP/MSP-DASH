@@ -66,6 +66,7 @@ namespace MspDashSetup
                 case "pull": return await Pull(S(a, "key"));
                 case "diff": return await Diff(S(a, "key"));
                 case "push": return await Push(S(a, "key"));
+                case "fwlatest": return await FwLatest(S(a, "fresh") == "True");
                 case "copyput": return CopyPut(S(a, "key"), S(a, "text"));
                 case "live": if (S(a, "on") == "True") StartLive(); else StopLive(); return true;
                 case "sim": return await Sim(S(a, "cmd"), S(a, "mode"));
@@ -256,6 +257,19 @@ namespace MspDashSetup
             }
             b.LastSeen = DateTime.Now.ToString("s"); Save();
             return StateObj();
+        }
+
+        // FwLatest: the newest build of each kind of board on this app's channel (Stable, else Nightly), for the Boards tab.
+        // Asked only when the Boards tab says so (on the home network, like the app's own update check).
+        async Task<object> FwLatest(bool fresh)
+        {
+            var src = _st.ChannelOrDefault == "stable" ? "stable" : "nightly";
+            string why = "";
+            if (!await Task.Run(() => AppUpdate.OnHomeNetwork(_st, out why))) throw new Exception(why.Length > 0 ? why : "not on the home WiFi");
+            if (fresh) MainWindow.ForgetManifests();
+            var (tag, man) = await MainWindow.Manifest(src);
+            var b = MainWindow.BuildsOf(man);
+            return new Dictionary<string, object> { { "src", src }, { "tag", tag }, { "hub", b["hub"] }, { "screen", b["screen"] }, { "gauge", b["gauge"] } };
         }
 
         // CopyPut: the Hub pages' offline edits, written into the copy (Push sends it). Only setting lines and comments.
