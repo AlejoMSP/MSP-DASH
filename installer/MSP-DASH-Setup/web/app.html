@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 AlejoMSP -->
-<!-- The MSP-DASH app's pages (1a), shown by AppWindow in WebView2. Everything that touches the network or the disk goes
+<!-- The MSP-DASH app's pages (1a, Hub tab 1b), shown by AppWindow in WebView2. Everything that touches the network or the disk goes
      through the Bridge (app.js: call()). -->
 <html lang="en">
 <head>
@@ -15,6 +15,7 @@
   <div class="brand">MSP<span>-</span>DASH</div>
   <button data-tab="boards" class="on">Boards</button>
   <button data-tab="live">Live</button>
+  <button data-tab="hub">Hub</button>
   <button data-tab="backup">Backup</button>
   <button data-tab="settings">Settings</button>
   <div class="grow"></div>
@@ -56,6 +57,13 @@
     </div>
   </section>
 
+  <section id="tab-hub" class="tab">
+    <header><h1 title="The hub's inputs, outputs, pins and sensors, edited in the app's copy. Works with the hub off: Push sends your edits when it is back.">Hub</h1></header>
+    <div id="hubHead" class="hubhead"></div>
+    <div id="hubSub" class="viewsw"><button data-sub="inputs" class="on">Inputs</button><button data-sub="outputs">Outputs</button><button data-sub="pins">Pins</button><button data-sub="sensors">Sensors</button></div>
+    <div id="hubBody"></div>
+  </section>
+
   <section id="tab-backup" class="tab">
     <header><h1>Backup</h1><button id="pullAll" class="primary">Pull all</button></header>
     <p class="note">The app keeps its own copy of every board's settings (in your user folder, so it survives updates). <b>Pull</b> reads a board into the copy. <b>Compare</b> shows what differs. <b>Push</b> writes the copy onto the board, which then restarts.</p>
@@ -86,5 +94,6 @@
 <div id="toast" class="toast hidden"></div>
 <script src="app.js"></script>
 <script src="cluster.js"></script>
+<script src="hub.js"></script>
 </body>
 </html>
