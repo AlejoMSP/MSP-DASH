@@ -1,0 +1,57 @@
+{
+ "name": "Mazda Miata NC",
+ "width": 1600,
+ "height": 988,
+ "holes": [
+  {
+   "shape": "round",
+   "x": 157,
+   "y": 602,
+   "r": 110,
+   "kind": "gauge",
+   "id": "h1"
+  },
+  {
+   "shape": "round",
+   "x": 444,
+   "y": 421,
+   "r": 229,
+   "kind": "gauge",
+   "id": "h2"
+  },
+  {
+   "shape": "round",
+   "x": 789,
+   "y": 241,
+   "r": 111,
+   "kind": "gauge",
+   "id": "h3"
+  },
+  {
+   "shape": "round",
+   "x": 1133,
+   "y": 425,
+   "r": 229,
+   "kind": "gauge",
+   "id": "h4"
+  },
+  {
+   "shape": "round",
+   "x": 1421,
+   "y": 609,
+   "r": 110,
+   "kind": "gauge",
+   "id": "h5"
+  },
+  {
+   "shape": "square",
+   "x": 789,
+   "y": 558,
+   "w": 194,
+   "h": 91,
+   "kind": "readout",
+   "id": "h6"
+  }
+ ],
+ "source": "Drawing supplied by the project owner (Daniel), 2026-12-20"
+}

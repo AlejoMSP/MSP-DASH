@@ -1,0 +1,40 @@
+{
+ "name": "Nissan G35",
+ "width": 1600,
+ "height": 963,
+ "holes": [
+  {
+   "shape": "round",
+   "x": 318,
+   "y": 623,
+   "r": 82,
+   "kind": "gauge",
+   "id": "h1"
+  },
+  {
+   "shape": "round",
+   "x": 596,
+   "y": 483,
+   "r": 198,
+   "kind": "gauge",
+   "id": "h2"
+  },
+  {
+   "shape": "round",
+   "x": 1056,
+   "y": 488,
+   "r": 198,
+   "kind": "gauge",
+   "id": "h3"
+  },
+  {
+   "shape": "round",
+   "x": 1332,
+   "y": 636,
+   "r": 82,
+   "kind": "gauge",
+   "id": "h4"
+  }
+ ],
+ "source": "Drawing supplied by the project owner (Daniel), 2026-12-20"
+}
