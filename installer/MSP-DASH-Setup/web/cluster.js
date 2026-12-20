@@ -116,6 +116,7 @@ function clBuild() {
   if (!CL) return;
   st.innerHTML = `<div class="cl-content"></div><img class="cl-bezel" src="clusters/${encodeURIComponent(CL.id)}/cluster.png" draggable="false"><div class="cl-targets"></div>`;
   st.classList.toggle("editing", clEdit);
+  fitLive();
   const tg = st.querySelector(".cl-targets");
   for (const h of CL.holes) {
     const b = holeBox(h), d = document.createElement("div");
@@ -307,6 +308,7 @@ document.querySelectorAll(".viewsw button").forEach(b => b.addEventListener("cli
   document.querySelectorAll(".viewsw button").forEach(x => x.classList.toggle("on", x === b));
   $("view-screens").classList.toggle("hidden", b.dataset.view !== "screens");
   $("view-cluster").classList.toggle("hidden", b.dataset.view !== "cluster");
+  setTimeout(fitLive, 0);
   if (b.dataset.view === "cluster") { if (!$("clPick").options.length) clLoadList(); else { clPalette(); clFrame(true); } }
 }));
 $("clPick").addEventListener("change", () => clOpen($("clPick").value));
@@ -340,3 +342,22 @@ $("clReset").addEventListener("click", async () => {
   CL.holes = JSON.parse(JSON.stringify(CL.base)); call("clsave", { id: CL.id, file: "holes", data: "" }); clBuild();
 });
 $("clExport").addEventListener("click", clExport);
+
+// ---- fit the window: the cluster (keeping its shape) and the round screens use the space below them, live ----
+function fitLive() {
+  if (!$("tab-live").classList.contains("on")) return;
+  const pad = 26;
+  if (!$("view-cluster").classList.contains("hidden")) {
+    const st = $("clStage"), wrap = st.parentElement, top = wrap.getBoundingClientRect().top;
+    const availH = Math.max(160, innerHeight - top - pad);
+    $("clPalette").style.maxHeight = availH + "px";
+    st.style.maxWidth = CL ? Math.floor(availH * CL.width / CL.height) + "px" : "";
+  } else {
+    const sc = $("screens"), top = sc.getBoundingClientRect().top, n = Math.max(1, sc.children.length);
+    const byH = innerHeight - top - pad - 70;                        // the name above, the page buttons and note below
+    const byW = (sc.clientWidth - 26 * (n - 1)) / n - 24;            // side by side, with the glass rim
+    sc.style.setProperty("--glass", Math.max(140, Math.floor(Math.min(byH, byW, 520))) + "px");
+  }
+}
+addEventListener("resize", fitLive);
+setInterval(fitLive, 1000);   // after a tab, view or cluster change (cheap)
