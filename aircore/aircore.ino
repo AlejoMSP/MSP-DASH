@@ -17,21 +17,17 @@
 #include "aircore.h"
 #include "aircore_link.h"
 
-#define AIRCORE_BUILD 16
+#define AIRCORE_BUILD 15
 #define PWM_HZ_DEFAULT 20000  // above hearing, so the coils do not whine (the D1 Mini may need lower: "pwm" command)
 static uint32_t s_pwmHz = PWM_HZ_DEFAULT;
 static uint8_t s_slow = 1;    // 1 = slow decay (brake between pulses, the default), 0 = fast decay: "decay" command
 #define PWM_FULL 1023
 #define STEP_MS 5             // needle update
-#define LOST_MS 1500          // no packet for this long: the hub counts as not heard (status, light)
-#define DATA_HOLD_MS 2000     // aircore 16: a value not sent for this long eases to the start of the scale; until then
-                              // the needle holds the last one (a short dropout used to pull it toward 0 at once)
+#define LOST_MS 1500          // no data for this long: needles go to the start of the scale
 #define HUNT_MS 5000          // no data for this long: hunt the channels for the hub (not sooner: a short gap is just a
                               // missed packet, and while hunting the board misses the hub's commands too)
 #define HOP_MS 300            // channel scan: time on each channel
-#define RATE_MIN 2            // the hub sends ~20 packets a second: fewer than this over RATE_MS = a trickle from a far
-                              // channel, scan. Was 8 until aircore 15: a busy bench dipped under it, the board scanned
-                              // away from the hub for ~4 s and the needles fell to 0 (stutter)
+#define RATE_MIN 8            // the hub sends ~20 packets a second: fewer than this over RATE_MS = wrong channel, scan
 #define RATE_MS 4000
 #define HOLD_MS 60000         // "angle" holds the needle this long (calibration)
 
@@ -122,8 +118,6 @@ static Gauge G[GAUGES] = {
   #define AC_RESET_PIN 0
 #endif
 static volatile float s_val[GAUGES];
-static AcGlide s_glide[GAUGES];             // aircore 16: the live value, glided between packets (under LOCK)
-static volatile uint32_t s_hasMs[GAUGES];   // when each gauge's value last arrived (0 = never)
 static volatile bool s_has[GAUGES], s_sim = false;
 static volatile uint32_t s_lastRx = 0, s_rx = 0;
 static uint8_t s_ch = 1;
@@ -208,12 +202,7 @@ static void handlePacket(const uint8_t *d, int len) {
   LOCK();
   for (int g = 0; g < GAUGES; g++) {
     int at = LINK_PKT_V_OFFSET + 4 * G[g].sig;
-    if (at + 4 <= len && ((has >> G[g].sig) & 1)) {
-      float v; memcpy(&v, d + at, 4); s_val[g] = v; s_has[g] = true;
-      uint32_t now = millis();
-      if (!s_hasMs[g] || now - s_hasMs[g] >= DATA_HOLD_MS) ac_glide_reset(&s_glide[g]);   // back after a dropout: start here
-      ac_glide_feed(&s_glide[g], v, now); s_hasMs[g] = now | 1;
-    }
+    if (at + 4 <= len && ((has >> G[g].sig) & 1)) { float v; memcpy(&v, d + at, 4); s_val[g] = v; s_has[g] = true; }
     else s_has[g] = false;
   }
   s_sim = has & AC_MASK_SIMULATED;
@@ -394,7 +383,6 @@ static void applyCmd(const AcCmd &c) {
 // The needle angle wanted now, from the gauge's mode.
 static float wantedAngle(int g, uint32_t now, bool heard, float dt) {
   Gauge &G1 = G[g];
-  (void)heard;   // aircore 16: the live value's own age decides (DATA_HOLD_MS), not whether any packet came
   float lo = G1.pts.n >= 2 ? G1.pts.v[0] : G1.cfg.minVal, hi = G1.pts.n >= 2 ? G1.pts.v[G1.pts.n - 1] : G1.cfg.maxVal;
   if (G1.mode == AC_MODE_ANGLE && G1.holdUntil && (int32_t)(now - G1.holdUntil) >= 0) setMode(g, AC_MODE_LIVE);   // a serial hold ran out
   switch (G1.mode) {
@@ -407,7 +395,7 @@ static float wantedAngle(int g, uint32_t now, bool heard, float dt) {
     case AC_MODE_TARGET: G1.shown = G1.target; return aircore_angle_pts(&G1.cfg, &G1.pts, G1.target);
     default: {
       float v; bool has;
-      LOCK(); v = ac_glide_value(&s_glide[g], now); has = s_hasMs[g] && now - s_hasMs[g] < DATA_HOLD_MS; UNLOCK();
+      LOCK(); v = s_val[g]; has = s_has[g] && heard; UNLOCK();
       G1.filt = aircore_lowpass(G1.filt, has ? v : lo, dt, G1.smoothMs / 1000.0f);   // smoothed (jitter off the needle)
       G1.shown = G1.filt;
       return aircore_angle_pts(&G1.cfg, &G1.pts, G1.shown);
