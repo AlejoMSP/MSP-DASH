@@ -87,6 +87,8 @@
               </DockPanel>
               <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" x:Name="FolderNote" Text="The project goes into C:\code\MSP-DASH. If it is already there, it is updated."/>
               <TextBlock Style="{StaticResource Note}" Margin="0,26,0,0" Text="Windows may ask for permission while Git or VS Code install. If nothing seems to happen, look for a prompt behind this window."/>
+              <TextBlock Style="{StaticResource Note}" Margin="0,26,0,6" Text="Only want the app (boards, backups, live gauges, flashing from GitHub releases)? No build tools needed:"/>
+              <Button HorizontalAlignment="Left" Content="Install the app only" Click="AppOnlyClick"/>
             </StackPanel>
 
             <!-- 1: components -->

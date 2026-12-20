@@ -64,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 94
+#define INPUT_BUILD 95
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -2140,6 +2140,11 @@ static void setupWeb() {
 
 
 // Same packet as the screens' espnow_link.cpp ("MSD1"): every signal plus a has-data mask, 20 times a second
+// The Setup app's Live view (hub 95): who asked for the signal stream (LIVE_ASK), and until when.
+static AsyncUDP s_disc;
+static volatile uint32_t s_liveIp = 0, s_liveUntilMs = 0;
+static volatile uint16_t s_livePort = 0;
+
 static void dataTask(void *) {
   uint16_t seq = 0;
   for (;;) {
@@ -2154,6 +2159,8 @@ static void dataTask(void *) {
     if (s_lastSendAtMs) { uint32_t gap = sendNow - s_lastSendAtMs; if (gap > s_sendGapMs) s_sendGapMs = gap; }
     s_lastSendAtMs = sendNow;
     if (esp_now_send(BCAST, (const uint8_t *)&p, sizeof(p)) == ESP_OK) s_dataSent++;
+    if (s_liveIp && (int32_t)(s_liveUntilMs - sendNow) > 0 && WiFi.status() == WL_CONNECTED)   // the PC's Live view
+      s_disc.writeTo((const uint8_t *)&p, sizeof(p), IPAddress(s_liveIp), s_livePort);
     vTaskDelay(pdMS_TO_TICKS(50));
   }
 }
@@ -2202,10 +2209,12 @@ void setup() {
     if (MDNS.begin(host)) { MDNS.addService("http", "tcp", 80); Serial.printf("Name on the network: %s.local\n", host); }
   }
   {   // answer the build scripts' broadcast search, on any network (home or its own)
-    static AsyncUDP s_disc;
     if (s_disc.listen(DISCOVER_PORT)) s_disc.onPacket([](AsyncUDPPacket &p) {
       if (p.length() >= 8 && !memcmp(p.data(), DISCOVER_ASK, 8)) {
         char r[64]; int n = discover_reply("hub", "hub", INPUT_BUILD, r, sizeof r); p.write((const uint8_t *)r, n);
+      } else if (p.length() >= 8 && !memcmp(p.data(), LIVE_ASK, 8)) {   // the Setup app's Live view: stream to it for a while
+        s_liveIp = (uint32_t)p.remoteIP(); s_livePort = p.remotePort(); s_liveUntilMs = millis() + LIVE_HOLD_MS;
+        p.write((const uint8_t *)"MSPLIVE ok", 10);
       }
     });
   }

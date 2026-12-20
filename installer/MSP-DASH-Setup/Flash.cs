@@ -267,14 +267,14 @@ namespace MspDashSetup
             UpdateSelectAllState();
             _finding = false;
         }
-        static string Str(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null ? v.ToString() : "";
-        static int Int(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null && int.TryParse(v.ToString(), out var i) ? i : 0;
-        static async Task<string> GetText(string url, int seconds)
+        internal static string Str(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null ? v.ToString() : "";
+        internal static int Int(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null && int.TryParse(v.ToString(), out var i) ? i : 0;
+        internal static async Task<string> GetText(string url, int seconds)
         {
             using (var c = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(seconds)))
             using (var r = await Http.GetAsync(url, c.Token)) { r.EnsureSuccessStatusCode(); return await r.Content.ReadAsStringAsync(); }
         }
-        static List<FoundBoard> UdpAsk(int ms)
+        internal static List<FoundBoard> UdpAsk(int ms)
         {
             var outp = new List<FoundBoard>();
             var targets = new List<IPAddress> { IPAddress.Broadcast };

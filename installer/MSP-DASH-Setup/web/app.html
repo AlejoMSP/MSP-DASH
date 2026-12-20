@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 AlejoMSP -->
+<!-- The MSP-DASH app's pages (1a), shown by AppWindow in WebView2. Everything that touches the network or the disk goes
+     through the Bridge (app.js: call()). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSP-DASH</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<nav id="rail">
+  <div class="brand">MSP<span>-</span>DASH</div>
+  <button data-tab="boards" class="on">Boards</button>
+  <button data-tab="live">Live</button>
+  <button data-tab="backup">Backup</button>
+  <button data-tab="settings">Settings</button>
+  <div class="grow"></div>
+  <button id="goFlash" class="tool">Flash firmware</button>
+</nav>
+<main>
+  <section id="tab-boards" class="tab on">
+    <header><h1>Boards</h1><button id="scan" class="primary">Scan the network</button></header>
+    <p class="note">The app remembers every board it finds. A dot shows if it answers now (checked every 5 s).</p>
+    <table id="boards"><thead><tr><th></th><th>Board</th><th>Type</th><th>Address</th><th>Build</th><th>Last seen</th><th></th></tr></thead><tbody></tbody></table>
+    <p id="boardsEmpty" class="empty">No boards yet. Power the hub and screens on your home WiFi, then click Scan the network.</p>
+  </section>
+
+  <section id="tab-live" class="tab">
+    <header><h1>Live</h1>
+      <div class="live-ctl"><span id="liveState" class="pill">off</span><button id="liveBtn" class="primary">Start</button></div>
+    </header>
+    <p class="note">Each screen as it looks now, moving with the hub's data. Pages follow the screens; click a page name to switch that screen. Pull a screen (Backup) after changing its gauges.</p>
+    <div id="screens"></div>
+    <p id="liveEmpty" class="empty">No screen copies yet. Go to Backup and click Pull all.</p>
+  </section>
+
+  <section id="tab-backup" class="tab">
+    <header><h1>Backup</h1><button id="pullAll" class="primary">Pull all</button></header>
+    <p class="note">The app keeps its own copy of every board's settings (in your user folder, so it survives updates). <b>Pull</b> reads a board into the copy. <b>Compare</b> shows what differs. <b>Push</b> writes the copy onto the board, which then restarts.</p>
+    <table id="copies"><thead><tr><th>Board</th><th>Copy</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="tab-settings" class="tab">
+    <header><h1>Settings</h1></header>
+    <div class="card">
+      <h2>Home WiFi</h2>
+      <p class="note">The app checks GitHub for updates only on this network (or on a cable). Leave it blank to check on a cable only.</p>
+      <div class="row"><input id="homeSsid" placeholder="your home WiFi name"><button id="useSsid">Use this PC's WiFi</button><button id="saveSsid" class="primary">Save</button></div>
+      <p id="ssidNote" class="note"></p>
+    </div>
+    <div class="card">
+      <h2>Tools</h2>
+      <div class="row"><button id="openFlash">Flash firmware</button><button id="openSetup">Run setup again</button><button id="openFolder">Open the copies folder</button></div>
+    </div>
+    <p class="note" id="aboutLine"></p>
+  </section>
+</main>
+<div id="modal" class="modal hidden"><div class="box"><h2 id="mTitle"></h2><div id="mBody"></div><div class="row end"><button id="mCancel">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

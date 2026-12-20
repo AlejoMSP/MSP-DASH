@@ -487,6 +487,11 @@ static int16_t dial_aligned_shift(int valign, int32_t start, int32_t sweep, int1
 
 static void gesture_event_cb(lv_event_t *e);
 
+// The page shown now (0-based among the enabled pages, as /gauges.json lists them) and how many there are (screens 278:
+// /status.json, for the Setup app's Live view)
+int gauge_app_current_page(void) { return s_current_page; }
+int gauge_app_page_count(void) { return s_num_active_pages; }
+
 static void switch_to_page(int index) {
   s_current_page = index;
   lv_disp_load_scr(pages[index].page);

@@ -778,10 +778,22 @@ R"rawliteral(
       if (style === 1) return p2(h) + ":" + p2(m);
       return ((h % 12) || 12) + ":" + p2(m) + (h < 12 ? " AM" : " PM");
     }
+    // The Setup app's Live view (screens 278) sets PREVIEW_LIVE to {signal id: value}: the previews then show the live
+    // value (divided like the screen does) instead of the sample at 65 % of the scale.
+    var PREVIEW_LIVE = null;
+    function liveValue(c) { const v = PREVIEW_LIVE ? PREVIEW_LIVE[c.signal] : undefined; return typeof v === "number" && isFinite(v) ? v / (Number(c.value_divisor) || 1) : null; }
+    function previewFrac(c) {
+      const v = liveValue(c), mn = Number(c.min) || 0, mx = Number(c.max) || 0;
+      if (v === null || !(mx > mn)) return 0.65;
+      return Math.max(0, Math.min(1, (v - mn) / (mx - mn)));
+    }
     function sampleValue(c) {
       if (c.signal === 44) return clockText(14 * 60 + 32 + 5 / 60, Number(c.decimals) || 0);
+      const dec = Math.max(0, Math.min(3, Number(c.decimals) || 0)), live = liveValue(c);
+      if (live !== null) return live.toFixed(dec);
+      if (PREVIEW_LIVE) return "--";
       const mn = Number(c.min) || 0, mx = Number(c.max) || 0, raw = mn + (mx - mn) * 0.65;
-      const div = Number(c.value_divisor) || 1, dec = Math.max(0, Math.min(3, Number(c.decimals) || 0));
+      const div = Number(c.value_divisor) || 1;
       return (raw / div).toFixed(dec);
     }
     // ---- half moons: sized and placed as gauge_app.c does it (screens 276) ----
@@ -879,7 +891,7 @@ R"rawliteral(
           const a = g.start + g.sweep * i / (n - 1), len = (i % major === 0) ? 18 : 10, p0 = pt(a, R), p1 = pt(a, R - len);
           out += `<line x1="${f(p0[0])}" y1="${f(p0[1])}" x2="${f(p1[0])}" y2="${f(p1[1])}" stroke="${tick}" stroke-width="${i % major === 0 ? 4 : 2}"/>`;
         }
-        const trim = resolveTrim(c), at = g.start + g.sweep * 0.65, nw = Number(c.needle_w) || 6;
+        const trim = resolveTrim(c), at = g.start + g.sweep * previewFrac(c), nw = Number(c.needle_w) || 6;
         const n0 = pt(at, R * trim.hub / 100), n1 = pt(at, R * (0.94 - trim.tip / 100) - 12);
         if (c.needle_glow) {
           out += `<line x1="${f(n0[0])}" y1="${f(n0[1])}" x2="${f(n1[0])}" y2="${f(n1[1])}" stroke="${needle}" stroke-opacity="0.25" stroke-width="${nw * 3 + 4}" stroke-linecap="round"/>`;
@@ -2159,6 +2171,7 @@ void web_monitor_init(void) {
     doc["log_now"] = sd_logging_manual_on(); doc["log_debug"] = sd_logging_debug_on(); doc["gps_dot"] = (bool)g_gps_dot_on;
     doc["compiled"] = FW_COMPILED;
     doc["uptime_s"] = (uint32_t)(millis() / 1000);
+    doc["page"] = gauge_app_current_page() + 1; doc["pages"] = gauge_app_page_count();   // 1-based (screens 278: the Setup app follows it)
     doc["heap_internal_free"] = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     doc["heap_internal_lowest"] = (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
     doc["psram_free"] = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
@@ -2244,6 +2257,10 @@ void web_monitor_init(void) {
   });
 
   server.on("/page-nav", HTTP_POST, [](AsyncWebServerRequest *request) {
+    if (request->hasParam("page", true)) {   // a page by number, 1-based (screens 278: the Setup app's Live view)
+      int pg = request->getParam("page", true)->value().toInt();
+      if (pg >= 1) g_requested_page = pg - 1;
+    }
     if (request->hasParam("delta", true)) {
       int delta = request->getParam("delta", true)->value().toInt();
       g_page_nav_delta = (delta > 0) ? 1 : (delta < 0) ? -1 : 0;

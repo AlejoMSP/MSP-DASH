@@ -52,7 +52,24 @@ namespace MspDashSetup
             if (Environment.GetCommandLineArgs().Any(a => a.Equals("-Flash", StringComparison.OrdinalIgnoreCase)) && saved != null && Directory.Exists(saved))
             { _flashMode = true; ShowPage(6); }
             else ShowPage(0);
-            Loaded += async (s, e) => await CheckSelfUpdate();
+            Loaded += async (s, e) => { if (!Install.IsInstalledCopy) await CheckSelfUpdate(); };   // the installed app updates itself (AppWindow)
+        }
+
+        // Opened from the app's Flash button (or -Flash): straight to the Flash page
+        public void OpenFlash() { _flashMode = true; ShowPage(6); }
+
+        // "Install the app only": copy it to Program Files and open it, no build tools
+        void AppOnlyClick(object s, RoutedEventArgs e)
+        {
+            var err = Install.Finish(null);
+            if (err != null) { MessageBox.Show(this, err, "MSP-DASH Setup"); return; }
+            OpenInstalledApp();
+        }
+        bool _installedOk;
+        void OpenInstalledApp()
+        {
+            try { Process.Start(new ProcessStartInfo(Install.InstalledExe) { UseShellExecute = false }); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "MSP-DASH Setup"); return; }
+            Close();
         }
 
         // ---- frame ----
@@ -96,7 +113,7 @@ namespace MspDashSetup
         void BackClick(object s, RoutedEventArgs e) { if (_page > 0) ShowPage(_page - 1); }
         void NextClick(object s, RoutedEventArgs e)
         {
-            if (_page == 5) { Close(); return; }
+            if (_page == 5) { if (_installedOk && !Install.IsInstalledCopy) OpenInstalledApp(); else Close(); return; }
             if (_page == 4 && _flashDone) { _flashDone = false; ShowPage(6); return; }
             if (_page == 6)
             {
@@ -285,10 +302,16 @@ namespace MspDashSetup
             ShowPage(5);
             if (ok)
             {
-                try { Setup.SaveRepo(Repo); Setup.MakeFlashShortcut(); Log("Desktop shortcut: MSP-DASH Flash"); } catch (Exception ex) { Log("shortcut: " + ex.Message); }
+                try { Setup.SaveRepo(Repo); } catch (Exception ex) { Log("repo: " + ex.Message); }
+                var err = Install.Finish(WifiWanted ? WSsid.Text.Trim() : null);   // the app into Program Files, shortcuts, setup done
+                _installedOk = err == null;
+                if (!_installedOk) { Log(err); try { Setup.MakeFlashShortcut(); } catch { } }
                 DoneTitle.Text = "All set";
-                DoneText.Text = "MSP-DASH is in " + Repo + ", with everything it needs to build.";
-                NextText.Text = "Next: plug in a board and click Flash a board. Later, the MSP-DASH Flash shortcut on your desktop opens straight to it.";
+                DoneText.Text = "MSP-DASH is in " + Repo + ", with everything it needs to build." +
+                    (_installedOk ? " The app is installed in " + Install.Dir + "." : " " + err);
+                NextText.Text = _installedOk
+                    ? "Close opens the app. Later, the MSP-DASH shortcut on your desktop opens it, and new versions install from inside it, without this setup."
+                    : "Next: plug in a board and click Flash a board. Later, the MSP-DASH Flash shortcut on your desktop opens straight to it.";
             }
             else
             {
