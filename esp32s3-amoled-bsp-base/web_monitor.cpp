@@ -836,9 +836,9 @@ R"rawliteral(
         const r = cand / 2 - mp, R = cand / 2; let ok = true;
         for (let k = 0; k < (twoUp ? 2 : 1) && ok; k++) {
           const cy = k ? place(r, areaTop + other, areaBot + other, pHi, pLo, pAlign) : place(r, areaTop, areaBot, hi, low, valign);
-          const st = k ? pg.start : g.start, sw = k ? pg.sweep : g.sweep;
+          const st = k ? pg.start : g.start, sw = k ? pg.sweep : g.sweep, Rk = (k ? pAlign : valign) === 1 ? r : R;   // Top: check the ticks (screens 277)
           for (let a = 0; a <= sw && ok; a += 3) {
-            const rad = (st + a) * 0.01745329, x = cellCx + Math.sin(rad) * R, y = cy - Math.cos(rad) * R, dx = x - glassR, dy = y - glassR;
+            const rad = (st + a) * 0.01745329, x = cellCx + Math.sin(rad) * Rk, y = cy - Math.cos(rad) * Rk, dx = x - glassR, dy = y - glassR;
             if (dx * dx + dy * dy > (glassR - 2) * (glassR - 2) || x < rx + 2 || x > rx + rw - 2) ok = false;
           }
         }

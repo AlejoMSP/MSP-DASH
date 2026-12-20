@@ -919,8 +919,12 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
             cyk = (pAlign == GAUGE_VALIGN_TOP) ? t2 + pHi * r2 : (pAlign == GAUGE_VALIGN_BOTTOM) ? b2 + pLo * r2 : (t2 + b2) / 2.0f + (pHi + pLo) / 2.0f * r2;
             ks = pStart; kw = pSweep;
           }
+          // Top align puts the tick ends right at the top of the free area, so check the fit at the ticks (what shows):
+          // checked at the outer edge (meterPad further out) it always failed and a top half moon never grew (screens 277).
+          // The ring outside the ticks is only the meter's background, cut off by the cell and the glass.
+          float R = ((k ? pAlign : valign) == GAUGE_VALIGN_TOP) ? cand / 2.0f - meterPad : cand / 2.0f;
           for (int32_t a = 0; a <= kw && ok; a += 3) {
-            float rad = (float)(ks + a) * 0.01745329f, R = cand / 2.0f;
+            float rad = (float)(ks + a) * 0.01745329f;
             float x = cellCx + sinf(rad) * R, y = cyk - cosf(rad) * R, dx = x - 233.0f, dy = y - 233.0f;
             if (dx * dx + dy * dy > (s_glassR - 2.0f) * (s_glassR - 2.0f) || x < rect.x + 2.0f || x > rect.x + rect.w - 2.0f) ok = false;
           }

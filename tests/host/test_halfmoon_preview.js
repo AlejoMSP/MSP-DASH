@@ -17,7 +17,7 @@ vm.runInContext(pageScript('GAUGES_HTML'), ctx);
 const geom = vm.runInContext('halfMoonGeom', ctx);
 const base = { enabled: true, min: 10, max: 20, decimals: 1 };
 check(cases.length >= 20, "the probe made enough half moons: " + cases.length);
-let grown = 0;
+let grown = 0, topGrown = 0;
 for (const k of cases) {
   const cells = k.cells.map(c => Object.assign({}, base, c));
   const g = geom(cells[k.cell], 1, k.cell, cells[1 - k.cell]);
@@ -25,7 +25,9 @@ for (const k of cases) {
   check(Math.abs(g.size - k.size) <= 4, `${what}: size ${g.size}, the screen ${k.size}`);
   check(Math.abs(g.cy - k.cy) <= 4, `${what}: dial centre y ${g.cy}, the screen ${k.cy}`);
   if (k.size > 205) grown++;
+  if (k.size > 205 && cells[k.cell].v_align === 1) topGrown++;
 }
+check(topGrown >= 3, "Top-aligned half moons grow on the screen too (screens 277; before, they stayed at 205): " + topGrown);
 check(grown >= 10, "most of these half moons grow past the old fixed size on the screen, so the comparison means something: " + grown);
 // the old preview drew every 2-Up half moon at radius 106; the screen's is the meter's radius
 { const c = Object.assign({}, base, { gauge_type: 2, caption: "AFR", caption_font_size: 20, start_deg: 270, end_deg: 90 });
