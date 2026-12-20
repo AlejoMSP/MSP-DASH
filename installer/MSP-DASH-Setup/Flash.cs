@@ -276,7 +276,15 @@ namespace MspDashSetup
                                 // One board can drive two gauges (tach and speedo) and reports one "gauges" entry per
                                 // gauge, both with the same mac: one row per board here, not one row per gauge.
                                 if (Int(g, "age") < 5000 && !_found.Any(x => x.Kind == "gauge" && x.Mac == Str(g, "mac")))
-                                    _found.Add(new FoundBoard { Kind = "gauge", Name = "Gauge driver", Mac = Str(g, "mac"), Ip = "via hub", Build = Int(g, "build"), Key = hw.Gauge == "none" ? null : hw.Gauge });
+                                {
+                                    // Aircore 16 on says which board it is (hub 99 passes it on): that picks the file, since the
+                                    // S3 Super Mini and the S3-Zero files drive the coils on different pins. Older ones: the Hardware page.
+                                    var said = Str(g, "board");
+                                    var key = said == "s3" || said == "zero" || said == "devkitc" ? said : hw.Gauge == "none" ? null : hw.Gauge;
+                                    if (key != null && said != "" && hw.Gauge != "none" && hw.Gauge != said)
+                                        Log("gauge driver " + Str(g, "mac") + " says it is " + BoardOf(said).Label + "; the Hardware page says " + (BoardOf(hw.Gauge)?.Label ?? hw.Gauge) + ". Using the board's own answer.");
+                                    _found.Add(new FoundBoard { Kind = "gauge", Name = "Gauge driver", Mac = Str(g, "mac"), Ip = "via hub", Build = Int(g, "build"), Key = key });
+                                }
                     }
                     catch { }
                 }

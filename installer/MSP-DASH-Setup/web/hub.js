@@ -790,7 +790,7 @@ function renderAircore(el, C, on) {
     const macs = [...new Set(gs.map(g => g.mac))];
     el.innerHTML = `<p class="note">Each stock gauge (tach, speedo) on an aircore gauge board. Commands go through the hub to the board and apply at once. Firmware updates: Boards tab.</p>` +
       macs.map(m => { const b = gs.find(g => g.mac === m), id = m.replace(/:/g, "");
-        return `<div class="card acb"><h2>Gauge board ${esc(m)} <span class="sub">build ${b.build}, channel ${b.ch}</span></h2><p class="sub" id="bs${id}"></p>` +
+        return `<div class="card acb"><h2>Gauge board ${esc(m)} <span class="sub">build ${b.build}, channel ${b.ch}${b.board ? ", " + ({ s3: "ESP32-S3 Super Mini", zero: "Waveshare ESP32-S3-Zero", devkitc: "ESP32 DevKitC" }[b.board] || b.board) : ""}</span></h2><p class="sub" id="bs${id}"></p>` +
           `<div class="row"><label>PWM <select id="pw${id}">${PWMS.map(v => `<option value="${v}" ${v === b.pwm ? "selected" : ""}>${v >= 1000 ? v / 1000 + " kHz" : v + " Hz"}</option>`).join("")}${PWMS.includes(b.pwm) ? "" : `<option value="${b.pwm}" selected>${b.pwm} Hz</option>`}</select></label><button class="small" data-ac="pwm" data-m="${m}" data-id="${id}">Set</button>` +
           `<label>Coil drive <select id="dc${id}"><option value="1" ${b.slow ? "selected" : ""}>Slow decay (stronger)</option><option value="0" ${b.slow ? "" : "selected"}>Fast decay</option></select></label><button class="small" data-ac="decay" data-m="${m}" data-id="${id}">Set</button></div>` +
           gs.filter(g => g.mac === m).map(g => { const k = id + "_" + g.g, u = g.name === "tach" ? "RPM" : "mph";
