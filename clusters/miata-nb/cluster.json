@@ -1,0 +1,98 @@
+{
+ "name": "Mazda Miata 1999-2005 (NB)",
+ "width": 1600,
+ "height": 926,
+ "holes": [
+  {
+   "shape": "round",
+   "x": 226,
+   "y": 605,
+   "r": 87,
+   "kind": "gauge",
+   "id": "h1"
+  },
+  {
+   "shape": "round",
+   "x": 534,
+   "y": 518,
+   "r": 193,
+   "kind": "gauge",
+   "id": "h2"
+  },
+  {
+   "shape": "round",
+   "x": 816,
+   "y": 380,
+   "r": 83,
+   "kind": "gauge",
+   "id": "h3"
+  },
+  {
+   "shape": "round",
+   "x": 1095,
+   "y": 525,
+   "r": 192,
+   "kind": "gauge",
+   "id": "h4"
+  },
+  {
+   "shape": "round",
+   "x": 1399,
+   "y": 618,
+   "r": 86,
+   "kind": "gauge",
+   "id": "h5"
+  },
+  {
+   "shape": "square",
+   "x": 814,
+   "y": 683,
+   "w": 199,
+   "h": 44,
+   "kind": "readout",
+   "id": "h6"
+  },
+  {
+   "shape": "square",
+   "x": 818,
+   "y": 558,
+   "w": 148,
+   "h": 124,
+   "kind": "readout",
+   "id": "h7"
+  },
+  {
+   "shape": "round",
+   "x": 272,
+   "y": 458,
+   "r": 24,
+   "kind": "lamp",
+   "id": "h8"
+  },
+  {
+   "shape": "round",
+   "x": 682,
+   "y": 312,
+   "r": 26,
+   "kind": "lamp",
+   "id": "h9"
+  },
+  {
+   "shape": "round",
+   "x": 951,
+   "y": 315,
+   "r": 26,
+   "kind": "lamp",
+   "id": "h10"
+  },
+  {
+   "shape": "round",
+   "x": 1356,
+   "y": 472,
+   "r": 24,
+   "kind": "lamp",
+   "id": "h11"
+  }
+ ],
+ "source": "Drawing supplied by the project owner (Daniel), 2026-12-20"
+}

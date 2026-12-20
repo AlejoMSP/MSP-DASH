@@ -69,6 +69,19 @@ namespace MspDashSetup
                 case "live": if (S(a, "on") == "True") StartLive(); else StopLive(); return true;
                 case "sim": return await Sim(S(a, "cmd"), S(a, "mode"));
                 case "game": return await Game(a);
+                case "clusters": return await Clusters();
+                case "clget": return await ClusterGet(Id(a));
+                case "cldel": Directory.Delete(Path.Combine(AppState.ClustersDir, Id(a)), true); return await Clusters(false);
+                case "clsave":   // the mock-up (which page / readout / lamp in which hole) or your hole edits
+                {
+                    var file = S(a, "file") == "holes" ? "holes.json" : "mock.json";
+                    var d = Path.Combine(AppState.ClustersDir, Id(a));
+                    if (!Directory.Exists(d)) throw new Exception("Download that cluster first.");
+                    var f = Path.Combine(d, file);
+                    if (S(a, "data").Length == 0) { if (File.Exists(f)) File.Delete(f); } else File.WriteAllText(f, S(a, "data"));
+                    return true;
+                }
+                case "savepng": return SavePng(S(a, "name"), S(a, "data"));
                 case "ssid": return await Task.Run(() => AppUpdate.CurrentSsid());
                 case "settings":
                     if (a.ContainsKey("homeSsid")) _st.HomeSsid = S(a, "homeSsid").Trim();
@@ -365,6 +378,75 @@ namespace MspDashSetup
             if (c != 200) throw new Exception(t.Length > 0 ? t : "The hub said " + c);
             if (path != "/game.json") (c, t) = await Req("GET", "http://" + ip + "/game.json", null, new Dictionary<string, string>(), 4);
             return t;
+        }
+
+        // ---- cluster mock-ups: the list in the repo's clusters/index.json, downloaded on request into %APPDATA% ----
+        static readonly string[] ClusterSources = { "https://raw.githubusercontent.com/AlejoMSP/MSP-DASH/main/clusters/",
+                                                    "https://raw.githubusercontent.com/AlejoMSP/MSP-DASH/claude/project-thread-fv3sm1/clusters/" };
+        static string Id(Dictionary<string, object> a)
+        {
+            var id = S(a, "id");
+            if (id.Length == 0 || id.Length > 64 || id.Any(c => !(char.IsLetterOrDigit(c) || c == '-' || c == '_'))) throw new Exception("bad cluster id");
+            return id;
+        }
+        List<Dictionary<string, object>> _remote;
+        string _remoteBase;
+        async Task<object> Clusters(bool fetch = true)
+        {
+            if (fetch && _remote == null)
+                foreach (var b in ClusterSources)
+                {
+                    try
+                    {
+                        var (c, t) = await Req("GET", b + "index.json", null, null, 8);
+                        if (c != 200) continue;
+                        _remote = ((ArrayList)_js.DeserializeObject(t)).Cast<Dictionary<string, object>>().ToList(); _remoteBase = b; break;
+                    }
+                    catch { }
+                }
+            var local = new List<object>();
+            if (Directory.Exists(AppState.ClustersDir))
+                foreach (var d in Directory.GetDirectories(AppState.ClustersDir))
+                {
+                    var j = Path.Combine(d, "cluster.json");
+                    if (!File.Exists(j)) continue;
+                    string name = Path.GetFileName(d);
+                    try { name = S((Dictionary<string, object>)_js.DeserializeObject(File.ReadAllText(j)), "name"); } catch { }
+                    local.Add(new Dictionary<string, object> { { "id", Path.GetFileName(d) }, { "name", name },
+                        { "edited", File.Exists(Path.Combine(d, "holes.json")) }, { "mock", File.Exists(Path.Combine(d, "mock.json")) ? File.ReadAllText(Path.Combine(d, "mock.json")) : "" },
+                        { "holes", File.Exists(Path.Combine(d, "holes.json")) ? File.ReadAllText(Path.Combine(d, "holes.json")) : "" } });
+                }
+            return new Dictionary<string, object> { { "remote", (object)_remote ?? new List<object>() }, { "online", _remote != null }, { "local", local } };
+        }
+        async Task<object> ClusterGet(string id)
+        {
+            if (_remote == null) await Clusters();
+            if (_remoteBase == null) throw new Exception("GitHub could not be reached: the cluster list is not available.");
+            var d = Path.Combine(AppState.ClustersDir, id); Directory.CreateDirectory(d);
+            foreach (var f in new[] { "cluster.json", "cluster.png" })
+            {
+                using (var r = await Http.GetAsync(_remoteBase + id + "/" + f))
+                {
+                    if (!r.IsSuccessStatusCode) throw new Exception(id + "/" + f + ": GitHub said " + (int)r.StatusCode);
+                    File.WriteAllBytes(Path.Combine(d, f), await r.Content.ReadAsByteArrayAsync());
+                }
+            }
+            return await Clusters(false);
+        }
+        // Export: a picture of the mock-up (the page draws it into a canvas and hands over the PNG)
+        object SavePng(string name, string dataUrl)
+        {
+            var i = dataUrl.IndexOf("base64,"); if (i < 0) throw new Exception("bad picture");
+            var bytes = Convert.FromBase64String(dataUrl.Substring(i + 7));
+            string path = null;
+            _win.Dispatcher.Invoke(() =>
+            {
+                var dlg = new Microsoft.Win32.SaveFileDialog { FileName = (name.Length > 0 ? name : "cluster") + ".png", Filter = "PNG picture|*.png", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
+                if (dlg.ShowDialog(_win) == true) path = dlg.FileName;
+            });
+            if (path == null) return "";
+            File.WriteAllBytes(path, bytes);
+            return path;
         }
 
         public void Dispose()

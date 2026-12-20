@@ -37,6 +37,7 @@ const when = iso => { if (!iso) return "never"; const d = new Date(iso); return 
 document.querySelectorAll("#rail button[data-tab]").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll("#rail button[data-tab]").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab));
+  setLive(b.dataset.tab === "live");
   if (b.dataset.tab === "live") renderLiveFrame(true);
 }));
 $("goFlash").addEventListener("click", () => call("flash"));
@@ -124,6 +125,7 @@ $("openFolder").addEventListener("click", () => call("folder"));
 // ---- live ----
 // Each screen is drawn with ITS OWN gauge editor page's code (pulled with its copy): an iframe per screen runs that page,
 // and its previewSvg() draws every cell. With screens 278 the page takes live values (PREVIEW_LIVE).
+let LIVE_SIM = false;
 let LIVE = null, liveOn = false, lastLive = 0, dirty = false;
 const SCR = {};   // key -> { b, frame, win, pages, page, pageCount, el }
 function buildScreens() {
@@ -181,22 +183,28 @@ function lampsSvg(p) {
       `<text x="${r.x + r.w / 2}" y="${r.y + r.h / 2}" fill="${fg}" font-size="${Math.min(36, r.h * 0.4)}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(t)}</text>`;
   }).join("");
 }
+// One page of a screen as SVG on the 466 px round glass (the Live tab's screens and the cluster mock-up's holes)
+function pageBody(s, p) {
+  const w = s.win;
+  if (!p) return "";
+  if (Number(p.kind) === 1) return lampsSvg(p);
+  if (!(w && typeof w.previewSvg === "function" && typeof w.cellRect === "function"))
+    return `<text x="233" y="233" fill="#777" font-size="22" text-anchor="middle" font-family="sans-serif">loading...</text>`;
+  try { w.PREVIEW_LIVE = liveOn ? (LIVE || {}) : null; } catch (x) { }
+  const L = Number(p.layout) || 0, n = [1, 2, 3, 4][L] || 1, cells = p.cells || [];
+  let body = "";
+  for (let ci = 0; ci < n; ci++) {
+    const [x, y, cw, ch] = w.cellRect(L, ci), c = cells[ci];
+    let inner = `<rect width="${cw}" height="${ch}" fill="#000"/>`;
+    if (c && c.enabled) try { inner = w.previewSvg(c, L, ci, true, L === 1 ? cells[1 - ci] : null); } catch (x) { }
+    body += `<g transform="translate(${x},${y})">${inner}</g>`;
+  }
+  return body;
+}
 function renderScreen(s) {
   const glass = s.el.querySelector(".glass"), w = s.win, p = s.pages[s.page];
   if (!p) { glass.innerHTML = ""; return; }
-  let body = "";
-  if (Number(p.kind) === 1) body = lampsSvg(p);
-  else if (w && typeof w.previewSvg === "function" && typeof w.cellRect === "function") {
-    try { w.PREVIEW_LIVE = liveOn ? (LIVE || {}) : null; } catch (x) { }
-    const L = Number(p.layout) || 0, n = [1, 2, 3, 4][L] || 1, cells = p.cells || [];
-    for (let ci = 0; ci < n; ci++) {
-      const [x, y, cw, ch] = w.cellRect(L, ci), c = cells[ci];
-      let inner = `<rect width="${cw}" height="${ch}" fill="#000"/>`;
-      if (c && c.enabled) try { inner = w.previewSvg(c, L, ci, true, L === 1 ? cells[1 - ci] : null); } catch (x) { }
-      body += `<g transform="translate(${x},${y})">${inner}</g>`;
-    }
-  } else body = `<text x="233" y="233" fill="#777" font-size="22" text-anchor="middle" font-family="sans-serif">loading...</text>`;
-  glass.innerHTML = `<svg viewBox="0 0 466 466"><rect width="466" height="466" fill="#000"/>${body}</svg>`;
+  glass.innerHTML = `<svg viewBox="0 0 466 466"><rect width="466" height="466" fill="#000"/>${pageBody(s, p)}</svg>`;
   const old = w && typeof w.previewFrac !== "function";
   s.el.querySelector(".info").textContent = (old ? "Needles show sample values: flash screens 278, then Pull. " : "") + (s.known ? "" : "Page not reported: flash screens 278.");
 }
@@ -204,21 +212,25 @@ function renderLiveFrame(force) {
   if (!force && !dirty) return; dirty = false;
   if (!$("tab-live").classList.contains("on")) return;
   for (const s of Object.values(SCR)) renderScreen(s);
+  if (typeof clusterFrame === "function") clusterFrame();
 }
 function onLive(m) {
-  LIVE = m.v; lastLive = Date.now(); dirty = true;
+  LIVE = m.v; LIVE_SIM = !!m.sim; lastLive = Date.now(); dirty = true;
   const st = $("liveState"); st.textContent = (m.sim ? "SIMULATED" : "live") + " · " + m.rate + "/s"; st.className = "pill " + (m.sim ? "sim" : "ok");
 }
 setInterval(() => renderLiveFrame(false), 50);
 setInterval(() => { if (liveOn && Date.now() - lastLive > 3000) { const st = $("liveState"); st.textContent = "no data from the hub (needs hub 95)"; st.className = "pill bad"; } }, 1000);
-$("liveBtn").addEventListener("click", async () => {
+// The live stream runs while the Live tab is open (no Start button: one less thing to click); the Simulator's Start
+// opens it too. Leaving the tab stops it (the hub stops sending 5 s after the last ask).
+async function setLive(on) {
+  if (on === liveOn) return;
   try {
-    liveOn = !liveOn; await call("live", { on: liveOn });
-    $("liveBtn").textContent = liveOn ? "Stop" : "Start"; lastLive = Date.now();
-    if (!liveOn) { $("liveState").textContent = "off"; $("liveState").className = "pill"; LIVE = null; }
+    await call("live", { on }); liveOn = on; lastLive = Date.now();
+    if (!on) { $("liveState").textContent = "off"; $("liveState").className = "pill"; LIVE = null; }
+    else { $("liveState").textContent = "waiting for the hub..."; $("liveState").className = "pill"; }
     renderLiveFrame(true);
-  } catch (x) { liveOn = false; toast(x.message, true); }
-});
+  } catch (x) { liveOn = false; $("liveState").textContent = x.message; $("liveState").className = "pill bad"; }
+}
 // which page each screen shows (screens 278: /status.json "page")
 setInterval(async () => {
   if (!$("tab-live").classList.contains("on")) return;
@@ -245,7 +257,7 @@ async function simPoll() {
   } catch (x) { pill("simState", "hub not answering", "bad"); }
 }
 $("simStart").addEventListener("click", async () => {
-  try { const r = await call("sim", { cmd: "start", mode: "demo" }); simKeeping = r.keeping; if (r.note) toast(r.note, true); } catch (x) { toast(x.message, true); }
+  try { await setLive(true); const r = await call("sim", { cmd: "start", mode: "demo" }); simKeeping = r.keeping; if (r.note) toast(r.note, true); } catch (x) { toast(x.message, true); }
   simPoll();
 });
 $("simStop").addEventListener("click", async () => { try { await call("sim", { cmd: "stop" }); simKeeping = false; } catch (x) { toast(x.message, true); } simPoll(); });

@@ -49,6 +49,7 @@ namespace MspDashSetup
 
         public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MSP-DASH");
         public static string CopiesDir => Path.Combine(Dir, "copies");
+        public static string ClustersDir => Path.Combine(Dir, "clusters");   // downloaded cluster mock-ups, and your mock-ups of them
         static string FilePath => Path.Combine(Dir, "app.json");
 
         public static AppState Load()

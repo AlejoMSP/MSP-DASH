@@ -30,7 +30,7 @@
 
   <section id="tab-live" class="tab">
     <header><h1>Live</h1>
-      <div class="live-ctl"><span id="liveState" class="pill">off</span><button id="liveBtn" class="primary">Start</button></div>
+      <div class="live-ctl"><span id="liveState" class="pill">off</span></div>
     </header>
     <p class="note">Each screen as it looks now, moving with the hub's data. Pages follow the screens; click a page name to switch that screen. Pull a screen (Backup) after changing its gauges.</p>
     <div class="drive">
@@ -45,8 +45,21 @@
         <div class="row"><span id="gameState" class="pill">checking...</span><label>Port <input id="gamePort" size="6"></label><button id="gameOn" class="primary">Turn on</button><button id="gameOff">Turn off</button></div>
       </div>
     </div>
-    <div id="screens"></div>
-    <p id="liveEmpty" class="empty">No screen copies yet. Go to Backup and click Pull all.</p>
+    <div class="viewsw"><button data-view="screens" class="on">Screens</button><button data-view="cluster">Cluster</button></div>
+    <div id="view-screens">
+      <div id="screens"></div>
+      <p id="liveEmpty" class="empty">No screen copies yet. Go to Backup and click Pull all.</p>
+    </div>
+    <div id="view-cluster" class="hidden">
+      <div class="row">
+        <select id="clPick"></select><button id="clGet">Download</button><button id="clDel">Delete from this PC</button>
+        <span id="clEditWrap"><label class="chk"><input type="checkbox" id="clEdit"> Edit holes</label><button id="clAddRound">Add round</button><button id="clAddSquare">Add square</button><button id="clAddLamp">Add lamp</button><button id="clReset">Reset holes</button></span>
+        <button id="clExport" class="primary">Save picture</button>
+      </div>
+      <p class="note">Drag a page onto a round hole, a readout onto a square hole, a lamp onto a small hole. Right-click a hole to empty it.</p>
+      <p id="clNote" class="note"></p>
+      <div class="clwrap"><div id="clPalette"></div><div id="clStage"></div></div>
+    </div>
   </section>
 
   <section id="tab-backup" class="tab">
@@ -78,5 +91,6 @@
 <div id="modal" class="modal hidden"><div class="box"><h2 id="mTitle"></h2><div id="mBody"></div><div class="row end"><button id="mCancel">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <script src="app.js"></script>
+<script src="cluster.js"></script>
 </body>
 </html>

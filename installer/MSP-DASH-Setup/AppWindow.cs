@@ -106,12 +106,12 @@ namespace MspDashSetup
         {
             var path = Uri.UnescapeDataString(new Uri(e.Request.Uri).AbsolutePath.TrimStart('/'));
             Stream body = null;
-            if (path.StartsWith("copy/"))
+            if (path.StartsWith("copy/") || path.StartsWith("clusters/"))
             {
                 var parts = path.Split('/');
-                if (parts.Length == 3 && parts[1].IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && parts[2].IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !parts[1].Contains(".."))
+                if (parts.Length == 3 && parts[1].IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && parts[2].IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !parts[1].Contains("..") && !parts[2].Contains(".."))
                 {
-                    var f = Path.Combine(AppState.CopiesDir, parts[1], parts[2]);
+                    var f = Path.Combine(parts[0] == "copy" ? AppState.CopiesDir : AppState.ClustersDir, parts[1], parts[2]);
                     if (File.Exists(f)) body = new MemoryStream(File.ReadAllBytes(f));
                 }
             }
@@ -119,7 +119,7 @@ namespace MspDashSetup
             if (body == null) { e.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not found", ""); return; }
             var ext = Path.GetExtension(path).ToLowerInvariant();
             var type = ext == ".html" ? "text/html; charset=utf-8" : ext == ".js" ? "text/javascript; charset=utf-8" : ext == ".css" ? "text/css; charset=utf-8" :
-                       ext == ".json" ? "application/json" : ext == ".svg" ? "image/svg+xml" : ext == ".png" ? "image/png" : "application/octet-stream";
+                       ext == ".json" ? "application/json" : ext == ".svg" ? "image/svg+xml" : ext == ".png" ? "image/png" : ext == ".jpg" ? "image/jpeg" : "application/octet-stream";
             e.Response = core.Environment.CreateWebResourceResponse(body, 200, "OK", "Content-Type: " + type + "\r\nCache-Control: no-store");
         }
 
