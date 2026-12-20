@@ -66,6 +66,7 @@ namespace MspDashSetup
                 case "pull": return await Pull(S(a, "key"));
                 case "diff": return await Diff(S(a, "key"));
                 case "push": return await Push(S(a, "key"));
+                case "copyput": return CopyPut(S(a, "key"), S(a, "text"));
                 case "live": if (S(a, "on") == "True") StartLive(); else StopLive(); return true;
                 case "sim": return await Sim(S(a, "cmd"), S(a, "mode"));
                 case "game": return await Game(a);
@@ -107,7 +108,9 @@ namespace MspDashSetup
             var f = Path.Combine(AppState.CopiesDir, key, "backup.txt");
             if (!File.Exists(f)) return null;
             var d = Path.Combine(AppState.CopiesDir, key);
-            return new Dictionary<string, object> { { "pulled", File.GetLastWriteTime(f).ToString("s") },
+            var pulled = Path.Combine(d, "pulled.stamp"); var edited = Path.Combine(d, "edited.stamp");
+            return new Dictionary<string, object> { { "pulled", File.GetLastWriteTime(File.Exists(pulled) ? pulled : f).ToString("s") },
+                { "edited", File.Exists(edited) ? File.GetLastWriteTime(edited).ToString("s") : "" }, { "hw", File.Exists(Path.Combine(d, "hw.json")) },
                 { "gauges", File.Exists(Path.Combine(d, "gauges.json")) }, { "page", File.Exists(Path.Combine(d, "gauges.html")) } };
         }
 
@@ -240,12 +243,33 @@ namespace MspDashSetup
             var f = Path.Combine(d, "backup.txt");
             if (File.Exists(f)) File.Copy(f, Path.Combine(d, "backup.prev.txt"), true);
             WriteAtomic(f, text);
+            File.WriteAllText(Path.Combine(d, "pulled.stamp"), DateTime.Now.ToString("s"));
+            if (File.Exists(Path.Combine(d, "edited.stamp"))) File.Delete(Path.Combine(d, "edited.stamp"));
+            if (b.Kind == "hub")   // what the hub found at its start (MCP23017 / ADS1115 boards): the Hub pages check pins against it offline
+            {
+                try { var h = await Req("GET", "http://" + b.Ip + "/inputs.json", null, null, 10); if (h.Item1 == 200) WriteAtomic(Path.Combine(d, "hw.json"), h.Item2); } catch { }   // the copy is in already
+            }
             if (b.Kind == "screen")
             {
                 var g = await Req("GET", "http://" + b.Ip + "/gauges.json", null, null, 10); if (g.Item1 == 200) WriteAtomic(Path.Combine(d, "gauges.json"), g.Item2);
                 var p = await Req("GET", "http://" + b.Ip + "/gauges", null, null, 15); if (p.Item1 == 200) WriteAtomic(Path.Combine(d, "gauges.html"), p.Item2);
             }
             b.LastSeen = DateTime.Now.ToString("s"); Save();
+            return StateObj();
+        }
+
+        // CopyPut: the Hub pages' offline edits, written into the copy (Push sends it). Only setting lines and comments.
+        object CopyPut(string key, string text)
+        {
+            var b = Board(key);
+            var f = Path.Combine(CopyDir(key), "backup.txt");
+            if (!File.Exists(f)) throw new Exception("No copy of " + b.Name + " yet: Pull it first.");
+            var lines = text.Replace("\r\n", "\n").Split('\n');
+            if (!lines[0].StartsWith("# msp-dash")) throw new Exception("That is not a settings copy.");
+            foreach (var l in lines) if (l.Length > 0 && !l.StartsWith("#") && !l.StartsWith("n ") && !l.StartsWith("f ")) throw new Exception("Bad line in the copy: " + Shorten(l));
+            File.Copy(f, Path.Combine(CopyDir(key), "backup.undo.txt"), true);
+            WriteAtomic(f, text);
+            File.WriteAllText(Path.Combine(CopyDir(key), "edited.stamp"), DateTime.Now.ToString("s"));
             return StateObj();
         }
 
@@ -276,6 +300,7 @@ namespace MspDashSetup
             var hdr = new Dictionary<string, string> { { "X-MSP", "1" }, { "Content-Type", "text/plain" } };
             var (code, text) = await Req("POST", "http://" + b.Ip + "/restore", File.ReadAllText(f), hdr, 30);
             if (code != 200) throw new Exception(text.Length > 0 ? text : "The board said " + code);
+            var ed = Path.Combine(CopyDir(key), "edited.stamp"); if (File.Exists(ed)) File.Delete(ed);   // the board has the copy now
             return text;
         }
 

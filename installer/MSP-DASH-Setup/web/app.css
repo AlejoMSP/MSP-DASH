@@ -87,3 +87,18 @@ label.chk input { width: auto; min-width: 0; margin: 0; }
 #gamePort { width: 80px; min-width: 0; }
 #clPick { min-width: 260px; }
 select { background: #050b1a; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font: inherit; }
+/* Hub tab (1b) */
+.hubhead { display: flex; align-items: center; gap: 12px; margin: 10px 0 12px; max-width: 1100px; flex-wrap: wrap; }
+.hubhead .sub, .sub { color: var(--dim); font-size: 12px; }
+.hubhead .grow { flex: 1; }
+.edited { color: var(--amber) !important; }
+.hubt td.r { text-align: right; white-space: nowrap; } .hubt td.r button { margin-left: 6px; }
+.hubt select { width: 420px; }
+.note.warn { color: var(--amber); }
+h2.gap { margin-top: 26px; }
+.form { display: flex; flex-direction: column; gap: 10px; }
+.form label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-right: 0; color: var(--dim); font-size: 13px; }
+.form label.chk { flex-direction: row; align-items: center; color: var(--ink); }
+.form label.chk input { min-width: 0; }
+.form input, .form select { min-width: 0; width: 100%; }
+.form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

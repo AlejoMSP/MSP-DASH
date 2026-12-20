@@ -47,7 +47,7 @@ let ST = { boards: [] }, ONLINE = {};
 const KIND = { hub: "Hub", screen: "Screen", gauge: "Gauge driver" };
 const BOARD = { s143: 'AMOLED 1.43"', s175: 'AMOLED 1.75"' };
 const byKind = b => ({ hub: 0, screen: 1, gauge: 2 }[b.kind] ?? 3);
-function setState(s) { ST = s; renderBoards(); renderCopies(); buildScreens(); $("aboutLine").textContent = "MSP-DASH " + s.pretty + ". Your boards and copies are kept in %APPDATA%\\MSP-DASH."; }
+function setState(s) { ST = s; renderBoards(); renderCopies(); buildScreens(); if (typeof hubOpen === "function" && $("tab-hub").classList.contains("on")) hubOpen(false); $("aboutLine").textContent = "MSP-DASH " + s.pretty + ". Your boards and copies are kept in %APPDATA%\\MSP-DASH."; }
 
 function renderBoards() {
   const rows = ST.boards.slice().sort((a, b) => byKind(a) - byKind(b) || a.name.localeCompare(b.name)).map(b =>
@@ -79,7 +79,7 @@ function renderCopies() {
   $("copies").tBodies[0].innerHTML = list.map(b => {
     const on = !!ONLINE[b.key], c = b.copy;
     return `<tr><td><span class="dot${on ? " on" : ""}"></span> ${esc(b.name)} <span class="sub">${KIND[b.kind]}</span></td>` +
-      `<td>${c ? "Pulled " + when(c.pulled) : "<span class='sub'>no copy yet</span>"}</td>` +
+      `<td>${c ? "Pulled " + when(c.pulled) + (c.edited ? `<div class="sub edited">edited ${when(c.edited)}, not pushed</div>` : "") : "<span class='sub'>no copy yet</span>"}</td>` +
       `<td><div class="row"><button class="small" data-act="pull" data-key="${esc(b.key)}" ${on ? "" : "disabled"}>Pull</button>` +
       `<button class="small" data-act="diff" data-key="${esc(b.key)}" ${on && c ? "" : "disabled"}>Compare</button>` +
       `<button class="small" data-act="push" data-key="${esc(b.key)}" ${on && c ? "" : "disabled"}>Push</button></div></td></tr>`;
@@ -94,7 +94,7 @@ $("copies").addEventListener("click", async e => {
   const t = e.target, act = t.dataset && t.dataset.act, key = t.dataset && t.dataset.key; if (!act) return;
   const b = ST.boards.find(x => x.key === key); t.disabled = true;
   try {
-    if (act === "pull") { setState(await call("pull", { key })); toast(b.name + " pulled."); }
+    if (act === "pull" && (!b.copy || !b.copy.edited || await modal("Pull over your edits?", "<p>The copy has edits you have not pushed. Pull replaces them with what the board has now.</p>", "Pull", "Cancel"))) { setState(await call("pull", { key })); toast(b.name + " pulled."); }
     if (act === "diff") await modal(b.name + ": board vs copy", diffHtml(await call("diff", { key })), "Close");
     if (act === "push") {
       const d = await call("diff", { key });
