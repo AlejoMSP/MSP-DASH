@@ -87,6 +87,20 @@ int main() {
   { int onH = 0, onL = 0; for (uint32_t t = 0; t < 2000; t++) { onH += ac_led_on(1, 0, t); onL += ac_led_on(0, 0, t); }
     CHECK(onH == 200 && onL == 1000, "light: hub heard = short blink each second; not heard = 5 blinks a second");
     CHECK(ac_led_on(1, 1, 500) == 1 && ac_led_on(0, 1, 150) == 1, "light on steady during an update"); }
+  // glide between packets (aircore 16)
+  { AcGlide g = {}; ac_glide_feed(&g, 1000, 0);
+    CHECK(ac_glide_value(&g, 0) == 1000 && ac_glide_value(&g, 30) == 1000, "first value: straight there");
+    ac_glide_feed(&g, 2000, 50);
+    CHECK(near(ac_glide_value(&g, 50), 1000, 1) && near(ac_glide_value(&g, 75), 1500, 60) && ac_glide_value(&g, 200) == 2000,
+          "next value: a straight line over the packet gap, no jump"); }
+  { AcGlide g = {}; uint32_t t = 0; float v = 0, maxStep = 0, prev = 0; int k = 0;
+    // the hub's 50 ms sends against a simulator that also ticks every 50 ms: a repeat, then a double step
+    for (int i = 0; i < 200; i++, t += 50) { if (i % 4 != 3) v += 100; ac_glide_feed(&g, v, t);
+      for (uint32_t s = 0; s < 50; s += 5) { float x = ac_glide_value(&g, t + s); if (k++) maxStep = fmaxf(maxStep, fabsf(x - prev)); prev = x; } }
+    if (maxStep >= 25) printf("  max step %.1f\n", maxStep); CHECK(maxStep < 25, "uneven steps of 100 come out in small 5 ms moves"); }
+  { AcGlide g = {}; ac_glide_feed(&g, 0, 0); for (uint32_t t = 100; t <= 2000; t += 100) ac_glide_feed(&g, 0, t);
+    CHECK(near(g.gapMs, 100, 5), "the gap follows the real packet rate (100 ms)");
+    ac_glide_feed(&g, 0, 5000); CHECK(near(g.gapMs, 100, 5), "a dropout does not count as the packet rate"); }
   printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }

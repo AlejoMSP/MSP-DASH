@@ -111,6 +111,33 @@ static inline float aircore_lowpass(float now, float target, float dtS, float ta
 #define AIRCORE_SMOOTH_MAX_MS 2000
 static inline float aircore_smooth_default(int isTach) { return isTach ? 120.0f : 300.0f; }
 
+// ---- glide between packets (aircore build 16) ----
+// The hub sends a value about every 50 ms, and its bench simulator ticks every 50 ms on its own clock, so packets come
+// as uneven steps (a repeat, then a double step): the needle stuttered. Glide: each new value is reached in a straight
+// line over the measured gap between packets, starting from where the glide is at that moment (no jump). It is one
+// packet behind (about 50 ms), the price of a smooth needle.
+typedef struct { float from, to, gapMs; uint32_t atMs; int n; } AcGlide;
+#define AC_GLIDE_GAP_MIN 20.0f
+#define AC_GLIDE_GAP_MAX 200.0f
+static inline float ac_glide_value(const AcGlide *g, uint32_t now) {
+  if (!g->n) return 0;
+  float t = (float)(uint32_t)(now - g->atMs) / g->gapMs;
+  if (t >= 1.0f) return g->to;
+  if (t < 0.0f) t = 0.0f;
+  return g->from + (g->to - g->from) * t;
+}
+static inline void ac_glide_feed(AcGlide *g, float v, uint32_t now) {
+  if (!g->n) { g->from = g->to = v; g->gapMs = 50.0f; g->atMs = now; g->n = 1; return; }
+  uint32_t d = now - g->atMs;
+  if (d < 500) {   // a longer gap is a dropout, not the packet rate
+    g->gapMs += ((float)d - g->gapMs) * 0.2f;
+    if (g->gapMs < AC_GLIDE_GAP_MIN) g->gapMs = AC_GLIDE_GAP_MIN;
+    if (g->gapMs > AC_GLIDE_GAP_MAX) g->gapMs = AC_GLIDE_GAP_MAX;
+  }
+  g->from = ac_glide_value(g, now); g->to = v; g->atMs = now;
+}
+static inline void ac_glide_reset(AcGlide *g) { g->n = 0; }
+
 // ---- factory reset button (aircore build 14) ----
 // Same steps as the hub: in the first 15 s after power-up hold the button 5 s, let go, press again within 10 s.
 // Feed it every loop; it returns AC_RST_ARMED once (time to let go), AC_RST_DO to wipe, AC_RST_CANCEL on a timeout.
