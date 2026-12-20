@@ -143,8 +143,9 @@ namespace MspDashSetup
             if (!adv && FBuild.IsChecked == true) FRelease.IsChecked = true;
             if (adv) FBuild.IsChecked = true;
         }
-        readonly Dictionary<string, (string tag, Dictionary<string, object> man)> _manifests = new Dictionary<string, (string, Dictionary<string, object>)>();
-        async Task<(string tag, Dictionary<string, object> man)> Manifest(string src)
+        static readonly Dictionary<string, (string tag, Dictionary<string, object> man)> _manifests = new Dictionary<string, (string, Dictionary<string, object>)>();   // shared with the app's Boards tab (Bridge "fwlatest")
+        internal static void ForgetManifests() => _manifests.Clear();
+        internal static async Task<(string tag, Dictionary<string, object> man)> Manifest(string src)
         {
             if (_manifests.TryGetValue(src, out var m)) return m;
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -161,7 +162,7 @@ namespace MspDashSetup
             return _manifests[src] = (Str(man, "tag"), man);
         }
         // the build of each kind of board in a manifest: hub, screen, gauge
-        static Dictionary<string, int?> BuildsOf(Dictionary<string, object> man)
+        internal static Dictionary<string, int?> BuildsOf(Dictionary<string, object> man)
         {
             var d = new Dictionary<string, int?> { { "hub", null }, { "screen", null }, { "gauge", null } };
             foreach (Dictionary<string, object> f in (System.Collections.ArrayList)man["files"])

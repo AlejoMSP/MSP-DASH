@@ -12,6 +12,7 @@ const HUB = { sub: "inputs", lines: null, key: "", hw: null, live: null, sensors
 const IN = { NONE: 0, BUTTON: 1, SWITCH: 2, ANALOG: 3 }, OUT = { NONE: 0, SIGNAL: 1, INPUT: 2, MANUAL: 3 };
 const CAP = { IN: 1, OUT: 2, ADC: 4, PULLUP: 8 };
 const SRC = { NONE: 0, CAN: 1, INPUT: 2 };
+const HB = { NONE: 0, DIGITAL: 1, LADDER: 2 }, OP = { ON: 0, ABOVE: 1, BELOW: 2, INPUT: 3 };
 
 // ---- the copy: "n <ns> <key> <type> <value>" lines ----
 const hubBoard = () => ST.boards.find(b => b.kind === "hub");
@@ -30,24 +31,34 @@ const tohex = a => Array.from(a, x => x.toString(16).padStart(2, "0")).join("");
 // ---- the hub's structs, from the byte layout in hub-tables.json (little endian, packed, like the ESP32) ----
 function recGet(spec, bytes, i) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), base = i * spec.size, o = {};
-  for (const [k, [off, t, n]] of Object.entries(spec.fields)) {
-    const p = base + off;
-    if (t === "u8") o[k] = bytes[p];
-    else if (t === "u32") o[k] = dv.getUint32(p, true);
-    else if (t === "f32") o[k] = +dv.getFloat32(p, true).toPrecision(7);
-    else { let s = ""; for (let j = 0; j < n - 1 && bytes[p + j]; j++) s += String.fromCharCode(bytes[p + j]); o[k] = s; }
+  const one = (p, t, n) => {
+    if (t === "u8") return bytes[p];
+    if (t === "u16") return dv.getUint16(p, true);
+    if (t === "u32") return dv.getUint32(p, true);
+    if (t === "f32") return +dv.getFloat32(p, true).toPrecision(7);
+    let s = ""; for (let j = 0; j < n - 1 && bytes[p + j]; j++) s += String.fromCharCode(bytes[p + j]); return s;
+  };
+  // [offset, type, size, count]: count > 1 is an array (strings: size bytes each)
+  for (const [k, [off, t, n, c]] of Object.entries(spec.fields)) {
+    const p = base + off, step = t === "str" ? n : t === "u8" ? 1 : t === "u16" ? 2 : 4;
+    o[k] = c > 1 ? Array.from({ length: c }, (_, j) => one(p + j * step, t, n)) : one(p, t, n);
   }
   return o;
 }
 function recSet(spec, bytes, i, o) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), base = i * spec.size;
-  for (const [k, [off, t, n]] of Object.entries(spec.fields)) {
-    if (!(k in o)) continue;
-    const p = base + off, v = o[k];
+  const one = (p, t, n, v) => {
     if (t === "u8") bytes[p] = (Number(v) || 0) & 255;
+    else if (t === "u16") dv.setUint16(p, (Number(v) || 0) & 0xFFFF, true);
     else if (t === "u32") dv.setUint32(p, (Number(v) || 0) >>> 0, true);
     else if (t === "f32") dv.setFloat32(p, Number(v) || 0, true);
     else { const s = String(v ?? ""); for (let j = 0; j < n; j++) bytes[p + j] = j < n - 1 && j < s.length ? s.charCodeAt(j) & 255 : 0; }
+  };
+  for (const [k, [off, t, n, c]] of Object.entries(spec.fields)) {
+    if (!(k in o)) continue;
+    const p = base + off, step = t === "str" ? n : t === "u8" ? 1 : t === "u16" ? 2 : 4;
+    if (c > 1) for (let j = 0; j < c; j++) one(p + j * step, t, n, (o[k] || [])[j]);
+    else one(p, t, n, o[k]);
   }
 }
 // hub_inputs.h input_defaults(), output_defaults(); a cleared slot is all zero
@@ -115,12 +126,20 @@ function boardFound(pin) {
   if (isAds(pin)) return !!(h.ads && h.ads[(pin - HT.pins.adsBase) >> 2]);
   return true;
 }
-// Who uses a pin (the hub's pinUser()): a fixed function, an output, an input or a button. "" = free.
-function pinUser(C, pin, skipIn, skipOut, skipRole) {
-  const r = C.pins.map.findIndex((g, k) => g === pin && k !== skipRole); if (r >= 0) return HT.pins.roles[r].name;
-  for (let i = 0; i < C.outs.recs.length; i++) { const o = C.outs.recs[i]; if (i !== skipOut && o.type !== OUT.NONE && o.pin === pin) return "Output " + (i + 1) + (o.name ? " (" + o.name + ")" : ""); }
-  for (let i = 0; i < C.ins.recs.length; i++) { const n = C.ins.recs[i]; if (i !== skipIn && n.type !== IN.NONE && n.pin === pin) return "Input " + (i + 1) + (n.name ? " (" + n.name + ")" : ""); }
-  for (let i = 0; i < C.btns.recs.length; i++) { const b = C.btns.recs[i]; if (b.kind && b.pin === pin) return "Button " + (i + 1) + (b.name ? " (" + b.name + ")" : "") + ", on the hub's Buttons page"; }
+// Who uses a pin (the hub's pinUser()): a fixed function, an output, an input, a button or an OLED lamp's wire. "" = free.
+// skip: { input, output, role, button, lamp } indexes to leave out; ladder: true lets ladder buttons share their pin.
+const lampPin = n => n >= HT.oled.inGpio ? n - HT.oled.inGpio : HT.pins.mcpBase + (n - HT.oled.inMcp);
+function pinUser(C, pin, skip) {
+  skip = skip || {};
+  const r = C.pins.map.findIndex((g, k) => g === pin && k !== skip.role); if (r >= 0) return HT.pins.roles[r].name;
+  for (let i = 0; i < C.outs.recs.length; i++) { const o = C.outs.recs[i]; if (i !== skip.output && o.type !== OUT.NONE && o.pin === pin) return "Output " + (i + 1) + (o.name ? " (" + o.name + ")" : ""); }
+  for (let i = 0; i < C.ins.recs.length; i++) { const n = C.ins.recs[i]; if (i !== skip.input && n.type !== IN.NONE && n.pin === pin) return "Input " + (i + 1) + (n.name ? " (" + n.name + ")" : ""); }
+  for (let i = 0; i < C.btns.recs.length; i++) {
+    const b = C.btns.recs[i]; if (i === skip.button || !b.kind || b.pin !== pin) continue;
+    if (b.kind === HB.LADDER) { if (skip.ladder) continue; return "Button ladder (" + C.btns.recs.filter((x, k) => k !== skip.button && x.kind === HB.LADDER && x.pin === pin).map(x => x.name).join(", ") + ")"; }
+    return "Button " + (i + 1) + (b.name ? " (" + b.name + ")" : "");
+  }
+  if (C.oled) for (let i = 0; i < C.oled.lamps.length; i++) { const l = C.oled.lamps[i]; if (i !== skip.lamp && l.icon && l.op === OP.INPUT && lampPin(l.input) === pin) return "OLED lamp " + (i + 1); }
   return "";
 }
 function allPins() {
@@ -132,7 +151,7 @@ function allPins() {
 // <option>s for the pins that fit; a used one is listed (greyed) so you see where things are.
 function pinOptions(C, fits, cur, skip) {
   return allPins().filter(p => fits(p) && (p === cur || boardFound(p) !== false)).map(p => {
-    const u = p === cur ? "" : pinUser(C, p, skip.input ?? -1, skip.output ?? -1, skip.role ?? -1), note = isMcp(p) || isAds(p) ? (boardFound(p) === null ? "board not checked: Pull with the hub on" : "") : gpioNote(p);
+    const u = p === cur ? "" : pinUser(C, p, skip), note = isMcp(p) || isAds(p) ? (boardFound(p) === null ? "board not checked: Pull with the hub on" : "") : gpioNote(p);
     return `<option value="${p}" ${p === cur ? "selected" : ""} ${u ? "disabled" : ""}>${esc(pinName(p))}${u ? " - used by " + esc(u) : note ? " - " + esc(note) : ""}</option>`;
   }).join("");
 }
@@ -145,8 +164,32 @@ function hubLoad() {
     btns: listLoad("buttons", HT.button, null, true),
     slots: listLoad("slots", HT.slot, null, false),
     pins: pinsLoad(),
+    oled: oledLoad(), pages: pagesLoad(), ecu: ecuLoad(),
   };
 }
+// One struct saved as one blob (OLED lamps, OLED pages, ECU maps): the hub's defaults if missing, the wrong size or old.
+function oneLoad(ns, key, spec, good) {
+  const g = bkGet(ns, key);
+  let bytes = g && g.type === "blob" && g.value.length === spec.size * 2 ? unhex(g.value) : null, fresh = !bytes;
+  if (bytes && good && !good(recGet(spec, bytes, 0))) bytes = null;
+  if (!bytes) { bytes = unhex(spec.defaults); fresh = true; }
+  return { bytes, rec: recGet(spec, bytes, 0), fresh };
+}
+function oledLoad() {
+  const L = oneLoad("oled", "cfg", HT.oled, r => r.version === HT.oled.version), sub = L.bytes.subarray(HT.oled.lamps);
+  L.lamps = Array.from({ length: HT.lamp.count }, (_, i) => { const l = recGet(HT.lamp, sub, i); if (l.input >= 1 && l.input <= 3) l.input = HT.oled.inGpio + [2, 12, 0][l.input - 1]; return l; });
+  return L;
+}
+function oledSave(L) { const sub = L.bytes.subarray(HT.oled.lamps); L.lamps.forEach((l, i) => recSet(HT.lamp, sub, i, l)); L.rec.version = HT.oled.version; recSet(HT.oled, L.bytes, 0, L.rec); bkSet("oled", "cfg", "blob", tohex(L.bytes)); }
+function pagesLoad() {
+  const L = oneLoad("opages", "cfg", HT.opages, r => r.version === HT.opages.version && r.count >= 1 && r.count <= HT.opage.count), sub = L.bytes.subarray(HT.opages.pages);
+  L.pages = Array.from({ length: HT.opage.count }, (_, i) => recGet(HT.opage, sub, i));
+  return L;
+}
+function pagesSave(L) { const sub = L.bytes.subarray(HT.opages.pages); L.pages.forEach((p, i) => recSet(HT.opage, sub, i, p)); L.rec.version = HT.opages.version; recSet(HT.opages, L.bytes, 0, L.rec); bkSet("opages", "cfg", "blob", tohex(L.bytes)); }
+// ecu_map_fix(): a bad one goes back to the defaults
+const ecuLoad = () => oneLoad("buttons", "ecu", HT.ecu, r => r.version === HT.ecu.version && r.count >= 1 && r.count <= HT.ecu.max && r.id <= 0x7FF);
+function ecuSave(L) { if (L.rec.cur >= L.rec.count) L.rec.cur = 0; recSet(HT.ecu, L.bytes, 0, L.rec); bkSet("buttons", "ecu", "blob", tohex(L.bytes)); }
 const isSlot = s => s >= HT.c1 && s < HT.c1 + 16;
 const sigName = s => isSlot(s) ? "Sensor slot " + (s - HT.c1 + 1) : HT.signals[s] || "Signal " + s;
 function slotLabel(C, k) { const s = C.slots.recs[k]; return "Slot " + (k + 1) + (s && s.name ? " (" + s.name + ")" : ""); }
@@ -171,6 +214,10 @@ async function hubWrite(C, what) {
   if (C.outsDirty) listSave("outputs", HT.output, C.outs, true);
   if (C.slotsDirty) listSave("slots", HT.slot, C.slots, false);
   if (C.pinsDirty) pinsSave(C.pins.map);
+  if (C.btnsDirty) listSave("buttons", HT.button, C.btns, true);
+  if (C.oledDirty) oledSave(C.oled);
+  if (C.pagesDirty) pagesSave(C.pages);
+  if (C.ecuDirty) ecuSave(C.ecu);
   try { setState(await call("copyput", { key: HUB.key, text: HUB.lines.join("\n") })); toast(what + " Saved in the copy: Push to send it to the hub."); }
   catch (x) { toast(x.message, true); }
   await hubOpen(true);
@@ -188,7 +235,8 @@ function hubRender() {
   $("hubPull").onclick = hubPull; $("hubPush").onclick = hubPush;
   if (!c || !HUB.lines) { el.innerHTML = `<p class="empty">No copy of the hub yet. Turn the hub on and click Pull. After that you can edit here with the hub off.</p>`; return; }
   const C = hubLoad();
-  ({ inputs: renderInputs, outputs: renderOutputs, pins: renderPins, sensors: renderSensors })[HUB.sub](el, C, on);
+  if (HUB.sub !== "aircore") { el.dataset.keys = ""; el.onclick = null; }
+  ({ inputs: renderInputs, outputs: renderOutputs, pins: renderPins, sensors: renderSensors, buttons: renderButtons, oled: renderOled, aircore: renderAircore })[HUB.sub](el, C, on);
 }
 document.querySelectorAll("#hubSub button").forEach(x => x.addEventListener("click", () => { HUB.sub = x.dataset.sub; hubRender(); hubPoll(); }));
 async function hubPull() {
@@ -217,16 +265,22 @@ function hubChanges(boardLines, copyLines) {
   HUB.lines = keep;
   const recDiff = (label, a, b, skip) => {
     for (let i = 0; i < a.length; i++) {
-      const fa = a[i], fb = b[i], ch = Object.keys(fb).filter(k => !skip.includes(k) && fa[k] !== fb[k]);
+      const fa = a[i], fb = b[i], ch = Object.keys(fb).filter(k => !skip.includes(k) && JSON.stringify(fa[k]) !== JSON.stringify(fb[k]));
       if (ch.length) out.push(label(i, fb, fa) + ": " + ch.map(k => (WORD[k] || k) + " " + show(k, fa[k], fa) + " to " + show(k, fb[k], fb)).join(", "));
     }
   };
   recDiff((i, b, a) => "Input " + (i + 1) + " " + (b.name || a.name), A.ins.recs, B.ins.recs, []);
   recDiff((i, b, a) => "Output " + (i + 1) + " " + (b.name || a.name), A.outs.recs, B.outs.recs, []);
   recDiff((i, b, a) => "Sensor slot " + (i + 1) + " " + (b.name || a.name), A.slots.recs, B.slots.recs, []);
+  recDiff((i, b, a) => "Button " + (i + 1) + " " + (b.name || a.name), A.btns.recs, B.btns.recs, []);
+  recDiff((i, b) => "OLED lamp " + (i + 1) + (b.icon ? " " + (HT.iconNames[b.icon] || "") : ""), A.oled.lamps, B.oled.lamps, []);
+  recDiff(() => "OLED", [A.oled.rec], [B.oled.rec], ["version"]);
+  recDiff((i) => "OLED page " + (i + 1), A.pages.pages.slice(0, Math.max(A.pages.rec.count, B.pages.rec.count)), B.pages.pages, []);
+  recDiff(() => "OLED pages", [A.pages.rec], [B.pages.rec], ["version"]);
+  recDiff(() => "ECU maps", [A.ecu.rec], [B.ecu.rec], ["cur", "version"]);
   A.pins.map.forEach((g, r) => { if (B.pins.map[r] !== g) out.push(HT.pins.roles[r].name + ": " + pinName(g) + " to " + pinName(B.pins.map[r])); });
   // everything else (Wi-Fi, OLED, buttons, ...): counted per part
-  const mine = new Set(["inputs", "outputs", "slots", "pins"]), other = {};
+  const mine = new Set(["inputs", "outputs", "slots", "pins", "buttons", "oled", "opages"]), other = {};
   const rest = L => new Set(L.filter(l => l.startsWith("n ") && !mine.has(l.split(" ")[1])));
   const ra = rest(boardLines), rb = rest(copyLines);
   for (const l of [...ra].filter(l => !rb.has(l)).concat([...rb].filter(l => !ra.has(l)))) { const ns = l.split(" ")[1]; other[ns] = (other[ns] || 0) + 1; }
@@ -239,8 +293,15 @@ const WORD = { type: "kind", contact: "active when", slot: "fills slot", preset:
   pullup: "pull-up", active_low: "pin when on", sig: "signal", cond: "when", input: "input", level: "level", hyst: "back by", dec: "decimals", src: "from",
   id: "CAN ID", start: "start byte", be: "byte order", sgn: "signed", act_press: "old button action", prm_press: "old button value", act_hold: "old hold action", prm_hold: "old hold value" };
 function show(k, v, r) {
+  if (Array.isArray(v)) { const a = v.slice(); while (a.length && (a[a.length - 1] === "" || a[a.length - 1] === 0)) a.pop(); return "[" + a.map(x => fmtPlain(x)).join(", ") + "]"; }
   if (k === "pin") return pinName(v);
+  if (k === "icon") return HT.iconNames[v] || String(v);
+  if (k === "action") return HT.actions[v] || String(v);
+  if (k === "target") return HT.targets[v] || String(v);
   if (k === "slot" || k === "input") return String(v + 1);
+  if (k === "type" && "label" in r) return PGNAMES[v] || String(v);
+  if (k === "op") return OPNAMES[v] || String(v);
+  if (k === "input" && "icon" in r) return v ? pinName(lampPin(v)) : "-";
   if (k === "type") return "kind" in r ? String(v) : "pullup" in r ? (["none", "button", "switch", "analog sensor"][v] || v) : (["none", "signal", "input", "button or page"][v] || v);
   if (k === "contact") return v ? "HIGH" : "LOW";
   if (k === "active_low") return v ? "LOW" : "HIGH";
@@ -338,7 +399,7 @@ function checkInput(C, i, n) {
   if (!(n.pin >= 0)) return "Pick a pin";
   if (!inputPinFits(n.type, n.pin)) return n.type === IN.ANALOG ? "An analog sensor needs an analog pin: GPIO 32-36, 39 or an ADS1115 channel" : "That pin cannot be an input";
   if (boardFound(n.pin) === false) return "The hub did not find that " + (isAds(n.pin) ? "ADS1115" : "expander") + " at its last start";
-  const u = pinUser(C, n.pin, i, -1, -1); if (u) return "That pin is already used by " + u;
+  const u = pinUser(C, n.pin, { input: i }); if (u) return "That pin is already used by " + u;
   if (!(n.slot >= 0 && n.slot < 16)) return "Pick a sensor slot";
   const mine = (C.ins.recs[i].type === IN.SWITCH || C.ins.recs[i].type === IN.ANALOG) && C.ins.recs[i].slot === n.slot;
   if (!mine && C.slots.recs[n.slot].name) return "Sensor slot " + (n.slot + 1) + " is in use (" + C.slots.recs[n.slot].name + ")";
@@ -400,7 +461,7 @@ async function editOutput(C, i) {
     grab();
     o.name = cleanName(o.name, 15);
     const err = !o.name ? "Give the output a name" : !(o.pin >= 0) ? "Pick a pin" : !outputPinFits(o.pin) ? "That pin cannot drive an output (GPIO 34-39 are input only)"
-      : boardFound(o.pin) === false ? "The hub did not find that expander at its last start" : pinUser(C, o.pin, -1, i, -1) ? "That pin is already used by " + pinUser(C, o.pin, -1, i, -1)
+      : boardFound(o.pin) === false ? "The hub did not find that expander at its last start" : pinUser(C, o.pin, { output: i }) ? "That pin is already used by " + pinUser(C, o.pin, { output: i })
       : o.type === OUT.SIGNAL && o.cond && !isFinite(o.level) ? "Give the level"
       : o.type === OUT.INPUT && !(C.ins.recs[o.input] && C.ins.recs[o.input].type !== IN.NONE) ? "Pick an input that is set up" : "";
     if (err) { toast(err, true); continue; }
@@ -429,7 +490,7 @@ function renderPins(el, C) {
     C.pins.map = nm; C.pinsDirty = true; hubWrite(C, P.roles[k].name + " moves to " + pinName(g) + ".");
   });
   $("pinsDef").onclick = async () => {
-    const def = P.roles.map(r => r.def), clash = def.map((g, k) => { const u = pinUser(Object.assign({}, C, { pins: { map: [] } }), g, -1, -1, -1); return u ? P.roles[k].name + " (GPIO " + g + ") is used by " + u : ""; }).filter(Boolean);
+    const def = P.roles.map(r => r.def), clash = def.map((g, k) => { const u = pinUser(Object.assign({}, C, { pins: { map: [] } }), g); return u ? P.roles[k].name + " (GPIO " + g + ") is used by " + u : ""; }).filter(Boolean);
     if (clash.length) { await modal("Defaults do not fit", `<p>Move these first:</p><div class="diff">${clash.map(c => `<div class="del">${esc(c)}</div>`).join("")}</div>`, "OK"); return; }
     if (!await modal("Every function back on its default pin?", "<p>Saved in the copy. The hub uses them after Push.</p>", "Reset", "Cancel")) return;
     C.pins.map = def; C.pinsDirty = true; hubWrite(C, "Pins back to defaults.");
@@ -501,6 +562,280 @@ async function editSlot(C, k) {
   }
 }
 
+// ---- Buttons (hub_buttons.h): digital buttons and resistor ladders, each running one action on a screen ----
+function actionText(b, C) {
+  const a = HT.actions[b.action] || "?", B = HT.ba;
+  if (b.action === B.goto || b.action === B.race) return a + " " + b.param;
+  if (b.action === B.color) return a + ": " + (b.param === HT.colorCycle ? "next scheme" : HT.colors[b.param] || b.param);
+  if (b.action === B.out) { const o = C.outs.recs[b.param - 1]; return a + " " + b.param + (o && o.name ? " (" + o.name + ")" : ""); }
+  return a;
+}
+function renderButtons(el, C, on) {
+  const L = HUB.btnLive && HUB.btnLive.buttons;
+  const rows = C.btns.recs.map((b, i) => {
+    if (!b.kind) return "";
+    const how = b.kind === HB.LADDER ? "Ladder, " + b.mv + " mV" : "Active when " + (b.active_high ? "HIGH" : "LOW");
+    const lv = L && L[i] && L[i].kind === b.kind && L[i].pin === b.pin ? (L[i].down ? "<span class='pill ok'>pressed</span>" : b.kind === HB.LADDER ? "<span class='sub'>" + L[i].now + " mV</span>" : "<span class='pill'>up</span>") : "";
+    return `<tr><td>${i + 1}</td><td>${esc(b.name)}</td><td>${esc(pinName(b.pin))}<div class="sub">${esc(how)}</div></td><td>${esc(actionText(b, C))}</td><td>${esc(HT.targets[b.target] || "")}</td><td>${lv}</td>` +
+      `<td class="r"><button class="small" data-ebtn="${i}">Edit</button><button class="small" data-xbtn="${i}">Remove</button></td></tr>`;
+  }).join("");
+  const free = C.btns.recs.findIndex(b => !b.kind), E = C.ecu.rec;
+  el.innerHTML = `<p class="note">Buttons wired to the hub (up to ${HT.button.count}). One button on a pin, or a ladder: several buttons on one analog pin, each through its own resistor (steering wheel buttons). Each runs one action on the screen you pick.</p>` +
+    `<table class="hubt"><thead><tr><th>#</th><th>Name</th><th>Pin</th><th>Does</th><th>On</th><th>${on ? "Now" : ""}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="empty">No buttons yet.</td></tr>`}</tbody></table>` +
+    `<div class="row"><button id="addBtn" class="primary" ${free < 0 ? "disabled" : ""}>Add button</button></div>` +
+    `<h2 class="gap">ECU maps</h2><p class="note">For the "ECU map (next)" action: each press moves to the next map. The hub sends CAN ID 0x${E.id.toString(16).toUpperCase()} (byte 0 = map, byte 1 = how many) for a rusEFI Lua script.</p>` +
+    `<div class="row"><span>${E.count} map${E.count === 1 ? "" : "s"}: ${E.names.slice(0, E.count).map((n, k) => esc(n || "Map " + (k + 1))).join(", ")}</span><button class="small" id="ecuEdit">Edit</button></div>`;
+  $("addBtn").onclick = () => editButton(C, free);
+  $("ecuEdit").onclick = () => editEcu(C);
+  el.querySelectorAll("[data-ebtn]").forEach(x => x.onclick = () => editButton(C, +x.dataset.ebtn));
+  el.querySelectorAll("[data-xbtn]").forEach(x => x.onclick = async () => {
+    const i = +x.dataset.xbtn;
+    if (!await modal("Remove button " + (i + 1) + "?", `<p>${esc(C.btns.recs[i].name)} on ${esc(pinName(C.btns.recs[i].pin))}.</p>`, "Remove", "Cancel")) return;
+    C.btns.recs[i] = { kind: 0, pin: 0, active_high: 0, action: 0, param: 0, target: 0, mv: 0, name: "" }; C.btnsDirty = true;
+    hubWrite(C, "Button " + (i + 1) + " removed.");
+  });
+}
+const btnPinFits = (kind, p) => kind === HB.DIGITAL ? isMcp(p) || (!isAds(p) && !!(gpioCaps(p) & CAP.IN)) : kind === HB.LADDER ? isAds(p) || (!isMcp(p) && !!(gpioCaps(p) & CAP.ADC)) : false;
+async function editButton(C, i) {
+  const b = Object.assign({}, C.btns.recs[i]);
+  if (!b.kind) Object.assign(b, { kind: HB.DIGITAL, pin: -1, active_high: 0, action: 1, param: 1, target: 0, mv: 0, name: "" });
+  const B = HT.ba, hubOn = () => { const h = hubBoard(); return h && ONLINE[h.key]; };
+  for (;;) {
+    const param = () => b.action === B.goto || b.action === B.race ? `<label>Page (1-8) <input id="fParam" value="${b.param}"></label>`
+      : b.action === B.color ? `<label>Scheme <select id="fParam">${HT.colors.map((c, k) => `<option value="${k}" ${k === b.param ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="${HT.colorCycle}" ${b.param === HT.colorCycle ? "selected" : ""}>Next scheme each press</option></select></label>`
+      : b.action === B.out ? `<label>Output <select id="fParam">${C.outs.recs.map((o, k) => `<option value="${k + 1}" ${k + 1 === b.param ? "selected" : ""}>Output ${k + 1}${o.type ? " " + esc(o.name) : " (not set up)"}</option>`).join("")}</select></label>` : "";
+    const form = () => `<div class="form">` +
+      `<label>Name <input id="fName" maxlength="15" value="${esc(b.name)}"></label>` +
+      `<label>Kind <select id="fKind"><option value="1" ${b.kind === 1 ? "selected" : ""}>One button on a pin</option><option value="2" ${b.kind === 2 ? "selected" : ""}>Ladder: one of several buttons on an analog pin</option></select></label>` +
+      `<label>Pin <select id="fPin"><option value="-1">pick a pin</option>${pinOptions(C, p => btnPinFits(b.kind, p), b.pin, { button: i, ladder: b.kind === HB.LADDER })}</select></label>` +
+      (b.kind === HB.DIGITAL ? `<label>Pressed when <select id="fHigh"><option value="0" ${!b.active_high ? "selected" : ""}>LOW: a button to ground, or 12 V through an optocoupler</option><option value="1" ${b.active_high ? "selected" : ""}>HIGH</option></select></label>`
+        : `<div class="two"><label>Voltage when pressed (mV) <input id="fMv" value="${b.mv || ""}"></label><label>&nbsp;<button id="fLearn" ${hubOn() ? "" : "disabled title='Needs the hub on'"}>Learn: hold the button, click</button></label></div>`) +
+      `<label>Does <select id="fAct">${HT.actions.map((a, k) => k ? `<option value="${k}" ${k === b.action ? "selected" : ""}>${esc(a)}</option>` : "").join("")}</select></label>` + param() +
+      `<label>On <select id="fTarget">${HT.targets.map((t, k) => `<option value="${k}" ${k === b.target ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>`;
+    const p = modal((C.btns.recs[i].kind ? "Button " : "New button ") + (i + 1), form(), "Save in the copy", "Cancel");
+    const grab = () => {
+      b.name = val("fName"); b.kind = +val("fKind"); b.pin = +val("fPin"); b.action = +val("fAct"); b.target = +val("fTarget");
+      if ($("fHigh")) b.active_high = +val("fHigh");
+      if ($("fMv")) b.mv = parseInt(val("fMv"), 10) || 0;
+      if ($("fParam")) b.param = parseInt(val("fParam"), 10) || 0;
+    };
+    const hook = () => {
+      ["fKind", "fAct"].forEach(id => $(id).onchange = () => { const oldAct = b.action; grab(); if (b.action !== oldAct) b.param = b.action === B.color ? 0 : 1; if (!btnPinFits(b.kind, b.pin)) b.pin = -1; $("mBody").innerHTML = form(); hook(); });
+      if ($("fLearn")) $("fLearn").onclick = async e => {
+        e.preventDefault(); grab(); if (!(b.pin >= 0)) { toast("Pick the pin first", true); return; }
+        try { const r = await call("http", { ip: hubBoard().ip, path: "/buttons/read?pin=" + b.pin, timeout: 5 }); if (r.status !== 200) throw new Error(r.text); $("fMv").value = parseInt(r.text, 10); }
+        catch (x) { toast("Learn: " + x.message, true); }
+      };
+    };
+    hook();
+    if (!await p) return;
+    grab();
+    b.name = cleanName(b.name, 15);
+    let err = !b.name ? "Give the button a name" : !(b.pin >= 0) ? "Pick a pin"
+      : !btnPinFits(b.kind, b.pin) ? (b.kind === HB.LADDER ? "A button ladder needs an analog pin: GPIO 32-36, 39 or an ADS1115 channel" : "That pin cannot read a button")
+      : boardFound(b.pin) === false ? "The hub did not find that " + (isAds(b.pin) ? "ADS1115" : "expander") + " at its last start"
+      : pinUser(C, b.pin, { button: i, ladder: b.kind === HB.LADDER }) ? "That pin is already used by " + pinUser(C, b.pin, { button: i, ladder: b.kind === HB.LADDER }) : "";
+    if (!err && b.kind === HB.LADDER) {
+      if (!(b.mv >= 1 && b.mv <= 3300)) err = "Learn the button's voltage first (hold it and click Learn), or type it in mV (1 to 3300)";
+      else { const c = C.btns.recs.findIndex((x, k) => k !== i && x.kind === HB.LADDER && x.pin === b.pin && Math.abs(x.mv - b.mv) < HT.ladderGap);
+        if (c >= 0) err = "Too close to button " + (c + 1) + " (" + C.btns.recs[c].name + ", " + C.btns.recs[c].mv + " mV): the two must differ by " + HT.ladderGap + " mV or more. Use another resistor."; }
+    }
+    if (!err && (b.action === B.goto || b.action === B.race) && !(b.param >= 1 && b.param <= 8)) err = "Page must be 1 to 8";
+    if (!err && b.action === B.out && !(b.param >= 1 && b.param <= 16)) err = "Output number must be 1 to 16";
+    if (err) { toast(err, true); continue; }
+    if (b.kind !== HB.LADDER) b.mv = 0; else b.active_high = 0;
+    if (![B.goto, B.race, B.color, B.out].includes(b.action)) b.param = 0;
+    C.btns.recs[i] = b; C.btnsDirty = true;
+    return hubWrite(C, "Button " + (i + 1) + " saved.");
+  }
+}
+async function editEcu(C) {
+  const e = Object.assign({}, C.ecu.rec, { names: C.ecu.rec.names.slice() });
+  for (;;) {
+    const p = modal("ECU maps", `<div class="form"><div class="two"><label>CAN ID (hex) <input id="fId" value="0x${e.id.toString(16).toUpperCase()}"></label>` +
+      `<label>How many maps <select id="fCount">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === e.count ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>` +
+      e.names.map((n, k) => `<label>Map ${k + 1} name <input id="fN${k}" maxlength="12" value="${esc(n)}"></label>`).join("") + `</div>`, "Save in the copy", "Cancel");
+    if (!await p) return;
+    e.id = parseInt(val("fId").trim(), /^0x/i.test(val("fId").trim()) ? 16 : 10); e.count = +val("fCount");
+    e.names = e.names.map((_, k) => cleanName(val("fN" + k), 12));
+    if (!(e.id >= 1 && e.id <= 0x7FF)) { toast("CAN id must be 0x001 to 0x7FF", true); continue; }
+    C.ecu.rec = e; C.ecuDirty = true;
+    return hubWrite(C, "ECU maps saved.");
+  }
+}
+
+// ---- OLED (oled_panel.h, oled_pages.h): 8 warning lamps and up to 6 pages on the hub's little screen ----
+const OPNAMES = ["is on", "is above", "is below", "a wire to the hub"];
+const PGNAMES = ["Warning lamps", "One big number", "Up to 4 values", "G-meter", "Clock"];
+function iconSvg(n, size, lit) {
+  const h = HT.icons[n]; if (!h) return `<svg width="${size}" height="${size}"></svg>`;
+  const b = unhex(h); let r = "";
+  for (let pg = 0; pg < 4; pg++) for (let c = 0; c < 32; c++) { const v = b[pg * 32 + c]; for (let bit = 0; bit < 8; bit++) if (v >> bit & 1) r += `M${c} ${pg * 8 + bit}h1v1h-1z`; }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" style="background:#000"><path d="${r}" fill="${lit || "#9ad"}"/></svg>`;
+}
+const lampInputs = () => HT.pins.gpios.filter(g => g.caps & CAP.IN).map(g => HT.oled.inGpio + g.g).concat(Array.from({ length: 32 }, (_, k) => HT.oled.inMcp + k));
+function lampWhen(l, C) {
+  if (l.op === OP.INPUT) return pinName(lampPin(l.input)) + " reads " + (l.input_low ? "LOW" : "HIGH");
+  const s = isSlot(l.sig) ? C.slots.recs[l.sig - HT.c1].name || sigName(l.sig) : sigName(l.sig);
+  return s + " " + OPNAMES[l.op] + (l.op ? " " + fmt(l.level) + (l.has_danger ? ", danger " + fmt(l.danger) : "") : "");
+}
+function renderOled(el, C, on) {
+  const O = C.oled, P = C.pages, st = HUB.oledLive;
+  const lamps = O.lamps.map((l, i) => {
+    const lit = st && st.lamps && st.lamps[i] && st.lamps[i].icon === l.icon ? st.lamps[i].state : 0;
+    return `<div class="lamp${l.icon ? "" : " off"}" data-elamp="${i}" title="Click to change">${l.icon ? iconSvg(l.icon, 48, lit === 2 ? "#ff5a5a" : lit === 1 ? "#ffb020" : "") : "<span>empty</span>"}` +
+      `<div><b>${l.icon ? esc(HT.iconNames[l.icon] || "Icon " + l.icon) : "Lamp " + (i + 1)}</b><div class="sub">${l.icon ? esc(lampWhen(l, C)) : "click to set up"}</div></div></div>`;
+  }).join("");
+  const pages = P.pages.slice(0, P.rec.count).map((g, i) => {
+    const items = g.type === 1 || g.type === 2 ? g.sig.slice(0, g.type === 1 ? 1 : g.count).map((s, k) => (g.label[k] || sigName(s))).join(", ") : "";
+    return `<tr><td>${i + 1}</td><td>${PGNAMES[g.type] || "?"}</td><td class="sub">${esc(items)}</td>` +
+      `<td class="r"><button class="small" data-epg="${i}">Edit</button><button class="small" data-mpg="${i}" data-d="-1" ${i ? "" : "disabled"}>Up</button><button class="small" data-mpg="${i}" data-d="1" ${i < P.rec.count - 1 ? "" : "disabled"}>Down</button><button class="small" data-xpg="${i}" ${P.rec.count > 1 ? "" : "disabled"}>Remove</button></td></tr>`;
+  }).join("");
+  el.innerHTML = `<p class="note">The hub's 0.96" OLED: 8 warning lamps (amber = warning, red = danger, ${on ? "lit here as on the hub now" : "shown unlit"}) and up to 6 pages, changed by the "OLED next page" button action or a timer.</p>` +
+    `<div class="lamps">${lamps}</div>` +
+    `<div class="row"><label>Layout <select id="oLayout"><option value="0" ${!O.rec.layout ? "selected" : ""}>Fixed: each lamp in its own spot</option><option value="1" ${O.rec.layout ? "selected" : ""}>Compact: lit lamps packed together</option></select></label><button id="oDef" class="small">Lamps back to defaults</button></div>` +
+    `<h2 class="gap">Pages</h2><table class="hubt"><thead><tr><th>#</th><th>Page</th><th>Shows</th><th></th></tr></thead><tbody>${pages}</tbody></table>` +
+    `<div class="row"><button id="pgAdd" class="primary" ${P.rec.count < HT.opage.count ? "" : "disabled"}>Add page</button>` +
+    `<label>Next page every <input id="pgCycle" class="num" value="${P.rec.cycle_s}"> s (0 = only the button)</label>` +
+    `<label class="chk"><input type="checkbox" id="pgTake" ${P.rec.takeover ? "checked" : ""}> A lit lamp takes the screen over</label><button id="pgOpts" class="small">Save</button><button id="pgDef" class="small">Pages back to defaults</button></div>`;
+  el.querySelectorAll("[data-elamp]").forEach(x => x.onclick = () => editLamp(C, +x.dataset.elamp));
+  $("oLayout").onchange = () => { O.rec.layout = +$("oLayout").value; C.oledDirty = true; hubWrite(C, "OLED layout saved."); };
+  $("oDef").onclick = async () => { if (!await modal("Lamps back to the defaults?", "<p>Check engine, battery, oil pressure, coolant, seatbelt (GPIO 2), fuel, rev limiter, fan.</p>", "Reset", "Cancel")) return; const d = unhex(HT.oled.defaults); O.bytes = d; O.rec = recGet(HT.oled, d, 0); O.lamps = Array.from({ length: HT.lamp.count }, (_, k) => recGet(HT.lamp, d.subarray(HT.oled.lamps), k)); C.oledDirty = true; hubWrite(C, "OLED lamps back to defaults."); };
+  $("pgDef").onclick = async () => { if (!await modal("Pages back to the defaults?", "<p>Lamps, boost, four engine values, G-meter, clock.</p>", "Reset", "Cancel")) return; const d = unhex(HT.opages.defaults); P.bytes = d; P.rec = recGet(HT.opages, d, 0); P.pages = Array.from({ length: HT.opage.count }, (_, k) => recGet(HT.opage, d.subarray(HT.opages.pages), k)); C.pagesDirty = true; hubWrite(C, "OLED pages back to defaults."); };
+  $("pgOpts").onclick = () => { const c = parseInt($("pgCycle").value, 10) || 0; P.rec.cycle_s = Math.max(0, Math.min(60, c)); P.rec.takeover = $("pgTake").checked ? 1 : 0; C.pagesDirty = true; hubWrite(C, "OLED page options saved."); };
+  $("pgAdd").onclick = () => { const k = P.rec.count; P.pages[k] = { type: 1, count: 1, sig: [1, 0, 0, 0], dec: [0, 0, 0, 0], label: ["RPM", "", "", ""] }; P.rec.count++; C.pagesDirty = true; hubWrite(C, "Page " + (k + 1) + " added.").then(() => editPage(hubLoad(), k)); };
+  el.querySelectorAll("[data-epg]").forEach(x => x.onclick = () => editPage(C, +x.dataset.epg));
+  el.querySelectorAll("[data-mpg]").forEach(x => x.onclick = () => { const i = +x.dataset.mpg, j = i + +x.dataset.d; [P.pages[i], P.pages[j]] = [P.pages[j], P.pages[i]]; C.pagesDirty = true; hubWrite(C, "Page moved."); });
+  el.querySelectorAll("[data-xpg]").forEach(x => x.onclick = async () => {
+    const i = +x.dataset.xpg; if (!await modal("Remove page " + (i + 1) + "?", "", "Remove", "Cancel")) return;
+    P.pages.splice(i, 1); P.pages.push({ type: 0, count: 0, sig: [0, 0, 0, 0], dec: [0, 0, 0, 0], label: ["", "", "", ""] }); P.rec.count--; C.pagesDirty = true; hubWrite(C, "Page removed.");
+  });
+}
+const sigOptions = (C, cur, none) => (none ? `<option value="0">-</option>` : "") + Object.keys(HT.signals).map(Number).concat(Array.from({ length: 16 }, (_, k) => HT.c1 + k).filter(s => C.slots.recs[s - HT.c1].name))
+  .map(s => `<option value="${s}" ${s === cur ? "selected" : ""}>${esc(isSlot(s) ? C.slots.recs[s - HT.c1].name : HT.signals[s])}</option>`).join("");
+async function editLamp(C, i) {
+  const l = Object.assign({}, C.oled.lamps[i]);
+  if (!l.icon) Object.assign(l, { icon: 1, sig: 14, op: OP.ON, blink: 0, level: 0, danger: 0, has_danger: 0, input: HT.oled.inGpio + 2, input_low: 1 });
+  for (;;) {
+    const form = () => `<div class="form"><div class="iconpick">${iconSvg(l.icon, 64)}<label>Icon <select id="fIcon">${HT.iconNames.map((n, k) => k ? `<option value="${k}" ${k === l.icon ? "selected" : ""}>${k}. ${esc(n)}</option>` : "").join("")}</select></label></div>` +
+      `<label>Lit when <select id="fOp">${OPNAMES.map((n, k) => `<option value="${k}" ${k === l.op ? "selected" : ""}>${k === 3 ? "a wire to the hub is switched" : "a signal " + n}</option>`).join("")}</select></label>` +
+      (l.op === OP.INPUT ? `<label>Wire on <select id="fIn">${lampInputs().map(n => { const pin = lampPin(n), u = pinUser(C, pin, { lamp: i }); return `<option value="${n}" ${n === l.input ? "selected" : ""} ${u ? "disabled" : ""}>${esc(pinName(pin))}${u ? " - used by " + esc(u) : ""}</option>`; }).join("")}</select></label>` +
+          `<label>Lit when it reads <select id="fLow"><option value="1" ${l.input_low ? "selected" : ""}>LOW (a switch to ground)</option><option value="0" ${!l.input_low ? "selected" : ""}>HIGH</option></select></label>` +
+          `<label class="chk"><input type="checkbox" id="fHas" ${l.has_danger ? "checked" : ""}> Lit means danger (red, flashing)</label>`
+        : `<label>Signal <select id="fSig">${sigOptions(C, l.sig)}</select></label>` +
+          (l.op === OP.ON ? `<label class="chk"><input type="checkbox" id="fHas" ${l.has_danger ? "checked" : ""}> Lit means danger (red, flashing)</label>`
+            : `<div class="two"><label>Warning at <input id="fLevel" value="${fmt(l.level)}"></label><label>Danger at (blank = none) <input id="fDanger" value="${l.has_danger ? fmt(l.danger) : ""}"></label></div>`)) +
+      `<label class="chk"><input type="checkbox" id="fBlink" ${l.blink ? "checked" : ""}> A warning flashes too</label></div>`;
+    const p = modal("OLED lamp " + (i + 1), form(), "Save in the copy", "Cancel");
+    const grab = () => {
+      l.icon = +val("fIcon"); l.op = +val("fOp"); l.blink = $("fBlink").checked ? 1 : 0;
+      if ($("fIn")) { l.input = +val("fIn"); l.input_low = +val("fLow"); }
+      if ($("fSig")) l.sig = +val("fSig");
+      if ($("fHas")) l.has_danger = $("fHas").checked ? 1 : 0;
+      if ($("fLevel")) { l.level = num("fLevel"); const d = val("fDanger").trim(); l.has_danger = d ? 1 : 0; l.danger = d ? parseFloat(d) : 0; }
+    };
+    const hook = () => ["fIcon", "fOp"].forEach(id => $(id).onchange = () => { grab(); $("mBody").innerHTML = form(); hook(); });
+    hook();
+    const r = await p;
+    if (!r) return;
+    grab();
+    const err = l.op !== OP.INPUT && l.op !== OP.ON && !isFinite(l.level) ? "Give the warning level"
+      : l.has_danger && l.op !== OP.INPUT && l.op !== OP.ON && !isFinite(l.danger) ? "The danger level is not a number"
+      : l.op === OP.INPUT && pinUser(C, lampPin(l.input), { lamp: i }) ? "That pin is already used by " + pinUser(C, lampPin(l.input), { lamp: i }) : "";
+    if (err) { toast(err, true); continue; }
+    if (l.op === OP.INPUT) l.sig = 0; else l.input = 0;
+    if (l.op === OP.ON || l.op === OP.INPUT) { l.level = 0; l.danger = 0; }
+    C.oled.lamps[i] = l; C.oledDirty = true;
+    return hubWrite(C, "OLED lamp " + (i + 1) + " saved.");
+  }
+}
+async function editPage(C, i) {
+  const g = JSON.parse(JSON.stringify(C.pages.pages[i]));
+  for (;;) {
+    const form = () => { const n = g.type === 1 ? 1 : g.type === 2 ? Math.max(1, Math.min(4, g.count)) : 0; return `<div class="form"><label>Page <select id="fType">${PGNAMES.map((t, k) => `<option value="${k}" ${k === g.type ? "selected" : ""}>${t}</option>`).join("")}</select></label>` +
+      (g.type === 2 ? `<label>How many values <select id="fCount">${[1, 2, 3, 4].map(k => `<option ${k === n ? "selected" : ""}>${k}</option>`).join("")}</select></label>` : "") +
+      Array.from({ length: g.type === 1 ? 1 : g.type === 2 ? n : 0 }, (_, k) => `<div class="three"><label>Signal <select id="fS${k}">${sigOptions(C, g.sig[k])}</select></label>` +
+        `<label>Label (9 letters) <input id="fL${k}" maxlength="9" value="${esc(g.label[k])}"></label><label>Decimals <select id="fD${k}">${[0, 1, 2].map(d => `<option ${d === g.dec[k] ? "selected" : ""}>${d}</option>`).join("")}</select></label></div>`).join("") + `</div>`; };
+    const p = modal("OLED page " + (i + 1), form(), "Save in the copy", "Cancel");
+    const grab = () => {
+      g.type = +val("fType"); if ($("fCount")) g.count = +val("fCount"); else g.count = g.type === 1 ? 1 : g.type === 2 ? Math.max(1, g.count) : 0;
+      for (let k = 0; k < 4; k++) if ($("fS" + k)) { g.sig[k] = +val("fS" + k); g.label[k] = cleanName(val("fL" + k), 9); g.dec[k] = +val("fD" + k); }
+    };
+    const hook = () => ["fType", "fCount"].forEach(id => $(id) && ($(id).onchange = () => { grab(); $("mBody").innerHTML = form(); hook(); }));
+    hook();
+    if (!await p) return;
+    grab();
+    if (g.type === 2) g.count = Math.max(1, Math.min(4, g.count)); else g.count = g.type === 1 ? 1 : 0;
+    C.pages.pages[i] = g; C.pagesDirty = true;
+    return hubWrite(C, "OLED page " + (i + 1) + " saved.");
+  }
+}
+
+// ---- Stock gauges (aircore boards): their settings live on the gauge board, so this page needs the hub on ----
+const ACOP = { live: 1, sweep: 2, target: 3, angle: 4, pwm: 5, decay: 6, strength: 7, slew: 8, range: 9, mark: 10, markHere: 11, unmark: 12, clear: 13, defaults: 14, zero: 15, span: 16, smooth: 17 };
+const ACMODES = ["Live", "Sweep", "Target", "Angle"], PWMS = [100, 200, 250, 500, 1000, 2000, 2500, 4000, 5000, 8000, 10000, 12500, 15000, 16000, 20000, 25000, 30000, 32000, 40000];
+async function acCmd(mac, g, op, a, b) {
+  const h = hubBoard(), q = new URLSearchParams({ mac, g, op, a: a ?? 0, b: b ?? 0 });
+  try { const r = await call("http", { ip: h.ip, path: "/aircore/cmd?" + q, timeout: 4 }); if (r.status !== 200) throw new Error(r.text); toast("Sent to the gauge board"); }
+  catch (x) { toast("Gauge board: " + x.message, true); }
+}
+function renderAircore(el, C, on) {
+  const A = HUB.ac;
+  if (!on) { el.innerHTML = `<p class="empty">Stock gauge settings live on the gauge board itself, so this page needs the hub on (it passes the commands on). Turn the hub on.</p>`; return; }
+  if (!A) { el.innerHTML = `<p class="note">Asking the hub for its gauge boards...</p>`; return; }
+  const gs = A.gauges || [], keys = gs.map(g => g.mac + "/" + g.g).join("|");
+  if (!gs.length) { el.innerHTML = `<p class="empty">No gauge board heard. It needs aircore build 13 or later, powered, on the hub's WiFi channel.</p>`; el.dataset.keys = ""; return; }
+  if (el.dataset.keys !== keys || !el.querySelector(".acg")) {
+    el.dataset.keys = keys;
+    const macs = [...new Set(gs.map(g => g.mac))];
+    el.innerHTML = `<p class="note">Each stock gauge (tach, speedo) on an aircore gauge board. Commands go through the hub to the board and apply at once. Firmware updates: Boards tab.</p>` +
+      macs.map(m => { const b = gs.find(g => g.mac === m), id = m.replace(/:/g, "");
+        return `<div class="card acb"><h2>Gauge board ${esc(m)} <span class="sub">build ${b.build}, channel ${b.ch}</span></h2><p class="sub" id="bs${id}"></p>` +
+          `<div class="row"><label>PWM <select id="pw${id}">${PWMS.map(v => `<option value="${v}" ${v === b.pwm ? "selected" : ""}>${v >= 1000 ? v / 1000 + " kHz" : v + " Hz"}</option>`).join("")}${PWMS.includes(b.pwm) ? "" : `<option value="${b.pwm}" selected>${b.pwm} Hz</option>`}</select></label><button class="small" data-ac="pwm" data-m="${m}" data-id="${id}">Set</button>` +
+          `<label>Coil drive <select id="dc${id}"><option value="1" ${b.slow ? "selected" : ""}>Slow decay (stronger)</option><option value="0" ${b.slow ? "" : "selected"}>Fast decay</option></select></label><button class="small" data-ac="decay" data-m="${m}" data-id="${id}">Set</button></div>` +
+          gs.filter(g => g.mac === m).map(g => { const k = id + "_" + g.g, u = g.name === "tach" ? "RPM" : "mph";
+            return `<div class="acg" data-k="${k}"><h3>${g.name === "tach" ? "Tach" : g.name === "speedo" ? "Speedo" : "Gauge " + (g.g + 1)}</h3>` +
+              `<div class="row"><span>Showing <b id="v${k}"></b></span><span>Needle <b id="n${k}"></b></span><span>Mode <b id="m${k}"></b></span></div>` +
+              `<div class="row"><button class="small" data-op="live" data-k="${k}">Live</button><button class="small" data-op="sweep" data-k="${k}">Sweep</button><input id="sw${k}" class="num" value="${g.sweepS}"> s` +
+              `<span class="sep"></span>Target <input id="tv${k}" class="num" value="${g.min}"> ${u} <button class="small" data-op="target" data-k="${k}">Go</button></div>` +
+              `<div class="row">Coil angle <input id="av${k}" class="num" value="${g.needle}"><button class="small" data-op="angle" data-k="${k}">Hold</button><button class="small" data-op="angm" data-k="${k}">-0.5</button><button class="small" data-op="angp" data-k="${k}">+0.5</button>` +
+              `<span class="sep"></span>Dial number <input id="mk${k}" class="num"><button class="small" data-op="markHere" data-k="${k}">Save as mark</button></div>` +
+              `<div id="pt${k}"></div>` +
+              `<div class="row">Strength <input id="st${k}" class="num" value="${g.strength}"><button class="small" data-op="strength" data-k="${k}">Set</button>` +
+              `Needle speed <input id="sl${k}" class="num" value="${g.slew}"> deg/s<button class="small" data-op="slew" data-k="${k}">Set</button>` +
+              `Smoothing <input id="sm${k}" class="num" value="${g.smooth || 0}"> ms<button class="small" data-op="smooth" data-k="${k}">Set</button></div>` +
+              `<div class="row">Dial range <input id="mn${k}" class="num" value="${g.min}"> to <input id="mx${k}" class="num" value="${g.max}"> ${u}<button class="small" data-op="range" data-k="${k}">Set</button>` +
+              `<button class="small" data-op="clear" data-k="${k}">Clear marks</button><button class="small" data-op="defaults" data-k="${k}">Factory settings</button></div></div>`; }).join("") + `</div>`; }).join("");
+    el.onclick = async e => {
+      const t = e.target, d = t.dataset || {};
+      if (d.ac) { const op = d.ac === "pwm" ? ACOP.pwm : ACOP.decay, v = $((d.ac === "pwm" ? "pw" : "dc") + d.id).value; return acCmd(d.m, 0, op, v); }
+      if (!d.op) return;
+      const g = gs.find(x => x.mac.replace(/:/g, "") + "_" + x.g === d.k); if (!g) return;
+      const v = id => $(id + d.k).value, k = d.k;
+      if (d.op === "live") return acCmd(g.mac, g.g, ACOP.live);
+      if (d.op === "sweep") return acCmd(g.mac, g.g, ACOP.sweep, v("sw"));
+      if (d.op === "target") return acCmd(g.mac, g.g, ACOP.target, v("tv"));
+      if (d.op === "angle") return acCmd(g.mac, g.g, ACOP.angle, v("av"));
+      if (d.op === "angm" || d.op === "angp") { const x = $("av" + k); x.value = +x.value + (d.op === "angp" ? 0.5 : -0.5); return acCmd(g.mac, g.g, ACOP.angle, x.value); }
+      if (d.op === "markHere") return acCmd(g.mac, g.g, ACOP.markHere, v("mk"));
+      if (d.op === "unmark") return acCmd(g.mac, g.g, ACOP.unmark, d.v);
+      if (d.op === "strength" || d.op === "slew" || d.op === "smooth") return acCmd(g.mac, g.g, ACOP[d.op], v(d.op === "strength" ? "st" : d.op === "slew" ? "sl" : "sm"));
+      if (d.op === "range") return acCmd(g.mac, g.g, ACOP.range, v("mn"), v("mx"));
+      if (d.op === "clear" && await modal("Remove every mark?", "", "Remove", "Cancel")) return acCmd(g.mac, g.g, ACOP.clear);
+      if (d.op === "defaults" && await modal("Factory settings for this gauge?", "<p>Marks too.</p>", "Reset", "Cancel")) return acCmd(g.mac, g.g, ACOP.defaults);
+    };
+  }
+  for (const g of gs) {   // live numbers only: the inputs keep what you typed
+    const k = g.mac.replace(/:/g, "") + "_" + g.g, u = g.name === "tach" ? " RPM" : " mph";
+    const set = (id, t) => { const x = $(id + k); if (x && x.textContent !== t) x.textContent = t; };
+    set("v", Math.round(g.shown) + u + (g.mode === 0 && !g.has ? " (no data)" : "")); set("n", g.needle.toFixed(1) + "\u00b0"); set("m", ACMODES[g.mode] || "?");
+    const pts = g.pts.length ? `<table class="hubt"><tr><th>Mark</th><th>Coil angle</th><th></th></tr>${g.pts.map(p => `<tr><td>${p[0]}</td><td>${p[1]}\u00b0</td><td class="r"><button class="small" data-op="unmark" data-k="${k}" data-v="${p[0]}">Remove</button></td></tr>`).join("")}</table>` +
+      (g.pts.length < 2 ? `<p class="sub">One more mark and they replace zero / span.</p>` : "") : `<p class="sub">No marks yet: zero ${g.zero}\u00b0, span ${g.span}\u00b0 in use.</p>`;
+    const t = $("pt" + k); if (t && t.dataset.h !== pts) { t.innerHTML = pts; t.dataset.h = pts; }
+    const bs = $("bs" + g.mac.replace(/:/g, "")); if (bs) bs.textContent = "Up " + Math.floor(g.up / 60) + " min" + (g.age > 4000 ? ", not heard for " + Math.round(g.age / 1000) + " s" : "");
+  }
+}
+
 // ---- live values from the hub while the tab is open ----
 async function hubPoll() {
   if (!$("tab-hub").classList.contains("on")) return;
@@ -510,8 +845,12 @@ async function hubPoll() {
   try {
     if (HUB.sub === "inputs" || HUB.sub === "outputs") HUB.live = await get("/inputs.json");
     if (HUB.sub === "sensors") { HUB.custom = await get("/custom.json"); HUB.sensors = await get("/sensors.json"); }
+    if (HUB.sub === "buttons") HUB.btnLive = await get("/buttons.json");
+    if (HUB.sub === "oled") HUB.oledLive = await get("/oled.json");
+    if (HUB.sub === "aircore") HUB.ac = await get("/aircore.json");
   } catch (x) { }
-  if (HUB.sub !== "pins") hubRender();
+  if (HUB.sub === "aircore") { if (HUB.lines) renderAircore($("hubBody"), null, true); }
+  else if (HUB.sub !== "pins") hubRender();
 }
 setInterval(hubPoll, 2000);
 document.querySelector('#rail button[data-tab="hub"]').addEventListener("click", () => { hubOpen(false); hubPoll(); });

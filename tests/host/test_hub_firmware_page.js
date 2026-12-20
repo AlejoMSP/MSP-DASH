@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 AlejoMSP
 // Hub Firmware page (/firmware): the gauge board row (one per board, from /aircore.json) and its update going to
-// /aircore/update with the board's address and the update password.
+// /aircore/update with the board's address and the update password. Hub 98: no GitHub checks or installs on this page.
 const vm = require('vm');
 const { hubPage, hubScript } = require('./hub_page');
 let pass = 0, fail = 0;
@@ -35,25 +35,12 @@ const settle = () => new Promise(r => setImmediate(r));
   check(/not heard/.test(el('b').innerHTML), 'a quiet board shows "not heard"');
   vm.runInContext('updGauges()', ctx); await settle();
   check(sent.length === 0 && /No gauge board heard/.test(ctx._alert), 'no update when no board is heard');
-  // updates from GitHub: the latest release's builds, Install only where a board is behind
-  data['/aircore.json'].gauges.forEach(g => g.age = 300);
-  data['/fw.json'] = { build: 79, checked: 5, busy: false, installing: false, pct: -1, msg: 'Build 82 is out (release v1.0.1)', latest: { hub: { build: 82, tag: 'v1.0.1' }, screens: { build: 251, tag: 'v1.0.1' } } };
+  // hub 98: no GitHub on the hub. No release line, no Install buttons, nothing asks /fw/check or /fw/install
+  data['/aircore.json'].gauges.forEach(g => g.age = 300); fetched.length = 0;
   vm.runInContext('load()', ctx); await settle(); await settle();
-  const r2 = el('b').innerHTML;
-  check(/<td>82<\/td>/.test(r2) && /instHub\(\)">Install 82</.test(r2), 'hub row: latest 82 and an Install button');
-  check(!/instScreen/.test(r2), 'screen already on 251: no Install button');
-  check(/Latest release v1\.0\.1/.test(el('rel').textContent) && /Build 82 is out/.test(el('rel').textContent), 'the release line');
-  data['/fw.json'].latest.screens.build = 252;   // the hub's 1.43 entry is not what a screen is offered
-  vm.runInContext('sfwAt=0;load()', ctx); await settle(); await settle(); await settle();
-  check(!/instScreen/.test(el('b').innerHTML), 'a screen that does not answer /fw.json (before 252): no Install button');
-  data['http://192.168.1.78/fw.json'] = { build: 251, board: 'waveshare-esp32-s3-touch-amoled-1.75', latest: { screens: { build: 253, tag: 'v1.0.2' } } };
-  vm.runInContext('sfwAt=0;load()', ctx); await settle(); await settle(); await settle();
-  check(/<td>253<\/td>/.test(el('b').innerHTML) && /instScreen\('192\.168\.1\.78'\)">Install 253</.test(el('b').innerHTML), "screen behind: its own board's latest (253) and Install 253");
-  fetched.length = 0; el('otapw').value = 'pw 1';
-  vm.runInContext("instScreen('192.168.1.78')", ctx); await settle();
-  check(fetched[0] === 'http://192.168.1.78/fw/install?pw=pw%201', 'screen install goes to the screen itself, with the password');
-  fetched.length = 0;
-  vm.runInContext('instHub()', ctx); await settle();
-  check(fetched[0] === '/fw/install?pw=pw%201', 'hub install: /fw/install with the password');
+  const page = hubPage('FIRMWARE_HTML');
+  check(!/Install|relCheck|fw\/check|fw\/install|Latest/.test(page), 'no GitHub check or install on the hub page');
+  check(/MSP-DASH app/.test(page), 'it points to the PC app for new releases');
+  check(!fetched.some(u => /fw/.test(u)), 'loading the page asks the hub nothing about releases');
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

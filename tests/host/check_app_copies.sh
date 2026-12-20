@@ -19,7 +19,7 @@ g++ -std=c++17 -O0 -w -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -I"$HERE/stubs" -I"$
 "$TMP/dump" > "$TMP/gauges-default.json"
 g++ -std=c++17 -O0 -w -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -I"$HERE/stubs" -I"$AJ" -I"$HERE/../../esp32-input" -I"$S" -DGAUGE_CFG_DIR="\"$TMP/cfg\"" \
   "$S/gauge_config.cpp" "$S/screen_clock.cpp" "$S/custom_slots_screen.cpp" "$HERE/dump_hub_tables.cpp" -o "$TMP/hubdump"
-"$TMP/hubdump" > "$TMP/hub-tables.json"
+"$TMP/hubdump" "$HERE/../../tools/icons/icons.txt" > "$TMP/hub-tables.json"
 fail=0
 for f in gauges-builtin.html gauges-default.json hub-tables.json; do
   if [ -n "$UPDATE" ]; then cp "$TMP/$f" "$W/$f"; echo "UPDATED  $f"

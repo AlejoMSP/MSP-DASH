@@ -661,9 +661,8 @@ input,button{background:#000;color:#ddd;border:1px solid #333;border-radius:4px;
 progress{width:100%;height:14px}
 )HTML" HUB_NAV_STYLE R"HTML(</style></head><body>)HTML" HUB_NAV R"HTML(
 <h2>Firmware</h2>
-<div class="card"><table><thead><tr><th></th><th>Board</th><th>Address</th><th>Build</th><th>Latest</th><th>Status</th><th>Update</th></tr></thead><tbody id="b"></tbody></table>
-<p class="note"><span id="rel">Latest release: not checked yet.</span> <button id="rchk" onclick="relCheck()">Check now</button></p>
-<p class="note">At home the hub checks GitHub for a new release once a day; nothing is installed until you click Install. Each board downloads its own file, checks it against the release and restarts. Not while the engine runs.</p></div>
+<div class="card"><table><thead><tr><th></th><th>Board</th><th>Address</th><th>Build</th><th>Status</th><th>Update</th></tr></thead><tbody id="b"></tbody></table>
+<p class="note">New releases: the MSP-DASH app on your PC checks GitHub and updates every board (Boards tab, or Flash firmware). The hub never goes to the internet itself (hub 98 on). Here you can send a .bin file from this phone or PC, below.</p></div>
 <div class="card"><h3>Update password</h3>
 <p class="note">OTA_PASSWORD from wifi_config.h (the same on the hub and the screens). Leave empty if none is set.</p>
 <input type="password" id="otapw" autocomplete="current-password"></div>
@@ -679,40 +678,15 @@ progress{width:100%;height:14px}
 <p class="note">The PowerShell flash commands still work and also build the firmware. Keep the boards powered during an update.</p>
 <script>
 const $=id=>document.getElementById(id),order=n=>({left:0,center:1,centre:1,middle:1,right:2})[(n||"").toLowerCase()]??3;
-let st={},scr=[],gb=[],stat={},busy=false,fw={},sfw={},sfwAt=0;
-// the hub's latest from the hub; each screen's from the screen itself (its board's file: 1.43, 1.75, ...; screens 252 on)
-const lat=(k,ip)=>{const f=ip?sfw[ip]:fw;return f&&f.latest&&f.latest[k]?f.latest[k].build:0;};
-const instBtn=(k,b,ip)=>lat(k,ip)>b?' <button onclick="'+(ip?'instScreen(\''+ip+'\')':'instHub()')+'">Install '+lat(k,ip)+'</button>':"";
+let st={},scr=[],gb=[],stat={},busy=false;
 function render(){
- let h='<tr><td></td><td><b>Hub</b></td><td>'+(st.ip||"")+'</td><td>'+(st.build||"")+'</td><td>'+(lat("hub")||"")+'</td><td><span class="chip ok">online</span></td><td>'+(stat.hub||"")+(stat.hub?"":instBtn("hub",st.build||0))+'</td></tr>';
- h+=scr.map(s=>'<tr><td><input type="checkbox" id="t_'+s.ip+'"'+(s.online?" checked":" disabled")+'></td><td><b>'+(s.name||"(no name)")+'</b></td><td>'+s.ip+'</td><td>'+s.build+'</td><td>'+(lat("screens",s.ip)||"")+'</td><td><span class="chip '+(s.online?"ok":"bad")+'">'+(s.online?"online":"offline")+'</span></td><td>'+(stat[s.ip]||'<a href="http://'+s.ip+'/update" target="_blank">update page</a>'+(s.online?instBtn("screens",s.build,s.ip):""))+'</td></tr>').join("");
+ let h='<tr><td></td><td><b>Hub</b></td><td>'+(st.ip||"")+'</td><td>'+(st.build||"")+'</td><td><span class="chip ok">online</span></td><td>'+(stat.hub||"")+'</td></tr>';
+ h+=scr.map(s=>'<tr><td><input type="checkbox" id="t_'+s.ip+'"'+(s.online?" checked":" disabled")+'></td><td><b>'+(s.name||"(no name)")+'</b></td><td>'+s.ip+'</td><td>'+s.build+'</td><td><span class="chip '+(s.online?"ok":"bad")+'">'+(s.online?"online":"offline")+'</span></td><td>'+(stat[s.ip]||'<a href="http://'+s.ip+'/update" target="_blank">update page</a>')+'</td></tr>').join("");
  const now=Date.now();
- h+=gb.map(g=>'<tr><td></td><td><b>Gauge board</b><br><span class="note">'+g.mac+'</span></td><td>via hub</td><td>'+g.build+'</td><td></td><td><span class="chip '+(g.age<5000?"ok":"bad")+'">'+(g.age<5000?"online":"not heard")+'</span></td><td>'+(stat["g"+g.mac]||"")+'</td></tr>').join("");
+ h+=gb.map(g=>'<tr><td></td><td><b>Gauge board</b><br><span class="note">'+g.mac+'</span></td><td>via hub</td><td>'+g.build+'</td><td><span class="chip '+(g.age<5000?"ok":"bad")+'">'+(g.age<5000?"online":"not heard")+'</span></td><td>'+(stat["g"+g.mac]||"")+'</td></tr>').join("");
  const keep={};scr.forEach(s=>{const e=$("t_"+s.ip);if(e)keep[s.ip]=e.checked;});
  $("b").innerHTML=h;scr.forEach(s=>{const e=$("t_"+s.ip);if(e&&s.ip in keep&&s.online)e.checked=keep[s.ip];});}
-async function relLoad(){try{const f=await (await fetch("/fw.json")).json();if(!f)return;fw=f;
- const t=Object.values(f.latest||{})[0];
- $("rel").textContent=(t?"Latest release "+t.tag+". ":"")+(f.msg||"")+(f.checked>=0&&!f.busy?" (checked "+(f.checked<120?f.checked+" s":Math.round(f.checked/60)+" min")+" ago)":"");}catch(e){}
- if(scr.length&&Date.now()-sfwAt>30000){sfwAt=Date.now();for(const s of scr.filter(x=>x.online)){try{sfw[s.ip]=await (await fetch("http://"+s.ip+"/fw.json")).json();}catch(e){}}}}
-async function relCheck(){try{const r=await fetch("/fw/check");$("rel").textContent=await r.text();}catch(e){}
- for(const s of scr.filter(x=>x.online)){try{await fetch("http://"+s.ip+"/fw/check");}catch(e){}}sfwAt=Date.now()-25000;}
-async function instHub(){if(!confirm("Install hub build "+lat("hub")+" from GitHub? The hub downloads it, checks it and restarts."))return;
- const r=await fetch("/fw/install?pw="+encodeURIComponent($("otapw").value)),t=await r.text();
- if(!r.ok){stat.hub='<span class="chip bad">'+t+'</span>';render();return;}
- busy=true;const before=st.build;
- for(let k=0;k<150;k++){await sleep(2000);
-  try{const f=await (await fetch("/fw.json")).json();if(f.build!==before){st.build=f.build;stat.hub='<span class="chip ok">done, build '+f.build+'</span>';break;}
-   stat.hub=f.installing?(f.pct>=0?"downloading "+f.pct+" %":f.msg):'<span class="chip bad">'+f.msg+'</span>';render();if(!f.installing&&f.pct<0)break;}catch(e){stat.hub="restarting...";render();}}
- busy=false;render();load();}
-async function instScreen(ip){const s=scr.find(x=>x.ip===ip);if(!s||!confirm("Install screens build "+lat("screens",ip)+" on "+(s.name||ip)+" from GitHub? It downloads it, checks it and restarts."))return;
- let r,t;try{r=await fetch("http://"+ip+"/fw/install?pw="+encodeURIComponent($("otapw").value));t=await r.text();}catch(e){stat[ip]='<span class="chip bad">screen not reached</span>';render();return;}
- if(!r.ok){stat[ip]='<span class="chip bad">'+t+'</span>';render();return;}
- busy=true;const before=s.build;
- for(let k=0;k<150;k++){await sleep(2000);
-  try{const f=await (await fetch("http://"+ip+"/fw.json")).json();if(f.build!==before){stat[ip]='<span class="chip ok">done, build '+f.build+'</span>';break;}
-   stat[ip]=f.installing?(f.pct>=0?"downloading "+f.pct+" %":f.msg):'<span class="chip bad">'+f.msg+'</span>';render();if(!f.installing&&f.pct<0)break;}catch(e){stat[ip]="restarting...";render();}}
- busy=false;load();}
-async function load(){relLoad();try{st=await (await fetch("/state")).json();scr=await (await fetch("/screens.json")).json();scr.sort((a,b)=>order(a.name)-order(b.name));
+async function load(){try{st=await (await fetch("/state")).json();scr=await (await fetch("/screens.json")).json();scr.sort((a,b)=>order(a.name)-order(b.name));
  try{const a=await (await fetch("/aircore.json")).json(),m={};(a.gauges||[]).forEach(g=>{if(!m[g.mac]||g.age<m[g.mac].age)m[g.mac]=g;});gb=Object.values(m);}catch(e){gb=[];}
  render();}catch(e){}}
 function updGauges(){

@@ -23,9 +23,9 @@
 </nav>
 <main>
   <section id="tab-boards" class="tab on">
-    <header><h1>Boards</h1><button id="scan" class="primary">Scan the network</button></header>
+    <header><h1>Boards</h1><span id="fwState" class="sub"></span><button id="fwCheck">Check for firmware updates</button><button id="scan" class="primary">Scan the network</button></header>
     <p class="note">The app remembers every board it finds. A dot shows if it answers now (checked every 5 s).</p>
-    <table id="boards"><thead><tr><th></th><th>Board</th><th>Type</th><th>Address</th><th>Build</th><th>Last seen</th><th></th></tr></thead><tbody></tbody></table>
+    <table id="boards"><thead><tr><th></th><th>Board</th><th>Type</th><th>Address</th><th>Build</th><th>Latest</th><th>Last seen</th><th></th></tr></thead><tbody></tbody></table>
     <p id="boardsEmpty" class="empty">No boards yet. Power the hub and screens on your home WiFi, then click Scan the network.</p>
   </section>
 
@@ -58,9 +58,9 @@
   </section>
 
   <section id="tab-hub" class="tab">
-    <header><h1 title="The hub's inputs, outputs, pins and sensors, edited in the app's copy. Works with the hub off: Push sends your edits when it is back.">Hub</h1></header>
+    <header><h1 title="The hub's inputs, outputs, pins, sensors, buttons and OLED, edited in the app's copy. Works with the hub off: Push sends your edits when it is back.">Hub</h1></header>
     <div id="hubHead" class="hubhead"></div>
-    <div id="hubSub" class="viewsw"><button data-sub="inputs" class="on">Inputs</button><button data-sub="outputs">Outputs</button><button data-sub="pins">Pins</button><button data-sub="sensors">Sensors</button></div>
+    <div id="hubSub" class="viewsw"><button data-sub="inputs" class="on">Inputs</button><button data-sub="outputs">Outputs</button><button data-sub="pins">Pins</button><button data-sub="sensors">Sensors</button><button data-sub="buttons">Buttons</button><button data-sub="oled">OLED</button><button data-sub="aircore">Stock gauges</button></div>
     <div id="hubBody"></div>
   </section>
 

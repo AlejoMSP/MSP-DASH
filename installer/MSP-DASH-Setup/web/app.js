@@ -53,12 +53,26 @@ function renderBoards() {
   const rows = ST.boards.slice().sort((a, b) => byKind(a) - byKind(b) || a.name.localeCompare(b.name)).map(b =>
     `<tr><td><span class="dot${ONLINE[b.key] ? " on" : ""}" title="${ONLINE[b.key] ? "online" : "not answering"}"></span></td>` +
     `<td>${esc(b.name)}${b.mac ? `<div class="sub">${esc(b.mac)}</div>` : ""}</td><td>${KIND[b.kind] || esc(b.kind)}${b.board ? `<div class="sub">${BOARD[b.board] || ""}</div>` : ""}</td>` +
-    `<td>${b.kind === "gauge" ? "through the hub" : esc(b.ip)}</td><td>${b.build || ""}</td><td>${when(b.lastSeen)}</td>` +
+    `<td>${b.kind === "gauge" ? "through the hub" : esc(b.ip)}</td><td>${b.build || ""}</td><td>${latestCell(b)}</td><td>${when(b.lastSeen)}</td>` +
     `<td><button class="small" data-forget="${esc(b.key)}">Forget</button></td></tr>`).join("");
   $("boards").tBodies[0].innerHTML = rows;
   $("boardsEmpty").style.display = ST.boards.length ? "none" : "";
 }
+// ---- firmware (1c): each board's build against the newest on the app's channel; Update opens Flash firmware ----
+let FW = null;
+function latestCell(b) {
+  const L = FW && FW[b.kind]; if (!L) return "";
+  if (!b.build) return String(L);
+  return b.build < L ? `<span class="edited">${L}</span> <button class="small" data-update="1">Update</button>` : `<span class="sub">${L}, up to date</span>`;
+}
+async function fwCheck(fresh) {
+  $("fwState").textContent = "checking GitHub...";
+  try { FW = await call("fwlatest", { fresh: !!fresh }); $("fwState").textContent = (FW.src === "stable" ? "Stable" : "Nightly") + " " + FW.tag; renderBoards(); }
+  catch (x) { $("fwState").textContent = "Updates not checked: " + x.message; }
+}
+$("fwCheck").addEventListener("click", () => fwCheck(true));
 $("boards").addEventListener("click", async e => {
+  if (e.target.dataset && e.target.dataset.update) { call("flash"); return; }
   const k = e.target.dataset && e.target.dataset.forget; if (!k) return;
   if (await modal("Forget this board?", "<p class='note'>It comes back the next time a scan finds it. Its copy stays on this PC.</p>", "Forget", "Cancel")) setState(await call("forget", { key: k }));
 });
@@ -285,5 +299,6 @@ document.querySelector('#rail button[data-tab="live"]').addEventListener("click"
   try { setState(await call("state")); $("homeSsid").value = ST.homeSsid || ""; document.querySelectorAll("input[name=chan]").forEach(r => r.checked = r.value === ST.channel); } catch (x) { toast(x.message, true); }
   await ping();
   if (!ST.boards.length) $("scan").click();
+  fwCheck(false);
   setInterval(ping, 5000);
 })();

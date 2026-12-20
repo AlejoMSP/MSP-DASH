@@ -31,7 +31,7 @@ function page(search) {
   console.log("2. firmware");
   p = page(""); vm.runInContext(hubScript('FIRMWARE_HTML'), p.ctx); await settle();
   const b = p.el("b").innerHTML;
-  check(/<b>Hub<\/b><\/td><td>192.168.1.204<\/td><td>40</.test(b) && /<b>Left<\/b><\/td><td>192.168.1.201<\/td><td>193<\/td><td><\/td><td><span class="chip bad">offline/.test(b), "every board with its build, latest (none checked yet) and status");
+  check(/<b>Hub<\/b><\/td><td>192.168.1.204<\/td><td>40</.test(b) && /<b>Left<\/b><\/td><td>192.168.1.201<\/td><td>193<\/td><td><span class="chip bad">offline/.test(b), "every board with its build and status (hub 98: no Latest column, the PC app checks releases)");
   check(/href="http:\/\/192.168.1.203\/update"/.test(b), "each screen's update page linked");
   console.log("3. updating the screens from one file");
   { const els = {}; const el = id => els[id] || (els[id] = { innerHTML: "", textContent: "", checked: false, files: [], style: {}, disabled: false });
