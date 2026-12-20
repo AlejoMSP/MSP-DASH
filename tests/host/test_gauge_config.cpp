@@ -442,6 +442,9 @@ int main(int argc, char **argv) {
     CHECK((o[0]["indicators"][0]["icon"] | 0) == 1 && o[0]["indicators"][1]["icon"].isNull(), "lamp icons save; no icon, no field"); }
   c10 = load1("{\"enabled\":true,\"icon\":1,\"icon_pos\":2}"); CHECK(c10.icon == 1 && c10.icon_pos == 2, "icon and position load");
   c10 = load1("{\"enabled\":true,\"icon\":999,\"icon_pos\":7}"); CHECK(c10.icon == 0 && c10.icon_pos == 0, "an icon this firmware does not have, or a bad position: none / left");
+  c10 = load1("{\"enabled\":true,\"icon\":1}"); CHECK(c10.icon_size == 0, "icon size: old configs are automatic");
+  c10 = load1("{\"enabled\":true,\"icon\":1,\"icon_size\":36}"); CHECK(c10.icon_size == 36, "icon size loads (screens 276)");
+  c10 = load1("{\"enabled\":true,\"icon\":1,\"icon_size\":30}"); CHECK(c10.icon_size == 0, "an icon size the screen has no font for: automatic");
   { JsonDocument d; deserializeJson(d, "[{\"enabled\":true,\"name\":\"Boost\",\"layout\":0,\"cells\":[{}]},{\"enabled\":true,\"layout\":0,\"cells\":[{}]},{\"enabled\":true,\"name\":\"A very long page name\\tx\",\"kind\":1,\"cols\":2,\"indicators\":[]}]");
     static PageConfig pg[MAX_PAGES]; gauge_config_pages_from_json(d.as<JsonArray>(), pg);
     CHECK(!strcmp(pg[0].name, "Boost") && pg[1].name[0] == 0, "page names load; a page without one has none");

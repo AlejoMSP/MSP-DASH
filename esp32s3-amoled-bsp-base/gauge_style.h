@@ -96,6 +96,8 @@ static inline int32_t gauge_resolve_peak_s(int32_t v) { return (v >= 1 && v <= 1
 #define GAUGE_NEEDLE_W_DEFAULT 6
 static inline int32_t gauge_resolve_needle_w(int32_t v) { return (v >= 1 && v <= 20) ? v : GAUGE_NEEDLE_W_DEFAULT; }
 static inline int32_t gauge_resolve_text_xy(int32_t v) { return v < -300 ? -300 : (v > 300 ? 300 : v); }
+// Caption icon size (screens 276): 0 = automatic, or one of the icon font sizes; anything else is automatic.
+static inline int32_t gauge_resolve_icon_size(int32_t v) { return (v == 14 || v == 20 || v == 28 || v == 36 || v == 48) ? v : 0; }
 
 // ---- horizontal text alignment in a cell (caption, readout, units) ----
 #define GAUGE_HALIGN_CENTER 0

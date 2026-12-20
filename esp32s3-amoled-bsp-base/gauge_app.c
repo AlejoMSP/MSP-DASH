@@ -655,7 +655,8 @@ static void attach_caption_icon(lv_obj_t *container, const CellConfig *cfg, Cell
   const lv_font_t *capFont = lv_obj_get_style_text_font(s_capLabel, 0);
   int32_t size = capFont ? (int32_t)lv_font_get_line_height(capFont) : 20;
   lv_obj_t *ic = lv_label_create(container);
-  lv_obj_set_style_text_font(ic, gauge_icon_font(cfg->icon_pos == 2 ? size + 12 : size), 0);   // in place of the caption: a size up
+  int32_t iconSize = gauge_resolve_icon_size(cfg->icon_size);   // screens 276: a size picked in the editor wins
+  lv_obj_set_style_text_font(ic, gauge_icon_font(iconSize ? iconSize : (cfg->icon_pos == 2 ? size + 12 : size)), 0);   // automatic: the caption's size, a size up in place of it
   rt->iconColor = lv_obj_get_style_text_color(s_capLabel, 0);
   lv_obj_set_style_text_color(ic, rt->iconColor, 0);
   lv_label_set_text(ic, GAUGE_ICON_TEXT[cfg->icon]);

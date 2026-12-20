@@ -84,7 +84,13 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r =>
     check(/<option value="1" selected>Check engine<\/option>/.test(h) && /<option value="2" selected>Instead of the caption<\/option>/.test(h), "a cell's icon and its position are selected in the editor");
     check(/<svg viewBox="0 0 24 24"[^>]*><path d="M7,4V6/.test(h), "the chosen icon shows as a preview (the same MDI shape the screen draws)");
     probe.run('pages[0].cells[0].icon = 0; renderPages()');
-    check(/Icon position <select[^>]*disabled/.test(probe.run('document.getElementById("pages").innerHTML')), "no icon: the position box is greyed out"); }
+    check(/Icon position <select[^>]*disabled/.test(probe.run('document.getElementById("pages").innerHTML')), "no icon: the position box is greyed out");
+    check(/Icon size <select[^>]*disabled/.test(probe.run('document.getElementById("pages").innerHTML')), "no icon: the icon size box is greyed out");
+    probe.run('pages[0].cells[0].icon = 1; pages[0].cells[0].icon_size = 36; renderPages()');
+    check(/<option value="36" selected>36 px<\/option>/.test(probe.run('document.getElementById("pages").innerHTML')), "a cell's icon size is selected in the editor");
+    probe.run('Object.assign(pages[0].cells[0], { gauge_type: 1, caption: "Oil", icon_pos: 0, text_xy: false })');
+    check(/scale\(1\.500\)/.test(probe.run('previewSvg(pages[0].cells[0], 0, 0)')), "the preview draws the icon at the chosen size (36 px)");
+    probe.run('pages[0].cells[0].icon = 0; pages[0].cells[0].icon_size = 0; renderPages()'); }
   { probe.run('Object.assign(pages[0].cells[0], { gauge_type: 2, caption: "Oil", show_value: true, min: 0, max: 100, value_divisor: 1, decimals: 0, units: "psi", icon: 6, icon_pos: 0, text_xy: false, needle_color: 0xFF0000, bg_color: 0x000000, tick_color: 0xFFFFFF })');
     let v = probe.run('previewSvg(pages[0].cells[0], 0, 0)');
     check(/>Oil<\/text>/.test(v) && />65<\/text>/.test(v) && />psi<\/text>/.test(v), "the screen preview shows the caption, a sample value (65 % of the scale) and the units");

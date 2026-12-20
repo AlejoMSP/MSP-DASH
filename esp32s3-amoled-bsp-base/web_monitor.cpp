@@ -492,7 +492,7 @@ R"rawliteral(
       return { enabled:false, signal:0, gauge_type:0, min:0, max:100, rest:0, caption:"",
         needle_color:0xFFFFFF, tick_color:0xFFFFFF, bg_color:0x000000, value_divisor:1.0,
         tick_count:26, major_nth:5, refresh_hz:10, show_value:false, value_font_size:28, decimals:1, h_align:0, tick_font_size:28, caption_font_size:0, caption_on_face:false, units:"", v_align:0, start_deg:225, end_deg:135,
-        low_crit_on:false, low_crit:0, low_warn_on:false, low_warn:0, high_warn_on:false, high_warn:0, high_crit_on:false, high_crit:0, zone_style:1, needle_hub_pct:0, needle_tip_pct:0, needle_w:6, needle_glow:false, icon:0, icon_pos:0, dial_x:0, dial_y:0, peak_hold:false, peak_hold_s:3, text_xy:false, cap_x:0, cap_y:0, val_x:0, val_y:0,
+        low_crit_on:false, low_crit:0, low_warn_on:false, low_warn:0, high_warn_on:false, high_warn:0, high_crit_on:false, high_crit:0, zone_style:1, needle_hub_pct:0, needle_tip_pct:0, needle_w:6, needle_glow:false, icon:0, icon_pos:0, icon_size:0, dial_x:0, dial_y:0, peak_hold:false, peak_hold_s:3, text_xy:false, cap_x:0, cap_y:0, val_x:0, val_y:0,
         has_warning:false, warning_threshold:0, warning_above:false, alert_fullscreen:false, history_sec:30, ref_enabled:false, ref_value:0 };
     }
 
@@ -518,7 +518,7 @@ R"rawliteral(
     function renderCell(pIdx, cIdx, c) {
       return `
         <div class="cell">
-         <div class="cellside"><div class="screenwrap" id="prev_${pIdx}_${cIdx}">${previewSvg(c, (pages[pIdx] && Number(pages[pIdx].layout)) || 0, cIdx)}</div></div>
+         <div class="cellside"><div class="screenwrap" id="prev_${pIdx}_${cIdx}">${previewSvg(c, (pages[pIdx] && Number(pages[pIdx].layout)) || 0, cIdx, false, pages[pIdx] && Number(pages[pIdx].layout) === 1 ? pages[pIdx].cells[1 - cIdx] : null)}</div></div>
          <div class="cellmain">
           <label><input type="checkbox" ${c.enabled?"checked":""} onchange="pages[${pIdx}].cells[${cIdx}].enabled=this.checked; renderPages();"> Cell ${cIdx+1} enabled</label>
           ${copyCellHtml(pIdx, cIdx)}
@@ -556,6 +556,10 @@ R"rawliteral(
           <div class="row2">
             <div><label>Icon ${iconSvg(c.icon || 0)} <select onchange="setCellField(${pIdx},${cIdx},'icon',parseInt(this.value))">${ICONS.map((ic,i)=>`<option value="${i}" ${(c.icon||0)===i?"selected":""}>${ic[0]}</option>`).join("")}</select></label></div>
             <div><label>Icon position <select onchange="setCellField(${pIdx},${cIdx},'icon_pos',parseInt(this.value))" ${c.icon ? "" : "disabled"}>${["Left of the caption","Above the caption","Instead of the caption"].map((t,i)=>`<option value="${i}" ${(c.icon_pos||0)===i?"selected":""}>${t}</option>`).join("")}</select></label></div>
+          </div>
+          <div class="row2">
+            <div><label>Icon size <select onchange="setCellField(${pIdx},${cIdx},'icon_size',parseInt(this.value))" ${c.icon ? "" : "disabled"}>${[[0,"Auto (follows the caption)"],[14,"14 px"],[20,"20 px"],[28,"28 px"],[36,"36 px"],[48,"48 px"]].map(([v,t])=>`<option value="${v}" ${(Number(c.icon_size)||0)===v?"selected":""}>${t}</option>`).join("")}</select></label></div>
+            <div></div>
           </div>
           <div class="row2">
             <div><label>Caption size <select onchange="setCellField(${pIdx},${cIdx},'caption_font_size',parseInt(this.value))">${captionSizeOptions(c.caption_font_size)}</select></label></div>
@@ -780,7 +784,81 @@ R"rawliteral(
       const div = Number(c.value_divisor) || 1, dec = Math.max(0, Math.min(3, Number(c.decimals) || 0));
       return (raw / div).toFixed(dec);
     }
-    function previewSvg(c, layout, cIdx, bodyOnly) {
+    // ---- half moons: sized and placed as gauge_app.c does it (screens 276) ----
+    // The preview used one fixed size for every half moon (half the cell's short side), so in a 2-Up cell it came out
+    // much smaller than on the screen, which grows a half moon to fill its cell. This mirrors build_cell() step for step;
+    // the text sizes are the fonts' real line heights, the text widths an estimate (test_halfmoon_preview checks it
+    // against the real firmware on LVGL).
+    const HM = { pad: 16, meterPad: 16,
+      capLH: { 0: 16, 14: 16, 20: 22, 28: 30, 36: 40, 48: 50 }, capSizes: [14, 20, 28, 36, 48],
+      valLH: { 14: 16, 28: 30, 36: 40, 48: 34, 64: 47, 80: 58, 96: 69, 120: 86 }, valSizes: [14, 28, 36, 48, 64, 80, 96, 120] };
+    function hmTextW(text, size, digits) { return String(text).length * size * (digits ? 0.53 : 0.69); }
+    function hmBoxOnGlass(cx, cy, w, h) {
+      const R = SCREEN_PX / 2 - 5;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const x = cx + sx * w / 2 - SCREEN_PX / 2, y = cy + sy * h / 2 - SCREEN_PX / 2; if (x * x + y * y > R * R) return false; }
+      return true;
+    }
+    // pick_font_fit(): the largest size <= requested that fits maxW x maxH and stays on the glass (bottom-anchored at y)
+    function hmFit(sizes, lh, requested, text, digits, cx, y, maxW, maxH) {
+      let top = sizes.length - 1; while (top > 0 && sizes[top] > requested) top--;
+      for (let i = top; i > 0; i--) { const w = hmTextW(text, sizes[i], digits), h = lh[sizes[i]];
+        if (w <= maxW && h <= maxH && hmBoxOnGlass(cx, y - h / 2, w, h)) return sizes[i]; }
+      return sizes[0];
+    }
+    function hmExtent(start, sweep) { let hi = 0, lo = 0; for (let a = 0; a <= sweep; a++) { const c = Math.cos((start + a) * 0.01745329); if (c > hi) hi = c; if (c < lo) lo = c; } return [hi, lo]; }
+    function halfMoonGeom(c, layout, cIdx, partner) {
+      const [rx, ry, rw, rh] = cellRect(layout, cIdx), cellCx = rx + rw / 2, glassR = SCREEN_PX / 2;
+      let meterSize = Math.trunc(Math.min(rw, rh) * 0.88);
+      const onFace = !!c.caption_on_face, showValue = !!c.show_value, hasUnits = showValue && !!c.units;
+      const capReq = Number(c.caption_font_size) || 0, capBottom = ry + rh - HM.pad - 8;
+      const capSize = onFace || capReq <= 0 ? 0 : hmFit(HM.capSizes, HM.capLH, capReq, c.caption || "", false, cellCx, capBottom, rw * 0.94, rh * 0.3);
+      const unitsSize = !hasUnits || capReq <= 0 ? 0 : hmFit(HM.capSizes, HM.capLH, capReq, c.units, false, cellCx, capBottom, rw * 0.6, rh * 0.25);
+      const capH = onFace ? 0 : HM.capLH[capSize], unitsH = hasUnits ? HM.capLH[unitsSize] : 0;
+      const dec = [0, 1, 2].includes(Number(c.decimals)) ? Number(c.decimals) : 1;
+      const lo = (Number(c.min) || 0).toFixed(dec), hiTxt = (Number(c.max) || 0).toFixed(dec), sample = lo.length > hiTxt.length ? lo : hiTxt;
+      const planBottom = ry + rh - 8 - (onFace ? 0 : capH + 4) - (hasUnits ? unitsH + 2 : 0);
+      const valSize = showValue ? hmFit(HM.valSizes, HM.valLH, Number(c.value_font_size) || 28, sample, true, cellCx, planBottom, meterSize * 0.55, meterSize * 0.24) : 0;
+      let stackTop = capBottom;
+      if (!onFace) stackTop -= capH;
+      if (hasUnits) stackTop -= (onFace ? 0 : 2) + unitsH;
+      if (showValue) stackTop -= (hasUnits ? 2 : (onFace ? 0 : 4)) + HM.valLH[valSize];
+      const valign = [1, 2].includes(Number(c.v_align)) ? Number(c.v_align) : 0, g = dialGeometry(c);
+      const [hi, low] = hmExtent(g.start, g.sweep), mp = HM.meterPad;
+      const areaTop = ry + 4, areaBot = (c.text_xy ? ry + rh : stackTop) - 4, cellMid = ry + rh / 2;
+      const span = hi - low > 0.05 ? hi - low : 0.05;
+      const place = (r, t, b, h1, l1, va) => va === 1 ? t + h1 * r : (va === 2 ? b + l1 * r : (t + b) / 2 + (h1 + l1) / 2 * r);
+      let best = meterSize, cand = Math.trunc(Math.min(rw - 8, 2 * ((areaBot - areaTop) / span + mp)));
+      const twoUp = partner && partner.enabled && Number(partner.gauge_type) === 2;
+      const other = (ry + rh / 2) < glassR ? rh : -rh;
+      let pg = g, pHi = hi, pLo = low, pAlign = valign;
+      if (twoUp) { pg = dialGeometry(partner); [pHi, pLo] = hmExtent(pg.start, pg.sweep); pAlign = [1, 2].includes(Number(partner.v_align)) ? Number(partner.v_align) : 0; }
+      for (; cand > meterSize; cand -= 2) {
+        const r = cand / 2 - mp, R = cand / 2; let ok = true;
+        for (let k = 0; k < (twoUp ? 2 : 1) && ok; k++) {
+          const cy = k ? place(r, areaTop + other, areaBot + other, pHi, pLo, pAlign) : place(r, areaTop, areaBot, hi, low, valign);
+          const st = k ? pg.start : g.start, sw = k ? pg.sweep : g.sweep;
+          for (let a = 0; a <= sw && ok; a += 3) {
+            const rad = (st + a) * 0.01745329, x = cellCx + Math.sin(rad) * R, y = cy - Math.cos(rad) * R, dx = x - glassR, dy = y - glassR;
+            if (dx * dx + dy * dy > (glassR - 2) * (glassR - 2) || x < rx + 2 || x > rx + rw - 2) ok = false;
+          }
+        }
+        if (ok) { best = cand; break; }
+      }
+      let shift;
+      if (best !== meterSize) { meterSize = best; shift = Math.round(place(meterSize / 2 - mp, areaTop, areaBot, hi, low, valign) - cellMid); }
+      else {   // dial_aligned_shift()
+        const r = meterSize / 2 - mp;
+        const vshift = low >= -0.05 ? Math.trunc(meterSize / 6) : (hi <= 0.05 ? -Math.trunc(meterSize / 6) : 0);
+        if (valign === 0 || (hi - low) * r > areaBot - areaTop) shift = vshift;
+        else shift = Math.round((valign === 1 ? areaTop + hi * r : areaBot + low * r) - cellMid);
+      }
+      const R = meterSize / 2 - mp;
+      return { size: meterSize, R, cx: rw / 2 + (Number(c.dial_x) || 0), cy: rh / 2 + shift + (Number(c.dial_y) || 0),
+               capSize: capSize || 14, capY: capBottom - ry - capH / 2,
+               unitsSize: unitsSize || 14, unitsY: capBottom - ry - capH - (onFace ? 0 : 2) - unitsH / 2,
+               valSize: valSize || 28, valY: stackTop - ry + (showValue ? HM.valLH[valSize] / 2 : 0) };
+    }
+    function previewSvg(c, layout, cIdx, bodyOnly, partner) {
       const [w, h] = cellSize(layout, cIdx), cx0 = w / 2, cy0 = h / 2, type = Number(c.gauge_type) || 0;
       const f = v => (+v).toFixed(1), esc = escHtml;
       const bg = hexc(c.bg_color), tick = hexc(c.tick_color), needle = hexc(c.needle_color);
@@ -789,9 +867,12 @@ R"rawliteral(
       const valSize = Number(c.value_font_size) || 28;
       let capX = cx0, capY, valX = cx0, valY, capColor = type === 0 || type === 2 ? "#ffffff" : "#4dd0e1";
       const showValue = type === 1 || !!c.show_value;
+      let hm = null, unitsAt = null;
       if (type === 0 || type === 2) {
-        const half = type === 2, R = Math.min(w, h) / 2 - 10;
-        const dcx = cx0 + (Number(c.dial_x) || 0), dcy = cy0 + (Number(c.dial_y) || 0) + (half ? R / 3 : 0);
+        const half = type === 2;
+        hm = half ? halfMoonGeom(c, layout, cIdx, partner) : null;   // half moons: the screen's own size and place
+        const R = hm ? hm.R : Math.min(w, h) / 2 - 10;
+        const dcx = hm ? hm.cx : cx0 + (Number(c.dial_x) || 0), dcy = hm ? hm.cy : cy0 + (Number(c.dial_y) || 0);
         const g = dialGeometry(c), pt = (deg, r) => [dcx + r * Math.sin(deg * Math.PI / 180), dcy - r * Math.cos(deg * Math.PI / 180)];
         const n = Math.max(2, Math.min(60, parseInt(c.tick_count) || 26)), major = Math.max(1, parseInt(c.major_nth) || 5);
         for (let i = 0; i < n; i++) {
@@ -805,8 +886,11 @@ R"rawliteral(
           out += `<line x1="${f(n0[0])}" y1="${f(n0[1])}" x2="${f(n1[0])}" y2="${f(n1[1])}" stroke="${needle}" stroke-opacity="0.45" stroke-width="${nw * 2 + 2}" stroke-linecap="round"/>`;
         }
         out += `<line x1="${f(n0[0])}" y1="${f(n0[1])}" x2="${f(n1[0])}" y2="${f(n1[1])}" stroke="${needle}" stroke-width="${nw}" stroke-linecap="round"/>`;
-        valY = dcy + R * (half ? 0.2 : 0.45);
-        capY = c.caption_on_face ? dcy - R * 0.35 : (half ? dcy + R * 0.5 : h - 12 - capSize / 2);
+        valY = dcy + R * 0.45;
+        capY = c.caption_on_face ? dcy - R * 0.35 : h - 12 - capSize / 2;
+        if (hm) {   // the text stack at the bottom of the cell, as the screen stacks it: readout, units, caption
+          valY = hm.valY; if (!c.caption_on_face) capY = hm.capY; unitsAt = hm.unitsY;
+        }
       } else if (type === 3) {
         const pts = []; for (let i = 0; i <= 20; i++) pts.push(`${f(w * 0.1 + w * 0.8 * i / 20)},${f(h * 0.55 - Math.sin(i / 3) * h * 0.18)}`);
         out += `<rect x="${f(w * 0.08)}" y="${f(h * 0.2)}" width="${f(w * 0.84)}" height="${f(h * 0.6)}" fill="none" stroke="${tick}" stroke-width="2"/>`;
@@ -817,14 +901,19 @@ R"rawliteral(
       }
       if (c.text_xy) { capX = cx0 + (Number(c.cap_x) || 0); capY = cy0 + (Number(c.cap_y) || 0); valX = cx0 + (Number(c.val_x) || 0); valY = cy0 + (Number(c.val_y) || 0); }
       if (showValue) {
-        out += `<text x="${f(valX)}" y="${f(valY)}" font-size="${valSize}" fill="#ffffff" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-weight="600">${sampleValue(c)}</text>`;
-        if (c.units) out += `<text x="${f(valX)}" y="${f(valY + valSize * 0.5 + 12)}" font-size="${Math.max(14, Math.round(valSize * 0.4))}" fill="#bbbbbb" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(c.units)}</text>`;
+        const vs = hm && !c.text_xy ? hm.valSize : valSize;
+        out += `<text x="${f(valX)}" y="${f(valY)}" font-size="${vs}" fill="#ffffff" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-weight="600">${sampleValue(c)}</text>`;
+        if (c.units) {
+          const us = hm && !c.text_xy ? hm.unitsSize : Math.max(14, Math.round(valSize * 0.4));
+          const uy = hm && !c.text_xy ? unitsAt : valY + valSize * 0.5 + 12;
+          out += `<text x="${f(valX)}" y="${f(uy)}" font-size="${us}" fill="#bbbbbb" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(c.units)}</text>`;
+        }
       }
       const ic = (typeof ICONS !== "undefined" && c.icon && ICONS[c.icon]) ? ICONS[c.icon] : null;
       const pos = Number(c.icon_pos) || 0, hideCap = ic && (pos === 2 || !c.caption);
       if (c.caption && !hideCap) out += `<text x="${f(capX)}" y="${f(capY)}" font-size="${capSize}" fill="${capColor}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(c.caption)}</text>`;
       if (ic) {
-        const s = hideCap ? capSize + 12 : capSize, textW = c.caption && !hideCap ? c.caption.length * capSize * 0.58 : 0;
+        const s = [14, 20, 28, 36, 48].includes(Number(c.icon_size)) ? Number(c.icon_size) : (hideCap ? capSize + 12 : capSize), textW = c.caption && !hideCap ? c.caption.length * capSize * 0.58 : 0;
         let ix = capX - s / 2, iy = capY - s / 2;
         if (!hideCap && pos === 1) iy = capY - capSize / 2 - s - 2;
         else if (!hideCap) ix = capX - textW / 2 - 6 - s;
@@ -904,7 +993,7 @@ R"rawliteral(
       let g = "";
       for (let ci = 0; ci < needed; ci++) {
         const [x, y, w, h] = cellRect(layout, ci), c = p.cells[ci];
-        const inner = c.enabled ? previewSvg(c, layout, ci, true) : `<rect width="${w}" height="${h}" fill="#050505"/><text x="${w / 2}" y="${h / 2}" fill="#555" font-size="28" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">off</text>`;
+        const inner = c.enabled ? previewSvg(c, layout, ci, true, layout === 1 ? p.cells[1 - ci] : null) : `<rect width="${w}" height="${h}" fill="#050505"/><text x="${w / 2}" y="${h / 2}" fill="#555" font-size="28" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">off</text>`;
         g += `<g transform="translate(${x},${y})" style="cursor:pointer" onclick="selectCell(${pIdx},${ci})">${inner}` +
              `<rect x="3" y="3" width="${w - 6}" height="${h - 6}" fill="none" stroke="${ci === sel ? "#4dd0e1" : "#333"}" stroke-width="${ci === sel ? 8 : 2}"/>` +
              `<text x="14" y="34" fill="${ci === sel ? "#4dd0e1" : "#888"}" font-size="26" font-family="sans-serif">${ci + 1}</text></g>`;
@@ -918,7 +1007,7 @@ R"rawliteral(
     function refreshPreviews() {
       pages.forEach((p, pi) => (p.cells || []).forEach((c, ci) => {
         const el = document.getElementById("prev_" + pi + "_" + ci);
-        if (el) el.innerHTML = previewSvg(c, Number(p.layout) || 0, ci);
+        if (el) el.innerHTML = previewSvg(c, Number(p.layout) || 0, ci, false, Number(p.layout) === 1 ? p.cells[1 - ci] : null);
       }));
     }
     // Any change in the editor redraws the previews (fields that do not re-render the page included).
