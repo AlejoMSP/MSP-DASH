@@ -28,11 +28,11 @@
 // (The web editors keep the same table in JavaScript; a test reads THIS list and checks they agree.)
 #define GAUGE_DEFAULT_RANGES(X) \
   X(SIG_RPM,   0,  8000, 1, 7000, 1) \
-  X(SIG_CLT,   40, 300,  1, 230,  1) \
+  X(SIG_CLT,   50, 250,  1, 230,  1) \
   X(SIG_MAP,   -15, 30,  0, 0,    1) \
   X(SIG_AFR,   10, 20,   0, 0,    1) \
   X(SIG_OILP,  0,  100,  1, 10,   0) \
-  X(SIG_OILT,  40, 300,  1, 260,  1) \
+  X(SIG_OILT,  50, 250,  1, 240,  1) \
   X(SIG_FUELP, 0,  100,  0, 0,    0) \
   X(SIG_FLEX,  0,  100,  0, 0,    1) \
   X(SIG_TPS,   0,  100,  0, 0,    1) \
@@ -87,6 +87,20 @@ static inline int32_t gauge_snap_caption_size(int32_t v) {
 #define GAUGE_VALIGN_TOP    1
 #define GAUGE_VALIGN_BOTTOM 2
 static inline int32_t gauge_resolve_valign(int32_t v) { return (v == GAUGE_VALIGN_TOP || v == GAUGE_VALIGN_BOTTOM) ? v : GAUGE_VALIGN_CENTER; }
+
+// ---- screens 280: bar gauges and smoothing ----
+#define GAUGE_BAR_HORIZONTAL 0
+#define GAUGE_BAR_VERTICAL   1
+static inline int32_t gauge_resolve_bar_dir(int32_t v) { return v == GAUGE_BAR_VERTICAL ? GAUGE_BAR_VERTICAL : GAUGE_BAR_HORIZONTAL; }
+#define GAUGE_SMOOTH_MS_MAX 2000
+static inline int32_t gauge_resolve_smooth_ms(int32_t v) { return v <= 0 ? 0 : v > GAUGE_SMOOTH_MS_MAX ? GAUGE_SMOOTH_MS_MAX : v; }
+// The bar's colour for a value: 2 = critical (red), 1 = warning (amber), 0 = normal. Red wins where the zones overlap,
+// as on the dials. A zone that is off never colours.
+static inline int gauge_bar_zone(int32_t v, bool lcOn, int32_t lc, bool lwOn, int32_t lw, bool hwOn, int32_t hw, bool hcOn, int32_t hc) {
+  if ((lcOn && v <= lc) || (hcOn && v >= hc)) return 2;
+  if ((lwOn && v <= lw) || (hwOn && v >= hw)) return 1;
+  return 0;
+}
 
 // ---- peak hold (shadow needle) ----
 #define GAUGE_PEAK_HOLD_S_DEFAULT 3

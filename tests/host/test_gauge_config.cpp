@@ -57,7 +57,7 @@ static void fillAll(PageConfig *p) {            // the worst case: every page, e
     p[i].enabled = true; p[i].layout = LAYOUT_2X2;
     for (int j = 0; j < MAX_CELLS_PER_PAGE; j++) {
       CellConfig &c = p[i].cells[j];
-      c.enabled = true; c.signal = (SignalId)(1 + (i + j) % 10); c.gauge_type = (GaugeType)((i + j) % 4);
+      c.enabled = true; c.signal = (SignalId)(1 + (i + j) % 10); c.gauge_type = (GaugeType)((i + j) % GAUGE_TYPE_COUNT);
       c.min_val = -50; c.max_val = 9000 + i * 10 + j; c.rest_val = 3;
       snprintf(c.caption, GAUGE_CAPTION_MAXLEN, "Caption %d-%d long text!!", i, j);
       c.needle_color = 0xFF8800 + j; c.tick_color = 0x123456; c.bg_color = 0x0A0B0C;
@@ -69,6 +69,7 @@ static void fillAll(PageConfig *p) {            // the worst case: every page, e
       c.caption_font_size = GAUGE_CAPTION_SIZES[(i + j) % GAUGE_CAPTION_SIZE_COUNT]; c.caption_on_face = (i + j) % 2 == 0; snprintf(c.units, GAUGE_UNITS_MAXLEN, "u%d%d", i, j); c.v_align = (i + j) % 3;
       c.has_warning = true; c.warning_threshold = 123.5f; c.warning_above = (j & 1); c.alert_fullscreen = true;
       c.history_sec = 90 + i; c.ref_enabled = true; c.ref_value = 14.7f;
+      c.bar_dir = 1; c.smooth_ms = 100 + 50 * j;
     }
   }
 }
@@ -157,7 +158,7 @@ int main(int argc, char **argv) {
   printf("S5 the web-format JSON round-trips (what the editors send and receive)\n");
   fillAll(p);
   std::string web = toJson(p);
-  for (const char *key : { "enabled","signal","gauge_type","min","max","rest","caption","needle_color","tick_color","bg_color","value_divisor","tick_count","major_nth","refresh_hz","show_value","value_font_size","tick_font_size","start_deg","end_deg","low_crit_on","low_crit","low_warn_on","low_warn","high_warn_on","high_warn","high_crit_on","high_crit","zone_style","needle_hub_pct","needle_tip_pct","caption_font_size","caption_on_face","units","v_align","has_warning","warning_threshold","warning_above","alert_fullscreen","history_sec","ref_enabled","ref_value" })
+  for (const char *key : { "enabled","signal","gauge_type","min","max","rest","caption","needle_color","tick_color","bg_color","value_divisor","tick_count","major_nth","refresh_hz","show_value","value_font_size","tick_font_size","start_deg","end_deg","low_crit_on","low_crit","low_warn_on","low_warn","high_warn_on","high_warn","high_crit_on","high_crit","zone_style","needle_hub_pct","needle_tip_pct","caption_font_size","caption_on_face","units","v_align","has_warning","warning_threshold","warning_above","alert_fullscreen","history_sec","ref_enabled","ref_value","bar_dir","smooth_ms" })
     CHECK(web.find(std::string("\"") + key + "\":") != std::string::npos, (std::string("key present in the JSON: ") + key).c_str());
   PageConfig scratch[MAX_PAGES];
   { JsonDocument d; deserializeJson(d, web); gauge_config_pages_from_json(d.as<JsonArray>(), scratch); }
@@ -169,7 +170,7 @@ int main(int argc, char **argv) {
 
   printf("S6 hostile or broken values can never reach the display\n");
   std::string evil = "[{\"enabled\":true,\"layout\":99,\"cells\":[{\"enabled\":true,\"signal\":99,\"gauge_type\":77,\"min\":50,\"max\":10,"
-                     "\"value_divisor\":0,\"tick_count\":0,\"major_nth\":0,\"refresh_hz\":0,\"history_sec\":99999,\"needle_color\":4294967295}]}]";
+                     "\"value_divisor\":0,\"tick_count\":0,\"major_nth\":0,\"refresh_hz\":0,\"history_sec\":99999,\"needle_color\":4294967295,\"bar_dir\":5,\"smooth_ms\":99999}]}]";
   { JsonDocument d; deserializeJson(d, evil); gauge_config_pages_from_json(d.as<JsonArray>(), scratch); }
   CellConfig &e = scratch[0].cells[0];
   CHECK(scratch[0].layout == LAYOUT_1CELL, "layout 99 becomes 1-cell");
@@ -178,6 +179,7 @@ int main(int argc, char **argv) {
   CHECK(e.value_divisor == 1.0f, "a zero divisor becomes 1 (no inf/NaN readings)");
   CHECK(e.tick_count >= 2 && e.major_nth >= 1 && e.refresh_hz >= 1, "zero tick count / major spacing / refresh rate are repaired (a zero major spacing divides by zero inside LVGL)");
   CHECK(e.history_sec == 600, "history 99999 is capped at 600");
+  CHECK(e.bar_dir == 0 && e.smooth_ms == 2000, "bar direction 5 becomes horizontal, smoothing 99999 is capped at 2000 ms (screens 280)");
   CHECK(e.needle_color <= 0xFFFFFF, "colors are masked to 24 bits");
 
   printf("S7 power loss and corruption\n");
@@ -210,6 +212,10 @@ int main(int argc, char **argv) {
   gauge_config_init(); p = gauge_config_get_pages();
   CHECK(p[0].cells[0].gauge_type == GAUGE_TYPE_HISTOGRAM && p[0].cells[0].history_sec == 30, "trend graph, 30s default history");
   CHECK(!p[0].cells[0].ref_enabled && !p[0].cells[0].alert_fullscreen, "no reference line, no full-screen alert");
+  CHECK(p[0].cells[0].bar_dir == 0 && p[0].cells[0].smooth_ms == 0, "screens 280's bar direction and smoothing default to horizontal / off");
+  { std::string bar = "[{\"enabled\":true,\"layout\":0,\"cells\":[{\"enabled\":true,\"signal\":5,\"gauge_type\":4,\"bar_dir\":1,\"smooth_ms\":250,\"caption\":\"OIL\"}]}]";
+    JsonDocument d; deserializeJson(d, bar); gauge_config_pages_from_json(d.as<JsonArray>(), scratch);
+    CHECK(scratch[0].cells[0].gauge_type == GAUGE_TYPE_BAR && scratch[0].cells[0].bar_dir == 1 && scratch[0].cells[0].smooth_ms == 250, "a vertical bar with 250 ms smoothing loads as sent"); }
 
   printf("S9 the new text-size and dial-angle settings\n");
   wipe(); gauge_config_init(); p = gauge_config_get_pages();
@@ -462,8 +468,8 @@ int main(int argc, char **argv) {
   { wipe(); gauge_config_init(); p = gauge_config_get_pages();
     auto first = [&](SignalId sig) -> const CellConfig * { for (int i = 0; i < MAX_PAGES; i++) if (p[i].enabled && p[i].kind == PAGE_GAUGES && p[i].cells[0].signal == sig) return &p[i].cells[0]; return nullptr; };
     const CellConfig *clt = first(SIG_CLT), *oilt = first(SIG_OILT), *afr = first(SIG_AFR), *oilp = first(SIG_OILP), *fuelp = first(SIG_FUELP), *map = first(SIG_MAP);
-    CHECK(clt && clt->min_val == 40 && clt->max_val == 300, "the default coolant gauge uses the template: 40 to 300");
-    CHECK(oilt && oilt->min_val == 40 && oilt->max_val == 300, "the default oil temperature gauge is 40 to 300");
+    CHECK(clt && clt->min_val == 50 && clt->max_val == 250, "the default coolant gauge uses the template: 50 to 250 (screens 280)");
+    CHECK(oilt && oilt->min_val == 50 && oilt->max_val == 250, "the default oil temperature gauge is 50 to 250");
     CHECK(afr && afr->min_val == 10 && afr->max_val == 20, "the default AFR gauge is 10 to 20");
     CHECK(oilp && oilp->min_val == 0 && oilp->max_val == 100 && fuelp && fuelp->min_val == 0 && fuelp->max_val == 100, "the default oil and fuel pressure gauges are 0 to 100 psi");
     CHECK(map && map->min_val == -15 && map->max_val == 30 && map->rest_val == 0, "the default boost gauge is -15 to 30 psi and rests at 0 (atmosphere)"); }

@@ -212,8 +212,8 @@ R"rawliteral(
     // gauge_style.h (tests/host/test_editor_cells.js reads that file and checks they agree).
     // [min, max, warning on (1/0), warning level, 1 = warn above / 0 = warn below]. Temperatures F, pressures psi, MAP is boost psi.
     const SIGNAL_DEFAULT_RANGES = {
-      [SIG.RPM]: [0, 8000, 1, 7000, 1], [SIG.CLT]: [40, 300, 1, 230, 1], [SIG.MAP]: [-15, 30, 0, 0, 1], [SIG.AFR]: [10, 20, 0, 0, 1],
-      [SIG.OILP]: [0, 100, 1, 10, 0], [SIG.OILT]: [40, 300, 1, 260, 1], [SIG.FUELP]: [0, 100, 0, 0, 0], [SIG.FLEX]: [0, 100, 0, 0, 1],
+      [SIG.RPM]: [0, 8000, 1, 7000, 1], [SIG.CLT]: [50, 250, 1, 230, 1], [SIG.MAP]: [-15, 30, 0, 0, 1], [SIG.AFR]: [10, 20, 0, 0, 1],
+      [SIG.OILP]: [0, 100, 1, 10, 0], [SIG.OILT]: [50, 250, 1, 240, 1], [SIG.FUELP]: [0, 100, 0, 0, 0], [SIG.FLEX]: [0, 100, 0, 0, 1],
       [SIG.TPS]: [0, 100, 0, 0, 1], [SIG.BATTV]: [8, 16, 1, 12, 0], [SIG.EGT]: [0, 1800, 1, 1600, 1], [SIG.IAT]: [0, 200, 1, 150, 1],
       [SIG.AMBT]: [0, 120, 0, 0, 1], [SIG.HUM]: [0, 100, 0, 0, 1], [SIG.FUEL]: [0, 100, 1, 15, 0], [SIG.VSS]: [0, 160, 0, 0, 1], [SIG.GPS_SPD]: [0, 160, 0, 0, 1], [SIG.GPS_SATS]: [0, 20, 1, 4, 0],
       [SIG.GLAT]: [-2, 2, 0, 0, 1], [SIG.GLONG]: [-2, 2, 0, 0, 1], [SIG.GVERT]: [-2, 2, 0, 0, 1], [SIG.YAW]: [-120, 120, 0, 0, 1],

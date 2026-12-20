@@ -116,7 +116,8 @@ if [ -n "$LVGL" ] && [ -n "$ARDUINOJSON" ]; then
   for t in "test_dial_text:num1 num2up num3up num2x2 needleval needleval4 ticks angles angleshalf nan decimals" \
            "test_zones_needle:zones zoneshalf zonepix bandpix needlepix" \
            "test_indicator_page:layout states pixels nav" \
-           "test_caption_layout:capnum capdial caphist units face valign valignnum"; do
+           "test_caption_layout:capnum capdial caphist units face valign valignnum" \
+           "test_bar_gauge:layout zones smooth"; do
     name="${t%%:*}"
     if "${DISP[@]}" "$name.c" "${APP[@]}" "$CLOCK" "${LVOBJ[@]}" -lm -o "$T/$name" > "$T/log_build_$name" 2>&1; then
       for m in ${t#*:}; do run "${name}_$m" "$T/$name" "$m"; done
