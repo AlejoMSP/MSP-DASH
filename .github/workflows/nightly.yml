@@ -1,0 +1,121 @@
+# Nightly (1a.2): every night, when the working branch has new commits, build every firmware and the app and publish
+# them as a pre-release "nightly-YYYY-MM-DD" (title "nightly.YYYY-MM-DD", the version the app is stamped with). The app
+# (Settings: Nightly) updates itself from the newest one and its Flash page flashes the boards from it. The last 7 are kept.
+# A schedule only runs from the default branch's copy of this file: until it is merged, a push that changes this file
+# makes a nightly (and Actions > Nightly > Run workflow does, once it is on the default branch).
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 9 * * *"   # 4 AM Eastern (5 AM in summer)
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/nightly.yml"]
+
+permissions:
+  contents: write
+
+env:
+  NIGHTLY_BRANCH: claude/project-thread-fv3sm1   # the working branch: same-day fixes
+  KEEP: 7
+
+jobs:
+  name:
+    runs-on: ubuntu-24.04
+    outputs:
+      skip: ${{ steps.n.outputs.skip }}
+      tag: ${{ steps.n.outputs.tag }}
+      ver: ${{ steps.n.outputs.ver }}
+      sha: ${{ steps.n.outputs.sha }}
+      prev: ${{ steps.n.outputs.prev }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.NIGHTLY_BRANCH }}
+          fetch-depth: 0
+      - id: n
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --tags --force --quiet
+          sha=$(git rev-parse HEAD)
+          prev=$(git tag -l 'nightly-*' --sort=-creatordate | head -1)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ -n "$prev" ] && [ "$(git rev-list -n1 "$prev")" = "$sha" ]; then
+            echo "No new commits since $prev: no nightly tonight"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          d=$(TZ=America/New_York date +%Y-%m-%d); tag="nightly-$d"; ver="nightly.$d"; n=1
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do n=$((n+1)); tag="nightly-$d.$n"; ver="nightly.$d.$n"; done
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          { echo "tag=$tag"; echo "ver=$ver"; echo "sha=$sha"; echo "prev=$prev"; } >> "$GITHUB_OUTPUT"
+          echo "Nightly $tag from $sha (previous: ${prev:-none})"
+
+  setup-exe:
+    needs: name
+    if: needs.name.outputs.skip != 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.name.outputs.sha }}
+      - run: dotnet build installer/MSP-DASH-Setup/MSP-DASH-Setup.csproj -c Release -o out "-p:InformationalVersion=${{ needs.name.outputs.ver }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: setup-exe
+          path: out/MSP-DASH-Setup.exe
+
+  firmware:
+    needs: [name, setup-exe]
+    if: needs.name.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ARDUINO_DIRECTORIES_USER: ${{ github.workspace }}/.arduino
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.name.outputs.sha }}
+          fetch-depth: 0
+      - name: arduino-cli
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: ESP32 core and libraries (the versions tools/setup-pc.ps1 installs)
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.11
+          arduino-cli lib install "lvgl@8.4.0"
+          arduino-cli lib install "ArduinoJson@7.2.0"
+          arduino-cli lib install "GFX Library for Arduino@1.6.9"
+          arduino-cli lib install "ESP Async WebServer@3.12.1"
+          arduino-cli lib install "Async TCP@3.6.1"
+          cp lvgl-config/lv_conf.h "$ARDUINO_DIRECTORIES_USER/libraries/lv_conf.h"
+      - name: Build
+        run: bash tools/release-build.sh "${{ needs.name.outputs.tag }}"   # the manifest names the release tag: the app downloads from it
+      - uses: actions/download-artifact@v6
+        with:
+          name: setup-exe
+          path: setup
+      - name: Publish, keep the last ${{ env.KEEP }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.name.outputs.tag }}
+          VER: ${{ needs.name.outputs.ver }}
+          SHA: ${{ needs.name.outputs.sha }}
+          PREV: ${{ needs.name.outputs.prev }}
+        run: |
+          range=$SHA; [ -n "$PREV" ] && range="$PREV..$SHA"
+          {
+            echo "Nightly build of \`$NIGHTLY_BRANCH\` at ${SHA:0:7}: not a tested release."
+            echo
+            python3 -c "import json;m=json.load(open('dist/manifest.json'));b={};[b.setdefault(f['firmware'],f['build']) for f in m['files']];print('Builds: '+', '.join(k+' '+str(v) for k,v in b.items()))"
+            echo
+            echo "Changes since ${PREV:-the start}:"
+            git log --no-merges --format='- %s' $range | head -60
+          } > notes.md
+          cat notes.md
+          gh release create "$TAG" dist/* setup/MSP-DASH-Setup.exe --target "$SHA" --title "$VER" --notes-file notes.md --prerelease
+          gh release list --limit 100 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | reverse | .[]?.tagName' \
+            | tail -n +$((KEEP + 1)) | while read -r old; do echo "removing $old"; gh release delete "$old" --yes --cleanup-tag; done

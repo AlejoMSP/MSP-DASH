@@ -41,7 +41,7 @@ if ($Board -eq "1.75") {
 }
 Write-Host "Building for the Waveshare AMOLED $Board"
 $fqbn = "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB"
-& arduino-cli compile --clean --fqbn $fqbn @props --build-path $build $sketch
+Invoke-ArduinoCompile (@("--clean", "--fqbn", $fqbn) + $props + @("--build-path", $build, $sketch))
 if ($LASTEXITCODE -ne 0) { Write-Host "Build FAILED" -ForegroundColor Red; exit 1 }
 if ($Port) { & arduino-cli upload -p $Port --fqbn $fqbn --input-dir $build $sketch; exit $LASTEXITCODE }
 if ($Upload) {

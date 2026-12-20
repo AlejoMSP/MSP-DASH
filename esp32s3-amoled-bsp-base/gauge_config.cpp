@@ -80,7 +80,7 @@ static CellConfig makeCell(bool enabled, SignalId signal, GaugeType type, int32_
   c.low_crit = c.low_warn = c.high_warn = c.high_crit = 0;
   c.zone_style = GAUGE_ZONE_BANDS;
   c.needle_hub_pct = 0; c.needle_tip_pct = 0;
-  c.needle_w = GAUGE_NEEDLE_W_DEFAULT; c.needle_glow = false; c.icon = 0; c.icon_pos = 0; c.text_xy = false; c.cap_x = c.cap_y = c.val_x = c.val_y = 0;
+  c.needle_w = GAUGE_NEEDLE_W_DEFAULT; c.needle_glow = false; c.icon = 0; c.icon_pos = 0; c.icon_size = 0; c.text_xy = false; c.cap_x = c.cap_y = c.val_x = c.val_y = 0;
   c.dial_x = c.dial_y = 0;
   c.peak_hold = false; c.peak_hold_s = GAUGE_PEAK_HOLD_S_DEFAULT;
   c.has_warning = hasWarning;
@@ -175,7 +175,7 @@ static void serializeCell(JsonObject o, const CellConfig *c) {
   o["needle_tip_pct"] = c->needle_tip_pct;
   o["needle_w"] = c->needle_w;
   o["needle_glow"] = c->needle_glow;
-  if (c->icon) { o["icon"] = c->icon; o["icon_pos"] = c->icon_pos; }
+  if (c->icon) { o["icon"] = c->icon; o["icon_pos"] = c->icon_pos; if (c->icon_size) o["icon_size"] = c->icon_size; }
   o["dial_x"] = c->dial_x; o["dial_y"] = c->dial_y;
   o["peak_hold"] = c->peak_hold; o["peak_hold_s"] = c->peak_hold_s;
   o["text_xy"] = c->text_xy;
@@ -256,6 +256,7 @@ static void deserializeCell(JsonObject o, CellConfig *c) {
   if (c->icon < 0 || c->icon > GAUGE_ICON_COUNT) c->icon = 0;          // an icon this firmware does not have: none
   c->icon_pos = o["icon_pos"] | 0;
   if (c->icon_pos < 0 || c->icon_pos > 2) c->icon_pos = 0;
+  c->icon_size = gauge_resolve_icon_size(o["icon_size"] | 0);   // 0 = automatic; anything else not offered: automatic
   c->text_xy = o["text_xy"] | false;
   c->cap_x = gauge_resolve_text_xy(o["cap_x"] | 0); c->cap_y = gauge_resolve_text_xy(o["cap_y"] | 0);
   c->val_x = gauge_resolve_text_xy(o["val_x"] | 0); c->val_y = gauge_resolve_text_xy(o["val_y"] | 0);

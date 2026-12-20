@@ -487,6 +487,11 @@ static int16_t dial_aligned_shift(int valign, int32_t start, int32_t sweep, int1
 
 static void gesture_event_cb(lv_event_t *e);
 
+// The page shown now (0-based among the enabled pages, as /gauges.json lists them) and how many there are (screens 278:
+// /status.json, for the Setup app's Live view)
+int gauge_app_current_page(void) { return s_current_page; }
+int gauge_app_page_count(void) { return s_num_active_pages; }
+
 static void switch_to_page(int index) {
   s_current_page = index;
   lv_disp_load_scr(pages[index].page);
@@ -655,7 +660,8 @@ static void attach_caption_icon(lv_obj_t *container, const CellConfig *cfg, Cell
   const lv_font_t *capFont = lv_obj_get_style_text_font(s_capLabel, 0);
   int32_t size = capFont ? (int32_t)lv_font_get_line_height(capFont) : 20;
   lv_obj_t *ic = lv_label_create(container);
-  lv_obj_set_style_text_font(ic, gauge_icon_font(cfg->icon_pos == 2 ? size + 12 : size), 0);   // in place of the caption: a size up
+  int32_t iconSize = gauge_resolve_icon_size(cfg->icon_size);   // screens 276: a size picked in the editor wins
+  lv_obj_set_style_text_font(ic, gauge_icon_font(iconSize ? iconSize : (cfg->icon_pos == 2 ? size + 12 : size)), 0);   // automatic: the caption's size, a size up in place of it
   rt->iconColor = lv_obj_get_style_text_color(s_capLabel, 0);
   lv_obj_set_style_text_color(ic, rt->iconColor, 0);
   lv_label_set_text(ic, GAUGE_ICON_TEXT[cfg->icon]);
@@ -918,8 +924,12 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
             cyk = (pAlign == GAUGE_VALIGN_TOP) ? t2 + pHi * r2 : (pAlign == GAUGE_VALIGN_BOTTOM) ? b2 + pLo * r2 : (t2 + b2) / 2.0f + (pHi + pLo) / 2.0f * r2;
             ks = pStart; kw = pSweep;
           }
+          // Top align puts the tick ends right at the top of the free area, so check the fit at the ticks (what shows):
+          // checked at the outer edge (meterPad further out) it always failed and a top half moon never grew (screens 277).
+          // The ring outside the ticks is only the meter's background, cut off by the cell and the glass.
+          float R = ((k ? pAlign : valign) == GAUGE_VALIGN_TOP) ? cand / 2.0f - meterPad : cand / 2.0f;
           for (int32_t a = 0; a <= kw && ok; a += 3) {
-            float rad = (float)(ks + a) * 0.01745329f, R = cand / 2.0f;
+            float rad = (float)(ks + a) * 0.01745329f;
             float x = cellCx + sinf(rad) * R, y = cyk - cosf(rad) * R, dx = x - 233.0f, dy = y - 233.0f;
             if (dx * dx + dy * dy > (s_glassR - 2.0f) * (s_glassR - 2.0f) || x < rect.x + 2.0f || x > rect.x + rect.w - 2.0f) ok = false;
           }

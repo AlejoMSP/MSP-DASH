@@ -1,0 +1,32 @@
+{
+ "name": "Mazda Miata ND",
+ "width": 1600,
+ "height": 787,
+ "holes": [
+  {
+   "shape": "round",
+   "x": 372,
+   "y": 454,
+   "r": 161,
+   "kind": "gauge",
+   "id": "h1"
+  },
+  {
+   "shape": "round",
+   "x": 791,
+   "y": 374,
+   "r": 200,
+   "kind": "gauge",
+   "id": "h2"
+  },
+  {
+   "shape": "round",
+   "x": 1210,
+   "y": 446,
+   "r": 160,
+   "kind": "gauge",
+   "id": "h3"
+  }
+ ],
+ "source": "Drawing supplied by the project owner (Daniel), 2026-12-20"
+}

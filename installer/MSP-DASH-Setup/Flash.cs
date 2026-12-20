@@ -76,7 +76,8 @@ namespace MspDashSetup
             FBoard.Items.Clear();
             foreach (var k in keys) FBoard.Items.Add(new ComboBoxItem { Content = BoardOf(k).Label, Tag = k });
             FBoard.SelectedIndex = Math.Max(0, keys.IndexOf(prev ?? (hw.S143 ? "s143" : keys.Last())));
-            if (FPw.Password.Length == 0) FPw.Password = ReadOtaPassword();
+            if (FPw.Password.Length == 0) { var saved = AppState.Load().OtaPw; FPw.Password = saved.Length > 0 ? saved : ReadOtaPassword(); }
+            if (!_srcInit) { _srcInit = true; if (AppState.Load().ChannelOrDefault != "stable") FNightly.IsChecked = true; else FRelease.IsChecked = true; }
             RefreshPorts();
             FlashModeChanged(null, null);
             if (FWifi.IsChecked == true && _found.Count == 0) _ = Discover();
@@ -96,7 +97,8 @@ namespace MspDashSetup
             bool usb = FUsb.IsChecked == true;
             FUsbPanel.Visibility = usb ? Visibility.Visible : Visibility.Collapsed;
             FWifiPanel.Visibility = usb ? Visibility.Collapsed : Visibility.Visible;
-            FFirst.Visibility = usb && FRelease.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            FFirst.Visibility = usb && Prebuilt ? Visibility.Visible : Visibility.Collapsed;
+            if (Prebuilt && Src != _shownSrc && _page == 6) { _shownSrc = Src; _ = RefreshGhLatest(); }
             var b = BoardOf((FBoard.SelectedItem as ComboBoxItem)?.Tag as string);
             FUsbHint.Text = b?.Hint ?? "";
             if (!usb && _found.Count == 0 && _page == 6 && !_finding) _ = Discover();
@@ -130,30 +132,82 @@ namespace MspDashSetup
         bool _finding;
         void FindClick(object s, RoutedEventArgs e) { if (!_finding) _ = Discover(); }
 
-        // the build number currently on GitHub's main branch for a given kind of board, read straight out of
-        // the same #define the firmware itself reports - the single source of truth for whether a board
-        // someone finds on the network is current, even if this PC's own copy hasn't been pulled yet.
-        readonly Dictionary<string, int?> _ghLatest = new Dictionary<string, int?>();
-        async Task<int?> GhLatestBuild(string kind)
+        // ---- Stable / Nightly (1a.2): each channel's manifest.json (tools/release-build.sh) says every board's build ----
+        bool _srcInit; string _shownSrc;
+        bool Prebuilt => FRelease.IsChecked == true || FNightly.IsChecked == true;
+        string Src => FNightly.IsChecked == true ? "nightly" : "stable";
+        void AdvancedChanged(object s, RoutedEventArgs e)
         {
-            try
-            {
-                string relPath = kind == "hub" ? "esp32-input/esp32-input.ino"
-                                : kind == "gauge" ? "aircore/aircore.ino"
-                                : "esp32s3-amoled-bsp-base/build_info.h";
-                string macro = kind == "hub" ? "INPUT_BUILD" : kind == "gauge" ? "AIRCORE_BUILD" : "FW_BUILD_NUMBER";
-                string url = Setup.RepoWeb.Replace("https://github.com/", "https://raw.githubusercontent.com/") + "/main/" + relPath;
-                var m = Regex.Match(await GetText(url, 6), "^\\s*#define\\s+" + macro + "\\s+(\\d+)", RegexOptions.Multiline);
-                return m.Success ? int.Parse(m.Groups[1].Value) : (int?)null;
-            }
-            catch { return null; }
+            bool adv = FAdvanced.IsChecked == true;
+            FBuild.Visibility = adv ? Visibility.Visible : Visibility.Collapsed;
+            if (!adv && FBuild.IsChecked == true) FRelease.IsChecked = true;
+            if (adv) FBuild.IsChecked = true;
         }
+        readonly Dictionary<string, (string tag, Dictionary<string, object> man)> _manifests = new Dictionary<string, (string, Dictionary<string, object>)>();
+        async Task<(string tag, Dictionary<string, object> man)> Manifest(string src)
+        {
+            if (_manifests.TryGetValue(src, out var m)) return m;
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            string url;
+            if (src == "nightly")
+            {
+                var all = await AppUpdate.Releases();
+                var top = all == null ? null : AppUpdate.OfChannel(all, "nightly").FirstOrDefault();
+                if (top == null) throw new Exception("No nightly build on GitHub yet.");
+                url = Setup.RepoWeb + "/releases/download/" + Str(top, "tag_name") + "/manifest.json";
+            }
+            else url = Setup.RepoWeb + "/releases/latest/download/manifest.json";
+            var man = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(await GetText(url, 30));
+            return _manifests[src] = (Str(man, "tag"), man);
+        }
+        // the build of each kind of board in a manifest: hub, screen, gauge
+        static Dictionary<string, int?> BuildsOf(Dictionary<string, object> man)
+        {
+            var d = new Dictionary<string, int?> { { "hub", null }, { "screen", null }, { "gauge", null } };
+            foreach (Dictionary<string, object> f in (System.Collections.ArrayList)man["files"])
+            {
+                var fw = Str(f, "firmware"); var k = fw == "hub" ? "hub" : fw == "screens" ? "screen" : fw == "aircore" ? "gauge" : null;
+                if (k != null && !d[k].HasValue) d[k] = Int(f, "build");
+            }
+            return d;
+        }
+        // The first builds that remember the WiFi, fixed address and update password built into a board (hub 96 /
+        // screens 279): a release or nightly has none built in, so an older one sent over WiFi would cut the board off.
+        const int HubKeepsWifi = 96, ScreensKeepWifi = 279;
+        readonly Dictionary<string, int?> _ghLatest = new Dictionary<string, int?>();
         async Task RefreshGhLatest()
         {
-            foreach (var kind in new[] { "hub", "screen", "gauge" }) _ghLatest[kind] = await GhLatestBuild(kind);
-            FGhLatest.Text = _ghLatest.Values.All(v => !v.HasValue) ? "GitHub: not reachable"
-                : "GitHub latest:  hub " + (_ghLatest["hub"]?.ToString() ?? "?") + "   ·   screens " + (_ghLatest["screen"]?.ToString() ?? "?") +
-                  "   ·   gauge driver " + (_ghLatest["gauge"]?.ToString() ?? "?");
+            var parts = new List<string>();
+            foreach (var src in new[] { "stable", "nightly" })
+            {
+                try
+                {
+                    var (tag, man) = await Manifest(src); var b = BuildsOf(man);
+                    parts.Add((src == "stable" ? "Stable " : "Nightly ") + tag.Replace("nightly-", "") + ":  hub " + (b["hub"]?.ToString() ?? "?") + " · screens " + (b["screen"]?.ToString() ?? "?") + " · gauge " + (b["gauge"]?.ToString() ?? "?"));
+                    if (src == Src) { _ghLatest.Clear(); foreach (var kv in b) _ghLatest[kv.Key] = kv.Value; }
+                }
+                catch (Exception ex) { parts.Add((src == "stable" ? "Stable" : "Nightly") + ": " + (ex.Message.StartsWith("No nightly") ? ex.Message : "not reachable")); }
+            }
+            FGhLatest.Text = string.Join("     ", parts);
+            foreach (var f in _found.Where(x => x.Box != null))
+                if (_ghLatest.TryGetValue(f.Kind, out var want) && want.HasValue)
+                    f.Box.Foreground = (Brush)FindResource(f.Build == want.Value ? "Green" : "Amber");
+        }
+        // "Update all": tick every board on the network that is not on the chosen channel's build, then flash them
+        void UpdateAllClick(object s, RoutedEventArgs e)
+        {
+            if (_running || _finding) return;
+            if (!Prebuilt) { MessageBox.Show(this, "Pick Stable or Nightly first.", "MSP-DASH"); return; }
+            _settingAll = true;
+            int n = 0;
+            foreach (var f in _found.Where(x => x.Box != null))
+            {
+                bool behind = f.Box.IsEnabled && _ghLatest.TryGetValue(f.Kind, out var want) && want.HasValue && f.Build != want.Value;
+                f.Box.IsChecked = behind; if (behind) n++;
+            }
+            _settingAll = false; UpdateSelectAllState();
+            if (n == 0) { MessageBox.Show(this, "Every board found is already on " + (Src == "nightly" ? "the nightly" : "the stable") + " build.", "MSP-DASH"); return; }
+            NextClick(null, null);   // the Flash button: checks, then runs
         }
 
         // ---- select all ----
@@ -183,6 +237,7 @@ namespace MspDashSetup
             _finding = true;
             FFound.Text = "Searching the network...";
             FGhLatest.Text = "GitHub: checking...";
+            _manifests.Clear();
             FList.Children.Clear();
             _found.Clear();
             _settingAll = true; FAll.IsChecked = false; _settingAll = false;
@@ -267,14 +322,14 @@ namespace MspDashSetup
             UpdateSelectAllState();
             _finding = false;
         }
-        static string Str(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null ? v.ToString() : "";
-        static int Int(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null && int.TryParse(v.ToString(), out var i) ? i : 0;
-        static async Task<string> GetText(string url, int seconds)
+        internal static string Str(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null ? v.ToString() : "";
+        internal static int Int(Dictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null && int.TryParse(v.ToString(), out var i) ? i : 0;
+        internal static async Task<string> GetText(string url, int seconds)
         {
             using (var c = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(seconds)))
             using (var r = await Http.GetAsync(url, c.Token)) { r.EnsureSuccessStatusCode(); return await r.Content.ReadAsStringAsync(); }
         }
-        static List<FoundBoard> UdpAsk(int ms)
+        internal static List<FoundBoard> UdpAsk(int ms)
         {
             var outp = new List<FoundBoard>();
             var targets = new List<IPAddress> { IPAddress.Broadcast };
@@ -315,18 +370,34 @@ namespace MspDashSetup
         async Task RunFlash()
         {
             _running = true; _flashDone = false;
-            bool usb = FUsb.IsChecked == true, release = FRelease.IsChecked == true, first = FFirst.IsChecked == true;
+            bool usb = FUsb.IsChecked == true, release = Prebuilt, first = FFirst.IsChecked == true;
+            var src = Src;
             var repo = Repo; var pw = FPw.Password;
             var port = (FPort.SelectedItem as ComboBoxItem)?.Tag as string;
             var board = BoardOf((FBoard.SelectedItem as ComboBoxItem)?.Tag as string);
-            var picked = _found.Where(f => f.Box?.IsChecked == true).ToList();
+            var picked = _found.Where(f => f.Box?.IsChecked == true).OrderBy(f => f.Kind == "hub" ? 0 : f.Kind == "screen" ? 1 : 2).ToList();   // hub, screens, gauge driver
+            if (release && !usb)
+            {
+                // A release or nightly has no WiFi built in: only send it to boards that remember theirs, and only a build that reads it back
+                string stop = null;
+                try
+                {
+                    var b = BuildsOf((await Manifest(src)).man);
+                    if (picked.Any(f => f.Kind == "hub") && (b["hub"] ?? 0) < HubKeepsWifi) stop = "That build of the hub (" + b["hub"] + ") is older than hub " + HubKeepsWifi + ": it would forget your WiFi. Use Nightly, or USB.";
+                    else if (picked.Any(f => f.Kind == "screen") && (b["screen"] ?? 0) < ScreensKeepWifi) stop = "That build of the screens (" + b["screen"] + ") is older than screens " + ScreensKeepWifi + ": they would forget your WiFi. Use Nightly, or USB.";
+                    var old = picked.FirstOrDefault(f => (f.Kind == "hub" && f.Build < HubKeepsWifi) || (f.Kind == "screen" && f.Build < ScreensKeepWifi));
+                    if (stop == null && old != null) stop = (old.Kind == "hub" ? "The hub" : "Screen " + old.Name) + " runs build " + old.Build + ", which has not saved its WiFi yet. Flash it once with Advanced: build from my copy, then Stable and Nightly work.";
+                }
+                catch (Exception ex) { stop = "Could not read the " + src + " build list: " + ex.Message; }
+                if (stop != null) { _running = false; _flashDone = true; NowText.Text = "Not started"; Log(stop); MessageBox.Show(this, stop, "MSP-DASH"); BNext.Visibility = Visibility.Visible; BNext.Content = "Flash another"; return; }
+            }
             _steps.Clear();
             if (usb)
             {
                 if (release)
                 {
                     string file = null;
-                    _steps.Add(new StepVm { Name = "Download " + board.Release + (first ? "-full" : "") + ".bin", Weight = 25, Work = async st => (file = await DownloadRelease(st, board.Release, first)) != null });
+                    _steps.Add(new StepVm { Name = "Download " + board.Release + (first ? "-full" : "") + ".bin", Weight = 25, Work = async st => (file = await DownloadRelease(st, src, board.Release, first)) != null });
                     _steps.Add(new StepVm { Name = "Flash over USB (" + port + ")", Weight = 55, Work = st => EsptoolFlash(st, port, file, first) });
                 }
                 else
@@ -342,7 +413,7 @@ namespace MspDashSetup
                 foreach (var key in picked.Select(p => p.Key).Distinct())
                 {
                     var b = BoardOf(key);
-                    _steps.Add(new StepVm { Name = "Download " + b.Release + ".bin", Weight = 10, Work = async st => { var f = await DownloadRelease(st, b.Release, false); files[key] = f; return f != null; } });
+                    _steps.Add(new StepVm { Name = "Download " + b.Release + ".bin", Weight = 10, Work = async st => { var f = await DownloadRelease(st, src, b.Release, false); files[key] = f; return f != null; } });
                 }
                 foreach (var f in picked)
                 {
@@ -376,6 +447,7 @@ namespace MspDashSetup
                 done += st.Weight; SetRing(done, total);
             }
             _running = false; _flashDone = true;
+            if (ok && pw.Length > 0) try { var st0 = AppState.Load(); st0.OtaPw = pw; st0.Save(); } catch { }   // remembered for next time (this Windows user only)
             NowText.Text = ok ? "Done" : "Stopped: see the step marked failed";
             if (!ok) Details.IsExpanded = true;
             BNext.Visibility = Visibility.Visible; BNext.Content = "Flash another";
@@ -450,16 +522,14 @@ namespace MspDashSetup
         }
 
         // ---- the latest release ----
-        async Task<string> DownloadRelease(StepVm st, string name, bool full)
+        async Task<string> DownloadRelease(StepVm st, string src, string name, bool full)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var js = new JavaScriptSerializer();
-            var man = js.Deserialize<Dictionary<string, object>>(await GetText(Setup.RepoWeb + "/releases/latest/download/manifest.json", 30));
-            var tag = Str(man, "tag");
+            var (tag, man) = await Manifest(src);
             var want = name + (full ? "-full" : "") + ".bin";
             Dictionary<string, object> entry = null;
             foreach (Dictionary<string, object> f in (System.Collections.ArrayList)man["files"]) if (Str(f, "file") == want) entry = f;
-            if (entry == null) { st.State = "failed: not in release"; Log("The latest release (" + tag + ") has no " + want + "."); return null; }
+            if (entry == null) { st.State = "failed: not in release"; Log((src == "nightly" ? "The nightly " : "The release ") + tag + " has no " + want + "."); return null; }
             var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "MSP-DASH", tag);
             Directory.CreateDirectory(dir);
             var path = System.IO.Path.Combine(dir, want);

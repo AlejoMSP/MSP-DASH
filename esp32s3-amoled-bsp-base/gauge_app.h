@@ -95,6 +95,8 @@ extern volatile int g_requested_page; // -1 = no change requested, 0-7 = switch 
 // same safe way as g_requested_page (checked/cleared inside the LVGL
 // timer callback).
 extern volatile int g_page_nav_delta;
+int gauge_app_current_page(void);   // 0-based among the enabled pages (screens 278)
+int gauge_app_page_count(void);
 
 // Hub buttons (build 172): hold Prev = hide the full-screen warning (like a tap), and short messages
 // ("Buttons: this screen", "Marker 3") shown for 1.5 s. Both are handled inside the LVGL timer like the above.

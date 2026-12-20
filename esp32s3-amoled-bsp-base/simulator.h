@@ -42,6 +42,7 @@ void sim_note_remote(void);
 #include "gauge_config.h"
 
 #define SIM_TIMEOUT_MS 600000UL   // 10 minutes
+#define SIM_KEEP_MS    120000UL   // the PC app's keep-alive: each one holds it on this long (it pings every 30 s)
 
 // Starts feeding fake values. manual=false: an automatic demo (a rev cycle with
 // warming temperatures, nothing that trips the default warnings). manual=true:
@@ -61,6 +62,11 @@ void sim_notify_real_frame(void);
 // Manual mode: set one signal (clamped to its range) and restart the timeout.
 // Returns false if the simulator is not running in manual mode.
 bool sim_set_manual(int sig, float value);
+
+// The PC app keeps it running for as long as the app is open (hub 97): each call pushes the switch-off to at least
+// SIM_KEEP_MS from now. When the app closes the calls stop, and it switches off SIM_KEEP_MS later (or at the
+// normal 10 minutes, whichever is later). Real CAN traffic still stops it at once. False if it is not running.
+bool sim_keepalive(void);
 
 bool sim_is_manual(void);
 float sim_value(int sig);              // the value last fed for this signal

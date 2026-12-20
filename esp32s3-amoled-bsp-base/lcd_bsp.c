@@ -144,8 +144,9 @@ void lcd_lvgl_Init(void)
 
   lvgl_mux = xSemaphoreCreateMutex(); //mutex semaphores
   assert(lvgl_mux);
-  // Screens 274: pinned to core 1 (with loop() and CAN), away from WiFi and espnow_tx on core 0
-  xTaskCreatePinnedToCore(example_lvgl_port_task, "LVGL", EXAMPLE_LVGL_TASK_STACK_SIZE, NULL, EXAMPLE_LVGL_TASK_PRIORITY, NULL, 1);
+  // Not pinned (screens 275): 274 pinned it to core 1, where it starved setup()/loop() (same core, lower priority):
+  // the no-data sweep crawled and a screen never joined WiFi. Either core keeps it free to run while core 1 is busy.
+  xTaskCreate(example_lvgl_port_task, "LVGL", EXAMPLE_LVGL_TASK_STACK_SIZE, NULL, EXAMPLE_LVGL_TASK_PRIORITY, NULL);
   if (example_lvgl_lock(-1)) 
   {   
     build_gauge_app();      /* Our multi-page gauge cluster - replaces the original lv_demo_widgets() placeholder */

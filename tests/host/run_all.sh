@@ -89,6 +89,7 @@ if [ -n "$ARDUINOJSON" ]; then
     "$S/sd_logging.cpp" "$S/screen_clock.cpp" test_sim_logging.cpp
   run typecheck                  ./typecheck.sh
   run check_pages_match_compiler ./check_pages_match_compiler.sh
+  run check_app_copies           ./check_app_copies.sh
 else
   skipped+=("ArduinoJson tests"); echo "SKIP  ArduinoJson tests: set ARDUINOJSON=<ArduinoJson>/src"
 fi
@@ -121,6 +122,10 @@ if [ -n "$LVGL" ] && [ -n "$ARDUINOJSON" ]; then
       for m in ${t#*:}; do run "${name}_$m" "$T/$name" "$m"; done
     else failed+=("$name (build)"); echo "FAIL  $name (build)"; tail -20 "$T/log_build_$name" | sed 's/^/      /'; fi
   done
+  # the gauge editor's preview against the real screen: half-moon size and place (screens 276)
+  if "${DISP[@]}" probe_halfmoon.c "${APP[@]}" "$CLOCK" "${LVOBJ[@]}" -lm -o "$T/probe_halfmoon" > "$T/log_build_probe" 2>&1 && "$T/probe_halfmoon" > "$T/halfmoon.json"; then
+    run test_halfmoon_preview node test_halfmoon_preview.js "$T/halfmoon.json"
+  else failed+=("probe_halfmoon (build)"); echo "FAIL  probe_halfmoon (build)"; tail -20 "$T/log_build_probe" | sed 's/^/      /'; fi
   # end to end: real simulator -> real config -> real display code, linked as C++
   ctest test_integration "" "${CXX[@]}" "${LVF[@]}" "${AJ[@]}" -DGAUGE_CFG_DIR="\"$T/cfg3\"" \
     "$S/gauge_config.cpp" "$S/simulator.cpp" "$S/screen_clock.cpp" "$S/custom_slots_screen.cpp" test_integration.cpp \
@@ -130,7 +135,7 @@ else
 fi
 
 echo "== Web page tests (node)"
-for f in test_*.js; do run "${f%.js}" node "$f"; done
+for f in test_*.js; do [ "$f" = test_halfmoon_preview.js ] && continue; run "${f%.js}" node "$f"; done   # the half-moon test needs the LVGL probe (above)
 
 echo
 echo "${#passed[@]} passed, ${#failed[@]} failed, ${#skipped[@]} groups skipped"

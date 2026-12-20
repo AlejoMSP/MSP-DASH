@@ -16,8 +16,13 @@
 #ifndef OTA_PASSWORD
 #define OTA_PASSWORD ""
 #endif
+// Hub 96 / screens 279: a board built with a password remembers it (NVS "built" "otapw", set at start-up through
+// ota_set_saved_password), so a build without one (a release or a nightly) still asks for it.
+static inline const char **ota_saved_pw_slot(void) { static const char *pw = ""; return &pw; }
+static inline void ota_set_saved_password(const char *pw) { *ota_saved_pw_slot() = pw ? pw : ""; }
 static inline bool ota_password_ok(const char *given) {
-  return OTA_PASSWORD[0] == '\0' || (given && strcmp(given, OTA_PASSWORD) == 0);
+  const char *want = OTA_PASSWORD[0] ? OTA_PASSWORD : *ota_saved_pw_slot();
+  return want[0] == '\0' || (given && strcmp(given, want) == 0);
 }
 #define OTA_WRONG_PASSWORD "Refused: wrong or missing update password (OTA_PASSWORD in wifi_config.h)."
 

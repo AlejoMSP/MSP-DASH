@@ -1,0 +1,32 @@
+{
+ "name": "Subaru WRX",
+ "width": 1600,
+ "height": 961,
+ "holes": [
+  {
+   "shape": "round",
+   "x": 401,
+   "y": 496,
+   "r": 186,
+   "kind": "gauge",
+   "id": "h1"
+  },
+  {
+   "shape": "round",
+   "x": 815,
+   "y": 396,
+   "r": 196,
+   "kind": "gauge",
+   "id": "h2"
+  },
+  {
+   "shape": "round",
+   "x": 1232,
+   "y": 477,
+   "r": 189,
+   "kind": "gauge",
+   "id": "h3"
+  }
+ ],
+ "source": "Drawing supplied by the project owner (Daniel), 2026-12-20"
+}

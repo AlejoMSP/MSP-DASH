@@ -64,7 +64,7 @@
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
 #include "fw_update.h"     // copied in: updates from the latest GitHub Release, installed only on a click (hub 82 on)
 
-#define INPUT_BUILD 94
+#define INPUT_BUILD 97
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -452,12 +452,28 @@ static void apSave() { Preferences p; p.begin("ap", false); p.putBytes("cfg", &s
 static char s_homeSavedSsid[33] = "", s_homeSavedPass[65] = "";
 static const char *s_homeSsid = "", *s_homePass = "";
 static int s_homeSrc = HOME_NONE;
+// Hub 96: what wifi_config.h held is remembered (NVS "built"), so a build without it (a release or a nightly from the
+// app) still joins the home network, keeps its fixed address and asks for the same update password.
+static char s_builtSsid[33] = "", s_builtPass[65] = "", s_otaSaved[65] = "";
+static void builtRemember() {
+  Preferences p; p.begin("built", false);
+  auto keep = [&](const char *key, const char *val, char *out, size_t n) {
+    if (val && val[0]) { if (p.getString(key, "") != val) p.putString(key, val); strlcpy(out, val, n); }
+    else if (p.isKey(key)) p.getString(key, out, n);
+  };
+  bool hasSsid = WIFI_SSID[0] && strcmp(WIFI_SSID, "YOUR_SSID_HERE");
+  keep("ssid", hasSsid ? WIFI_SSID : "", s_builtSsid, sizeof s_builtSsid);
+  keep("pass", hasSsid ? WIFI_PASSWORD : "", s_builtPass, sizeof s_builtPass);
+  keep("otapw", OTA_PASSWORD, s_otaSaved, sizeof s_otaSaved);
+  p.end();
+  ota_set_saved_password(s_otaSaved);
+}
 static void homeLoad() {
   Preferences p; p.begin("home", true);
   if (p.isKey("ssid")) p.getString("ssid", s_homeSavedSsid, sizeof s_homeSavedSsid);
   if (p.isKey("pass")) p.getString("pass", s_homeSavedPass, sizeof s_homeSavedPass);
   p.end();
-  s_homeSrc = home_pick(s_homeSavedSsid, s_homeSavedPass, WIFI_SSID, WIFI_PASSWORD, &s_homeSsid, &s_homePass);
+  s_homeSrc = home_pick(s_homeSavedSsid, s_homeSavedPass, s_builtSsid, s_builtPass, &s_homeSsid, &s_homePass);
 }
 // ---- updates from GitHub (fw_update.h): the hub's own file, and the screens' to show on the Firmware page ----
 static FwWant s_fwFiles[] = { { "hub", FW_BOARD_HUB, {}, 0 }, { "screens", FW_BOARD_SCREENS, {}, 0 } };
@@ -1316,8 +1332,11 @@ static void setupWeb() {
       if (last && millis() - last < 1000) { server.send(409, "text/plain", "Real CAN frames are arriving, so the simulator will not start. It only runs while the bus is silent."); return; }
       sim_start(server.arg("mode") == "manual");
       server.send(200, "text/plain", "OK");
+    } else if (cmd == "keep") {   // the PC app, every 30 s while its "run until stopped" is on (hub 97)
+      if (sim_keepalive()) server.send(200, "text/plain", "OK");
+      else server.send(409, "text/plain", sim_last_stop_reason()[0] ? sim_last_stop_reason() : "The simulator is not running");
     } else if (cmd == "stop") {
-      sim_stop("stopped from the web page");
+      sim_stop(server.hasArg("by") ? "stopped from the MSP-DASH app" : "stopped from the web page");
       server.send(200, "text/plain", "OK");
     } else if (cmd == "set") {
       float val = server.hasArg("val") ? server.arg("val").toFloat() : NAN;
@@ -2140,6 +2159,11 @@ static void setupWeb() {
 
 
 // Same packet as the screens' espnow_link.cpp ("MSD1"): every signal plus a has-data mask, 20 times a second
+// The Setup app's Live view (hub 95): who asked for the signal stream (LIVE_ASK), and until when.
+static AsyncUDP s_disc;
+static volatile uint32_t s_liveIp = 0, s_liveUntilMs = 0;
+static volatile uint16_t s_livePort = 0;
+
 static void dataTask(void *) {
   uint16_t seq = 0;
   for (;;) {
@@ -2154,6 +2178,8 @@ static void dataTask(void *) {
     if (s_lastSendAtMs) { uint32_t gap = sendNow - s_lastSendAtMs; if (gap > s_sendGapMs) s_sendGapMs = gap; }
     s_lastSendAtMs = sendNow;
     if (esp_now_send(BCAST, (const uint8_t *)&p, sizeof(p)) == ESP_OK) s_dataSent++;
+    if (s_liveIp && (int32_t)(s_liveUntilMs - sendNow) > 0 && WiFi.status() == WL_CONNECTED)   // the PC's Live view
+      s_disc.writeTo((const uint8_t *)&p, sizeof(p), IPAddress(s_liveIp), s_livePort);
     vTaskDelay(pdMS_TO_TICKS(50));
   }
 }
@@ -2170,20 +2196,33 @@ void setup() {
   // otherwise skip it and park on the car channel.
   WiFi.mode(WIFI_STA);
   { char hn[32]; mdns_host("hub", hn); WiFi.setHostname(hn); }   // the router lists it as msp-dash-hub
+  builtRemember();
+  {   // a fixed address: HUB_IP (+ HUB_GW, HUB_MASK) in wifi_config.h, remembered for builds without it (hub 96)
+    char ipS[16] = "", gwS[16] = "", mkS[16] = "";
+    Preferences p; p.begin("built", false);
 #ifdef HUB_IP
-  { IPAddress ip, gw, mk; ip.fromString(HUB_IP);
+    { IPAddress ip; ip.fromString(HUB_IP);
 #ifdef HUB_GW
-    gw.fromString(HUB_GW);
+      String gw = HUB_GW;
 #else
-    gw = IPAddress(ip[0], ip[1], ip[2], 1);
+      String gw = IPAddress(ip[0], ip[1], ip[2], 1).toString();
 #endif
 #ifdef HUB_MASK
-    mk.fromString(HUB_MASK);
+      String mk = HUB_MASK;
 #else
-    mk = IPAddress(255, 255, 255, 0);
+      String mk = "255.255.255.0";
 #endif
-    WiFi.config(ip, gw, mk, gw); }
+      if (p.getString("ip", "") != HUB_IP) p.putString("ip", HUB_IP);
+      if (p.getString("gw", "") != gw) p.putString("gw", gw);
+      if (p.getString("mask", "") != mk) p.putString("mask", mk); }
 #endif
+    if (p.isKey("ip")) p.getString("ip", ipS, sizeof ipS);
+    if (p.isKey("gw")) p.getString("gw", gwS, sizeof gwS);
+    if (p.isKey("mask")) p.getString("mask", mkS, sizeof mkS);
+    p.end();
+    IPAddress ip, gw, mk;
+    if (ipS[0] && ip.fromString(ipS) && gw.fromString(gwS) && mk.fromString(mkS)) WiFi.config(ip, gw, mk, gw);
+  }
   homeLoad();
   bool homeSeen = false;
   int n = s_homeSrc == HOME_NONE ? 0 : WiFi.scanNetworks(false, false, false, 100);
@@ -2202,10 +2241,12 @@ void setup() {
     if (MDNS.begin(host)) { MDNS.addService("http", "tcp", 80); Serial.printf("Name on the network: %s.local\n", host); }
   }
   {   // answer the build scripts' broadcast search, on any network (home or its own)
-    static AsyncUDP s_disc;
     if (s_disc.listen(DISCOVER_PORT)) s_disc.onPacket([](AsyncUDPPacket &p) {
       if (p.length() >= 8 && !memcmp(p.data(), DISCOVER_ASK, 8)) {
         char r[64]; int n = discover_reply("hub", "hub", INPUT_BUILD, r, sizeof r); p.write((const uint8_t *)r, n);
+      } else if (p.length() >= 8 && !memcmp(p.data(), LIVE_ASK, 8)) {   // the Setup app's Live view: stream to it for a while
+        s_liveIp = (uint32_t)p.remoteIP(); s_livePort = p.remotePort(); s_liveUntilMs = millis() + LIVE_HOLD_MS;
+        p.write((const uint8_t *)"MSPLIVE ok", 10);
       }
     });
   }

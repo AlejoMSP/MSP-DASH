@@ -1,0 +1,13 @@
+[
+ {"id": "miata-na", "name": "Mazda Miata 1990-1997 (NA)"},
+ {"id": "miata-nb", "name": "Mazda Miata 1999-2005 (NB)"},
+ {"id": "mazda-miata-nc", "name": "Mazda Miata NC"},
+ {"id": "mazda-miata-nd", "name": "Mazda Miata ND"},
+ {"id": "nissan-g35", "name": "Nissan G35"},
+ {"id": "nissan-g37-2011-2013", "name": "Nissan G37 2011-2013"},
+ {"id": "subaru-wrx", "name": "Subaru WRX"},
+ {"id": "toyota-4runner-1999-2004", "name": "Toyota 4Runner 1999-2004"},
+ {"id": "toyota-4runner-2003-2005", "name": "Toyota 4Runner 2003-2005"},
+ {"id": "toyota-4runner-2010-2013", "name": "Toyota 4Runner 2010-2013"},
+ {"id": "toyota-4runner-2014", "name": "Toyota 4Runner 2014-"}
+]

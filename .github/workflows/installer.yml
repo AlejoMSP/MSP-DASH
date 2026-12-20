@@ -1,5 +1,7 @@
 # Builds MSP-DASH-Setup.exe (installer/MSP-DASH-Setup, WPF on .NET Framework 4.8) on a Windows machine when its
 # source changes, and keeps it as a workflow artifact. Releases build it too (release.yml).
+# Test builds (1a): each build is stamped "test.<run number>" and published as the "setup-test" pre-release, which the
+# installed test app checks for updates (AppUpdate.cs). Its notes (What's new) are the commits since the last test build.
 name: Setup exe
 
 on:
@@ -7,14 +9,35 @@ on:
     paths: ["installer/**", ".github/workflows/installer.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Build
-        run: dotnet build installer/MSP-DASH-Setup/MSP-DASH-Setup.csproj -c Release -o out
+        run: dotnet build installer/MSP-DASH-Setup/MSP-DASH-Setup.csproj -c Release -o out "-p:InformationalVersion=test.${{ github.run_number }}"
       - uses: actions/upload-artifact@v6
         with:
           name: MSP-DASH-Setup
           path: out/MSP-DASH-Setup.exe
+      - name: Publish as the test build the app updates from
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --tags --force --quiet || true
+          prev=$(git rev-list -n1 setup-test 2>/dev/null || true)
+          range=HEAD; [ -n "$prev" ] && range="$prev..HEAD"
+          {
+            echo "Test build ${{ github.run_number }} ($(git rev-parse --short HEAD), branch ${GITHUB_REF_NAME})"
+            echo
+            echo "Changes since the last test build:"
+            git log --no-merges --format='- %s' $range | head -40
+          } > notes.md
+          gh release delete setup-test --yes --cleanup-tag || true
+          gh release create setup-test out/MSP-DASH-Setup.exe --target "$GITHUB_SHA" --title "test.${{ github.run_number }}" --notes-file notes.md --prerelease

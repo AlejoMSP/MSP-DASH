@@ -86,6 +86,11 @@ typedef struct __attribute__((packed)) {
 // Needs nothing from the router, unlike the .local names.
 #define DISCOVER_PORT 47474
 #define DISCOVER_ASK "MSPDASH?"
+// The Setup app's Live view (hub 95 / screens 278): the PC sends "MSPLIVE?" to the hub's DISCOVER_PORT from the port it
+// listens on, again every 2 s; for LIVE_HOLD_MS after each one the hub also sends that port every LinkPacket it sends
+// the screens (20 a second, the same bytes, little endian).
+#define LIVE_ASK "MSPLIVE?"
+#define LIVE_HOLD_MS 5000
 static inline int discover_reply(const char *kind, const char *name, int build, char *out, int n) {
   int k = 0; const char *parts[2] = { kind, name };
   const char *p = "MSPDASH "; while (*p && k < n - 1) out[k++] = *p++;
