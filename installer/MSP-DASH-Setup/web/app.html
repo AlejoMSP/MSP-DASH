@@ -48,12 +48,19 @@
     <div id="view-cluster" class="hidden">
       <div class="row">
         <select id="clPick"></select><button id="clGet">Download</button><button id="clDel">Delete from this PC</button>
+        <div id="clMode" class="viewsw"><button data-mode="edit" class="on" title="Hole names, screens, page numbers and speed grades over the holes">Edit</button><button data-mode="preview" title="The cluster as it looks in the car">Preview</button></div>
         <span id="clEditWrap"><label class="chk"><input type="checkbox" id="clEdit"> Edit holes</label><button id="clAddRound">Add round</button><button id="clAddSquare">Add square</button><button id="clAddLamp">Add lamp</button><button id="clReset">Reset holes</button></span>
-        <button id="clExport" class="primary">Save picture</button>
-        <span class="help" title="Drag a new gauge or a screen page onto a round hole, a readout onto a square hole, a lamp onto a small hole. Double-click a new gauge to change it or send it to a screen. Right-click a hole to empty it.">?</span>
+        <button id="clExport">Save picture</button>
+        <span class="help" title="Right-click a round hole: pick its screen, then build its pages (layout, and for each part the output channel, style, title, units, digits, limits and angles). Push sends them to the screen. Click a hole to show its next page. You can still drag a screen page, a new gauge, a readout or a lamp onto a hole.">?</span>
+      </div>
+      <div class="row">
+        <span class="dl">Theme</span><button id="clThemePrev" class="small" title="Previous colour theme, for every gauge">&lsaquo;</button><span id="clTheme" class="pill">Theme</span><button id="clThemeNext" class="small" title="Next colour theme, for every gauge">&rsaquo;</button>
+        <span class="sep"></span>
+        <label title="The most pages a hole can have (the screen holds up to 8)">Pages per screen <input id="clCap" class="num" type="number" min="1" max="8" value="4"></label>
+        <button id="clPushAll" class="primary">Push all</button>
       </div>
       <p id="clNote" class="note"></p>
-      <div class="clwrap"><div id="clPalette"></div><div id="clStage"></div></div>
+      <div class="clwrap"><div id="clSide"><div id="clSliders"></div><div id="clPalette"></div></div><div id="clStage"></div></div>
     </div>
   </section>
 
@@ -94,6 +101,7 @@
 <div id="toast" class="toast hidden"></div>
 <script src="app.js"></script>
 <script src="cluster.js"></script>
+<script src="designer.js"></script>
 <script src="hub.js"></script>
 </body>
 </html>

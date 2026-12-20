@@ -894,13 +894,29 @@ R"rawliteral(
       if ((c.low_warn_on && v <= c.low_warn) || (c.high_warn_on && v >= c.high_warn)) return "#ffb020";
       return null;
     }
-    function barGeom(c, w, h) {
-      const capSize = Number(c.caption_font_size) > 0 ? Number(c.caption_font_size) : 20;
-      const fx = w * 0.08, fw = w * 0.84, fy = h * 0.14, fh = Math.max(30, h * 0.86 - capSize - 18), vert = Number(c.bar_dir) === 1;
+    // gauge_app.c fit_chart_rect(): the biggest box in the cell whose corners stay on the glass (radius - 8), leaving a band
+    // for the caption under it, wide shapes preferred. In the cell's own coordinates.
+    function fitBox(layout, cIdx, capBand) {
+      const [rx, ry, rw, rh] = cellRect(layout, cIdx), R = SCREEN_PX / 2 - 8, C = SCREEN_PX / 2, pad = 6, step = 4;
+      const top = ry + pad, bot = ry + rh - capBand;
+      let best = 0, bx = 0, bw = 0, y0b = 0, y1b = 0;
+      for (let y0 = top; y0 + 40 <= bot; y0 += step) for (let y1 = y0 + 40; y1 <= bot; y1 += step) {
+        const dy = Math.max(Math.abs(y0 - C), Math.abs(y1 - C)); if (dy >= R) continue;
+        const half = Math.sqrt(R * R - dy * dy), xl = Math.max(rx + pad, C - half), xr = Math.min(rx + rw - pad, C + half), w = xr - xl, h = y1 - y0;
+        if (w < 60) continue;
+        const a = w / h, sc = w * h * (a >= 1.4 ? 1 : a / 1.4);
+        if (sc > best) { best = sc; bx = xl; bw = w; y0b = y0; y1b = y1; }
+      }
+      if (best <= 0) return { x: pad, y: pad, w: rw - 2 * pad, h: rh - capBand - pad };
+      return { x: bx - rx, y: y0b - ry, w: bw, h: y1b - y0b };
+    }
+    function barGeom(c, layout, cIdx) {   // where gauge_app.c puts the bar, its readout and its caption
+      const capSize = Number(c.caption_font_size) > 0 ? Number(c.caption_font_size) : 16;
+      const F = fitBox(layout, cIdx, capSize + 18), fx = F.x, fy = F.y, fw = F.w, fh = F.h, vert = Number(c.bar_dir) === 1;
       let x, y, bw, bh, valX, valY;
       if (vert) { bw = Math.max(22, Math.min(90, fw * 0.28)); bh = fh; y = fy; x = c.show_value ? fx + fw * 0.3 - bw / 2 : fx + (fw - bw) / 2; valX = x + bw + (fx + fw - x - bw) / 2; valY = fy + fh / 2; }
       else { bh = Math.min(fh, Math.max(18, Math.min(80, fh * 0.42))); bw = fw; x = fx; y = c.show_value ? fy + fh - bh : fy + (fh - bh) / 2; valX = fx + fw / 2; valY = fy + (fh - bh) / 2; }
-      return { x, y, w: bw, h: bh, vert, valX, valY, capX: fx + fw / 2, capY: y + bh + 4 + capSize / 2 };
+      return { x, y, w: bw, h: bh, vert, valX, valY, capX: x + bw / 2, capY: y + bh + 4 + capSize / 2 };
     }
     function previewSvg(c, layout, cIdx, bodyOnly, partner) {
       const [w, h] = cellSize(layout, cIdx), cx0 = w / 2, cy0 = h / 2, type = Number(c.gauge_type) || 0;
@@ -936,7 +952,7 @@ R"rawliteral(
           valY = hm.valY; if (!c.caption_on_face) capY = hm.capY; unitsAt = hm.unitsY;
         }
       } else if (type === 4) {
-        const r = barGeom(c, w, h), fr = previewFrac(c), zc = barZoneColor(c), fill = zc || needle;
+        const r = barGeom(c, layout, cIdx), fr = previewFrac(c), zc = barZoneColor(c), fill = zc || needle;
         out += `<rect x="${f(r.x)}" y="${f(r.y)}" width="${f(r.w)}" height="${f(r.h)}" rx="6" fill="${mixc(c.tick_color, c.bg_color, 40 / 255)}" stroke="${mixc(c.tick_color, c.bg_color, 110 / 255)}" stroke-width="2"/>`;
         if (r.vert) { const fh = (r.h - 6) * fr; out += `<rect x="${f(r.x + 3)}" y="${f(r.y + 3 + (r.h - 6) - fh)}" width="${f(r.w - 6)}" height="${f(fh)}" rx="5" fill="${fill}"/>`; }
         else out += `<rect x="${f(r.x + 3)}" y="${f(r.y + 3)}" width="${f((r.w - 6) * fr)}" height="${f(r.h - 6)}" rx="5" fill="${fill}"/>`;

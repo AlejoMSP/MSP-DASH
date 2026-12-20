@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 AlejoMSP
 // cluster.js - the Live tab's Cluster view: a car's gauge bezel (clusters/<id>/cluster.png, holes see-through) over
-// the screens' pages, live. Drag a screen page onto a round hole, a readout onto a square hole, a lamp onto a small
-// hole; right-click a hole to empty it. "Edit holes": drag a hole to move it, mouse wheel to resize, right-click to
+// the screens' pages, live. Right-click a round hole for its properties (designer.js: screen, pages, gauges, Push);
+// click it for its next page. Drag a screen page onto a round hole (that screen then sits there), a readout onto a square
+// hole, a lamp onto a small hole; right-click a square or small hole to empty it. "Edit holes": drag a hole to move it, mouse wheel to resize, right-click to
 // remove, Add round / Add square. The mock-up and hole edits are kept per cluster on this PC (Bridge clsave).
 "use strict";
 
@@ -72,7 +73,7 @@ function gaugeSvg(h, cell) {
   const w = BUILTIN;
   if (!(w && typeof w.previewSvg === "function")) return `<svg viewBox="0 0 466 466"><circle cx="233" cy="233" r="233" fill="#000"/><text x="233" y="233" fill="#777" font-size="26" text-anchor="middle" font-family="sans-serif">loading...</text></svg>`;
   let inner = "";
-  try { w.PREVIEW_LIVE = liveOn ? (LIVE || {}) : null; inner = w.previewSvg(cell, 0, 0, true, null); } catch (x) { inner = ""; }
+  try { w.PREVIEW_LIVE = previewVals(); inner = w.previewSvg(cell, 0, 0, true, null); } catch (x) { inner = ""; }
   return `<svg viewBox="0 0 466 466"><defs><clipPath id="c-${h.id}"><circle cx="233" cy="233" r="233"/></clipPath></defs><g clip-path="url(#c-${h.id})"><rect width="466" height="466" fill="#000"/>${inner}</g></svg>`;
 }
 
@@ -100,14 +101,14 @@ async function clOpen(id) {
   const l = CLLIST.local.find(x => x.id === id);
   $("clGet").textContent = l ? "Download again" : "Download";
   $("clDel").disabled = !l; $("clEditWrap").style.display = l ? "" : "none"; $("clExport").disabled = !l;
-  if (!l) { CL = null; MOCK = {}; $("clStage").innerHTML = `<p class="empty">${id ? "Click Download to get this cluster." : ""}</p>`; clPalette(); return; }
+  if (!l) { CL = null; MOCK = designLoad(null); $("clStage").innerHTML = `<p class="empty">${id ? "Click Download to get this cluster." : ""}</p>`; clPalette(); return; }
   try {
     const j = await (await fetch("clusters/" + encodeURIComponent(id) + "/cluster.json")).json();
     CL = { id, name: j.name, width: j.width, height: j.height, base: j.holes, holes: JSON.parse(JSON.stringify(j.holes)) };
     if (l.holes) try { CL.holes = JSON.parse(l.holes); } catch (x) { }
-    MOCK = {}; if (l.mock) try { MOCK = JSON.parse(l.mock) || {}; } catch (x) { }
+    MOCK = designLoad(null); if (l.mock) try { MOCK = designLoad(JSON.parse(l.mock)); } catch (x) { }
   } catch (x) { toast(x.message, true); return; }
-  clBuild(); clPalette();
+  clBuild(); clPalette(); designOpened();
 }
 
 // ---- the stage: content under the bezel, the bezel, then a layer of hole targets on top ----
@@ -123,23 +124,33 @@ function clBuild() {
     d.className = "cl-hole " + h.kind + (h.shape === "round" ? " round" : "");
     d.dataset.id = h.id;
     Object.assign(d.style, { left: pct(b.x, CL.width), top: pct(b.y, CL.height), width: pct(b.w, CL.width), height: pct(b.h, CL.height) });
-    d.title = h.kind === "gauge" ? "Round hole: drop a screen page here" : h.kind === "readout" ? "Square hole: drop a readout here" : "Lamp hole: drop a lamp here";
+    d.title = h.kind === "gauge" ? "Round hole: right-click for its screen and gauges, click for the next page" : h.kind === "readout" ? "Square hole: drop a readout here" : "Lamp hole: drop a lamp here";
     d.addEventListener("dragover", e => { if (!clEdit) { e.preventDefault(); d.classList.add("over"); } });
     d.addEventListener("dragleave", () => d.classList.remove("over"));
     d.addEventListener("drop", e => {
       e.preventDefault(); d.classList.remove("over");
       let a; try { a = JSON.parse(e.dataTransfer.getData("text/plain")); } catch (x) { return; }
       if (!fits(a, h)) { toast(h.kind === "gauge" ? "Round holes take screen pages." : h.kind === "readout" ? "Square holes take readouts." : "Small holes take lamps.", true); return; }
-      if (a.type === "gauge" && !a.cell) { if (!DEF) { toast("Still loading, try again.", true); return; } a = { type: "gauge", cell: newCell(a.sig) }; }
-      MOCK[h.id] = a; clSaveMock(); clFrame(true);
+      if (a.type === "page" && h.kind === "gauge") {   // a screen's page: that screen now sits in this hole, showing that page
+        const s = SCR[a.key];
+        if (s) { assignScreen(h.id, s.b.name, a.page).then(() => { delete MOCK[h.id]; clSaveMock(); clFrame(true); designBadges(); designSliders(); }).catch(x => toast(x.message, true)); return; }
+      }
+      if (a.type === "gauge" && !a.cell) { if (!DEF) { toast("Still loading, try again.", true); return; } a = { type: "gauge", cell: mkCell(a.sig) }; }
+      if (a.type === "gauge" && dHas(h.id)) {   // a new gauge onto a hole with a screen: the page on show becomes that gauge
+        const dd = DESIGN.holes[h.id]; dd.pages[dd.page || 0] = { enabled: true, name: (dd.pages[dd.page || 0] || {}).name || "", layout: 0, cells: [a.cell] }; dd.dirty = true;
+        clSaveMock(); clFrame(true); designBadges(); designSliders(); return;
+      }
+      MOCK[h.id] = a; clSaveMock(); clFrame(true); designSliders();
     });
     d.addEventListener("contextmenu", e => {
       e.preventDefault();
-      if (clEdit) { CL.holes = CL.holes.filter(x => x !== h); delete MOCK[h.id]; clSaveHoles(); clSaveMock(); clBuild(); return; }
+      if (clEdit) { CL.holes = CL.holes.filter(x => x !== h); delete MOCK[h.id]; delete DESIGN.holes[h.id]; clSaveHoles(); clSaveMock(); clBuild(); return; }
+      if (h.kind === "gauge") { holeProps(h); return; }
       if (MOCK[h.id]) { delete MOCK[h.id]; clSaveMock(); clFrame(true); }
     });
     d.addEventListener("mousedown", e => clDragHole(e, h, d));
-    d.addEventListener("dblclick", () => { if (clEdit) return; const a = MOCK[h.id]; if (a && a.type === "gauge") gaugeEditor(h); else if (a && a.type === "page") toast("This is a screen's page: change it on the screen, then Pull."); });
+    d.addEventListener("click", () => { if (!clEdit && dHas(h.id)) flipHole(h.id); });
+    d.addEventListener("dblclick", () => { if (clEdit || dHas(h.id)) return; const a = MOCK[h.id]; if (a && a.type === "gauge") gaugeEditor(h); else if (a && a.type === "page") toast("Right-click the hole to change this screen's pages here."); });
     d.addEventListener("wheel", e => {
       if (!clEdit) return; e.preventDefault();
       const k = e.deltaY < 0 ? 1.03 : 1 / 1.03;
@@ -149,7 +160,7 @@ function clBuild() {
     }, { passive: false });
     tg.appendChild(d);
   }
-  clFrame(true);
+  clFrame(true); designBadges();
 }
 function clPlace(d, h) {
   const b = holeBox(h);
@@ -159,11 +170,12 @@ function clDragHole(e, h, d) {
   if (!clEdit || e.button !== 0) return;
   e.preventDefault();
   const st = $("clStage"), k = CL.width / st.clientWidth, x0 = e.clientX, y0 = e.clientY, hx = h.x, hy = h.y;
-  const move = ev => { h.x = Math.round(hx + (ev.clientX - x0) * k); h.y = Math.round(hy + (ev.clientY - y0) * k); clPlace(d, h); clFrame(true); };
+  const move = ev => { h.x = Math.round(hx + (ev.clientX - x0) * k); h.y = Math.round(hy + (ev.clientY - y0) * k); clPlace(d, h); clFrame(true); designBadges(); };
   const up = () => { removeEventListener("mousemove", move); removeEventListener("mouseup", up); clSaveHoles(); };
   addEventListener("mousemove", move); addEventListener("mouseup", up);
 }
 function holeSvg(h) {
+  if (dHas(h.id)) return designHoleSvg(h);
   const a = MOCK[h.id], b = holeBox(h);
   if (!a) return "";
   if (a.type === "readout") return readoutSvg(a, b.w, b.h);
@@ -178,13 +190,13 @@ function clFrame(force) {
   if (!CL || !clView()) return;
   if (!force && Date.now() - clLast < 45) return; clLast = Date.now();
   const c = $("clStage").querySelector(".cl-content"); if (!c) return;
-  c.innerHTML = CL.holes.filter(h => MOCK[h.id]).map(h => {
+  c.innerHTML = CL.holes.filter(h => MOCK[h.id] || dHas(h.id)).map(h => {
     const b = holeBox(h);
     return `<div class="cl-fill${h.shape === "round" ? " round" : ""}" style="left:${pct(b.x, CL.width)};top:${pct(b.y, CL.height)};width:${pct(b.w, CL.width)};height:${pct(b.h, CL.height)}">${holeSvg(h)}</div>`;
   }).join("");
 }
 var clusterFrame = () => clFrame(false);   // app.js calls it with each live frame
-setInterval(() => { if (CL && clView() && Object.values(MOCK).some(a => a.type === "lamp")) clFrame(false); }, 120);   // blinking
+setInterval(() => { if (CL && clView() && Object.values(MOCK).some(a => a && a.type === "lamp")) clFrame(false); }, 120);   // blinking
 
 // ---- palette: what can go in the holes ----
 function clPalette() {
@@ -193,7 +205,7 @@ function clPalette() {
   const item = (label, a) => `<div class="cl-item" draggable="true" data-a='${esc(JSON.stringify(a))}'>${esc(label)}</div>`;
   $("clPalette").innerHTML =
     `<h3>New gauge (round holes)</h3>` + Object.keys(NAMES).map(Number).filter(k => k !== 50).map(k => item(NAMES[k], { type: "gauge", sig: k })).join("") +
-    `<h3>Screen pages (round holes)</h3>` + (pages.length ? pages.map(p => item(p.label, p.a)).join("") : `<p class="note">Pull your screens (Backup) to get their pages here.</p>`) +
+    `<h3>Screen pages (round holes: that screen sits there)</h3>` + (pages.length ? pages.map(p => item(p.label, p.a)).join("") : `<p class="note">Pull your screens (Backup) to get their pages here.</p>`) +
     `<h3>Square holes</h3>` + SIGS.map(([id, n]) => item(n, { type: "readout", sig: id })).join("") +
     `<h3>Lamps</h3>` + Object.entries(LAMPS).map(([k, L]) => `<div class="cl-item lamp" draggable="true" data-a='${esc(JSON.stringify({ type: "lamp", icon: k }))}'><span class="ic">${lampIcon(k, true)}</span>${esc(L.name)}</div>`).join("");
   $("clPalette").querySelectorAll(".cl-item").forEach(el => el.addEventListener("dragstart", e => { e.dataTransfer.setData("text/plain", el.dataset.a); e.dataTransfer.effectAllowed = "copy"; }));
@@ -277,7 +289,7 @@ async function sendToScreen(cell) {
 }
 
 // ---- saving ----
-function clSaveMock() { if (CL) call("clsave", { id: CL.id, file: "mock", data: JSON.stringify(MOCK) }).catch(x => toast(x.message, true)); }
+function clSaveMock() { if (CL) call("clsave", { id: CL.id, file: "mock", data: designBlob() }).catch(x => toast(x.message, true)); }   // the mock-up and the design together
 function clSaveHoles() { if (CL) call("clsave", { id: CL.id, file: "holes", data: JSON.stringify(CL.holes) }).catch(x => toast(x.message, true)); }
 let clHolesTimer; function clSaveHolesSoon() { clearTimeout(clHolesTimer); clHolesTimer = setTimeout(clSaveHoles, 400); }
 
@@ -290,7 +302,7 @@ async function clExport() {
   const cv = document.createElement("canvas"); cv.width = CL.width; cv.height = CL.height;
   const g = cv.getContext("2d");
   for (const h of CL.holes) {
-    if (!MOCK[h.id]) continue;
+    if (!MOCK[h.id] && !dHas(h.id)) continue;
     const b = holeBox(h);
     try {
       const im = await svgImg(holeSvg(h));
@@ -350,7 +362,7 @@ function fitLive() {
   if (!$("view-cluster").classList.contains("hidden")) {
     const st = $("clStage"), wrap = st.parentElement, top = wrap.getBoundingClientRect().top;
     const availH = Math.max(160, innerHeight - top - pad);
-    $("clPalette").style.maxHeight = availH + "px";
+    $("clSide").style.maxHeight = availH + "px";
     st.style.maxWidth = CL ? Math.floor(availH * CL.width / CL.height) + "px" : "";
   } else {
     const sc = $("screens"), top = sc.getBoundingClientRect().top, n = Math.max(1, sc.children.length);

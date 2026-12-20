@@ -928,8 +928,7 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
     lv_obj_set_style_text_color(capLabel, lv_color_hex(0x4dd0e1), 0);
     if (capFont) lv_obj_set_style_text_font(capLabel, capFont, 0);
     lv_label_set_text(capLabel, cap);
-    lv_obj_align_to(capLabel, bar, LV_ALIGN_OUT_BOTTOM_MID, 0, 4);
-    if (vert) { lv_obj_update_layout(capLabel); lv_obj_align(capLabel, LV_ALIGN_TOP_MID, (lv_coord_t)lroundf(fx + fw / 2.0f - (rect.x + padL) - (rect.w - 2 * padL) / 2.0f), lv_obj_get_y(capLabel)); }
+    lv_obj_align_to(capLabel, bar, LV_ALIGN_OUT_BOTTOM_MID, 0, 4);   // under the bar (a vertical bar's caption too)
   } else {
     // NEEDLE or HALFMOON
     // The dial runs clockwise from start_deg to end_deg, in compass degrees (0 = straight up). LVGL
