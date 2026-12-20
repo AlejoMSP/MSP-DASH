@@ -46,6 +46,7 @@ ctest test_fw_release      "" "${CXX[@]}" -I"$S" test_fw_release.cpp
 ctest test_board_profiles  "" "${CXX[@]}" -I"$S" test_board_profiles.cpp
 ctest test_touch_input     "" "${CXX[@]}" -I"$S" test_touch_input.cpp
 ctest test_gps_time        "" "${CXX[@]}" -I"$S" -I"$H" test_gps_time.cpp
+ctest test_lcd_rotate      "" "${CXX[@]}" -I"$S" test_lcd_rotate.cpp
 ctest test_hub_buttons     "" "${CXX[@]}" -I"$H" -I"$S" test_hub_buttons.cpp
 ctest test_hub_ecu         "" "${CXX[@]}" -Istubs -I"$H" test_hub_ecu.cpp
 ctest test_hub_inputs      "" "${CXX[@]}" -I"$H" test_hub_inputs.cpp

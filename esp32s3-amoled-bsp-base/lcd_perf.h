@@ -9,6 +9,7 @@ extern "C" {
 #endif
 uint32_t lcd_perf_fps(void);        // frames sent to the panel in the last second
 uint32_t lcd_perf_busy_pct(void);   // share of the last second LVGL spent drawing (lv_timer_handler), 0-100
+uint32_t lcd_odd_areas(void);       // screen areas sent not even-aligned since start-up (screens 274): should stay 0
 void lcd_perf_overlay(bool on);     // small "fps / busy" label in the top corner of the screen
 bool lcd_perf_overlay_on(void);
 void lcd_set_brightness_pct(int pct);  // 5-100 %; applied by the LVGL task between frames (it shares the SPI bus)
