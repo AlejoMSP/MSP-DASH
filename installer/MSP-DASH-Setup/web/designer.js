@@ -199,16 +199,33 @@ async function pushHole(id, quiet) {
   if (r.status !== 200) throw new Error(r.text || (b.name + " said " + r.status));
   d.dirty = false; clSaveMock();
   try { setState(await call("pull", { key: b.key })); } catch (x) { }   // the app's copy follows
-  if (!quiet) toast("Pushed " + d.pages.length + " page" + (d.pages.length === 1 ? "" : "s") + " to " + b.name + ".");
+  // A screen builds its pages only at start-up, so restart it (as its own Save & Reboot does) and wait for it
+  if (!quiet) toast("Pushed " + d.pages.length + " page" + (d.pages.length === 1 ? "" : "s") + " to " + b.name + ". Restarting it...");
+  const back = await restartScreen(b);
+  if (!quiet) toast(back ? b.name + " restarted and shows the new pages." : b.name + " has the new pages but did not come back in 45 s. Check its power.", !back);
   designBadges();
-  return true;
+  return back ? true : "slow";
+}
+async function restartScreen(b) {   // true once the screen answers again after going down
+  try { await call("http", { ip: b.ip, path: "/reboot", method: "POST", body: "", headers: { "X-MSP": "1" }, timeout: 4 }); } catch (x) { }
+  const end = Date.now() + 45000; let down = false;
+  while (Date.now() < end) {
+    await new Promise(r => setTimeout(r, 1500));
+    try { const r = await call("http", { ip: b.ip, path: "/status.json", timeout: 2 }); if (r.status === 200 && down) return true; } catch (x) { down = true; }
+  }
+  return false;
 }
 async function pushAll() {
   const ids = Object.keys(DESIGN.holes).filter(dHas);
   if (!ids.length) { toast("No hole has a screen yet: right-click a round hole.", true); return; }
-  let ok = 0;
-  for (const id of ids) { try { if (await pushHole(id, true)) ok++; } catch (x) { toast(DESIGN.holes[id].screen + ": " + x.message, true); } }
-  toast("Pushed " + ok + " of " + ids.length + " screens." + (ok < ids.length ? " The rest are offline." : ""));
+  let ok = 0, slow = [], off = [];
+  toast("Pushing to " + ids.length + " screen" + (ids.length === 1 ? "" : "s") + " and restarting them...");
+  await Promise.all(ids.map(async id => {   // each screen restarts to show its pages, all at the same time
+    const name = DESIGN.holes[id].screen;
+    try { const r = await pushHole(id, true); if (r === true) ok++; else if (r === "slow") slow.push(name); else off.push(name); }
+    catch (x) { off.push(name + " (" + x.message + ")"); }
+  }));
+  toast("Pushed and restarted " + ok + " of " + ids.length + " screens." + (slow.length ? " Not back yet: " + slow.join(", ") + "." : "") + (off.length ? " Not pushed: " + off.join(", ") + "." : ""), ok < ids.length);
 }
 
 // ---- click a hole: its next page, on the screen too when it is online ----
@@ -379,7 +396,7 @@ async function holeProps(h) {
         d.screen = W.screen; d.pages = W.pages; d.page = Math.min(W.page, W.pages.length - 1); d.dirty = W.dirty;
       } else { delete d.screen; delete d.pages; delete d.page; delete d.dirty; }
       clSaveMock(); clFrame(true); designBadges(); designSliders();
-      if (k === "push") { t.disabled = true; try { await pushHole(h.id); } catch (x) { toast(x.message, true); t.disabled = false; return; } }
+      if (k === "push") { t.disabled = true; t.textContent = "Pushing..."; try { await pushHole(h.id); } catch (x) { toast(x.message, true); t.disabled = false; t.textContent = "Push to screen"; return; } }
       close();
     }
   });
