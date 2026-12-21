@@ -481,7 +481,7 @@ R"rawliteral(
     const SIGNALS = ["None","RPM","Coolant Temp","MAP/Boost","AFR","Oil Pressure","Oil Temp","Fuel Pressure","Ethanol %","Throttle Position","Battery Voltage"];
     const LAYOUTS = ["1 Cell (full screen)","2-Up (stacked)","3-Up (1 top, 2 bottom)","2x2 Grid"];
     const CELLS_PER_LAYOUT = [1, 2, 3, 4];
-    const GAUGE_TYPES = ["Needle Meter", "Number", "Half-Moon", "Trend Graph"];
+    const GAUGE_TYPES = ["Needle Meter", "Number", "Half-Moon", "Trend Graph", "Bar"];
     // Readout text sizes (px). Must match GAUGE_VALUE_SIZES in gauge_style.h. A size too big for its cell shrinks to the biggest that fits.
     const VALUE_SIZES = [[14,"14 Small"],[28,"28 Medium"],[36,"36 Large"],[48,"48 XL"],[64,"64 2XL"],[80,"80 3XL"],[96,"96 4XL"],[120,"120 Max"]];
     let loaded = false;
@@ -493,7 +493,7 @@ R"rawliteral(
         needle_color:0xFFFFFF, tick_color:0xFFFFFF, bg_color:0x000000, value_divisor:1.0,
         tick_count:26, major_nth:5, refresh_hz:10, show_value:false, value_font_size:28, decimals:1, h_align:0, tick_font_size:28, caption_font_size:0, caption_on_face:false, units:"", v_align:0, start_deg:225, end_deg:135,
         low_crit_on:false, low_crit:0, low_warn_on:false, low_warn:0, high_warn_on:false, high_warn:0, high_crit_on:false, high_crit:0, zone_style:1, needle_hub_pct:0, needle_tip_pct:0, needle_w:6, needle_glow:false, icon:0, icon_pos:0, icon_size:0, dial_x:0, dial_y:0, peak_hold:false, peak_hold_s:3, text_xy:false, cap_x:0, cap_y:0, val_x:0, val_y:0,
-        has_warning:false, warning_threshold:0, warning_above:false, alert_fullscreen:false, history_sec:30, ref_enabled:false, ref_value:0 };
+        has_warning:false, warning_threshold:0, warning_above:false, alert_fullscreen:false, history_sec:30, ref_enabled:false, ref_value:0, bar_dir:0, smooth_ms:0 };
     }
 
     var SHOW_ALL = false;   // "Show signals with no source": every signal, not just those this system has had data for
@@ -550,6 +550,19 @@ R"rawliteral(
           </div>
           <p style="font-size:0.75em;color:#888;margin:2px 0">Trend graphs take 100 samples across the history window and ignore Refresh Rate. Min and Max set the vertical range.</p>
           ` : ""}
+          ${c.gauge_type===4 ? `
+          <label>Bar direction <select onchange="setCellField(${pIdx},${cIdx},'bar_dir',parseInt(this.value))">${["Horizontal (fills to the right)","Vertical (fills upward)"].map((t,i)=>`<option value="${i}" ${(c.bar_dir||0)===i?"selected":""}>${t}</option>`).join("")}</select></label>
+          <div class="zonebox">
+            <strong>Warning zones</strong>
+            <p class="hint">The bar turns yellow inside a warning zone and red inside a critical one. Values in the bar's own units.</p>
+            ${[["low_crit", "Low critical (red) up to"], ["low_warn", "Low warning (yellow) up to"], ["high_warn", "High warning (yellow) from"], ["high_crit", "High critical (red) from"]].map(([k, name]) => `
+            <div class="zonerow">
+              <label><input type="checkbox" ${c[k + "_on"] ? "checked" : ""} onchange="toggleZone(${pIdx},${cIdx},'${k}',this.checked)"> ${name}</label>
+              <input type="number" step="1" value="${c[k]}" ${c[k + "_on"] ? "" : "disabled"} onchange="setZone(${pIdx},${cIdx},'${k}',this.value); renderPages();">
+            </div>`).join("")}
+          </div>` : ""}
+          ${c.gauge_type!==3 ? `<label>Smoothing (ms, 0 = off, up to 2000) <input type="number" min="0" max="2000" step="50" value="${c.smooth_ms||0}" onchange="setCellField(${pIdx},${cIdx},'smooth_ms',Math.min(2000,Math.max(0,parseInt(this.value)||0)))"></label>
+          <p class="hint">Calms a jumpy reading: the needle, bar or number eases toward each new value. 150 to 300 ms suits most gauges.</p>` : ""}
           </details>
           <details class="grp" data-g="text" ${openGroup("text") ? "open" : ""} ontoggle="noteGroup('text', this.open)"><summary>Text: caption, icon, value</summary>
           <label>Caption <input type="text" value="${escHtml(c.caption)}" onchange="pages[${pIdx}].cells[${cIdx}].caption=this.value"></label>
@@ -593,7 +606,7 @@ R"rawliteral(
           <label>Needle Color <input type="color" value="#${c.needle_color.toString(16).padStart(6,'0')}" onchange="pages[${pIdx}].cells[${cIdx}].needle_color=parseInt(this.value.substring(1),16)"></label>
           <label>Tick/Dial Color <input type="color" value="#${c.tick_color.toString(16).padStart(6,'0')}" onchange="pages[${pIdx}].cells[${cIdx}].tick_color=parseInt(this.value.substring(1),16)"></label>
           <label>Background Color <input type="color" value="#${c.bg_color.toString(16).padStart(6,'0')}" onchange="pages[${pIdx}].cells[${cIdx}].bg_color=parseInt(this.value.substring(1),16)"></label>
-          ${c.gauge_type !== 3 ? `<label>Gauge position in the cell
+          ${c.gauge_type !== 3 && c.gauge_type !== 4 ? `<label>Gauge position in the cell
             <select onchange="setCellField(${pIdx},${cIdx},'v_align',parseInt(this.value))">${valignOptions(c.v_align)}</select></label>` : ""}
           ${(c.gauge_type === 0 || c.gauge_type === 2) ? `<div class="row2">
             <div><label>Move dial X (px) <input type="number" min="-300" max="300" value="${c.dial_x||0}" onchange="setCellField(${pIdx},${cIdx},'dial_x',parseInt(this.value)||0)"></label></div>
@@ -870,6 +883,41 @@ R"rawliteral(
                unitsSize: unitsSize || 14, unitsY: capBottom - ry - capH - (onFace ? 0 : 2) - unitsH / 2,
                valSize: valSize || 28, valY: stackTop - ry + (showValue ? HM.valLH[valSize] / 2 : 0) };
     }
+    // ---- bars (screens 280): gauge_app.c's box (the trend graph's fit on the round glass, roughly) ----
+    function mixc(a, b, k) {   // LVGL lv_color_mix(a, b, k*255): k of a, the rest b
+      const A = Number(a) >>> 0, B = Number(b) >>> 0, ch = s => Math.round(((A >> s) & 255) * k + ((B >> s) & 255) * (1 - k));
+      return "#" + [16, 8, 0].map(s => ch(s).toString(16).padStart(2, "0")).join("");
+    }
+    function barZoneColor(c) {
+      const v = Number(c.min) + (Number(c.max) - Number(c.min)) * previewFrac(c);
+      if ((c.low_crit_on && v <= c.low_crit) || (c.high_crit_on && v >= c.high_crit)) return "#ff3030";
+      if ((c.low_warn_on && v <= c.low_warn) || (c.high_warn_on && v >= c.high_warn)) return "#ffb020";
+      return null;
+    }
+    // gauge_app.c fit_chart_rect(): the biggest box in the cell whose corners stay on the glass (radius - 8), leaving a band
+    // for the caption under it, wide shapes preferred. In the cell's own coordinates.
+    function fitBox(layout, cIdx, capBand) {
+      const [rx, ry, rw, rh] = cellRect(layout, cIdx), R = SCREEN_PX / 2 - 8, C = SCREEN_PX / 2, pad = 6, step = 4;
+      const top = ry + pad, bot = ry + rh - capBand;
+      let best = 0, bx = 0, bw = 0, y0b = 0, y1b = 0;
+      for (let y0 = top; y0 + 40 <= bot; y0 += step) for (let y1 = y0 + 40; y1 <= bot; y1 += step) {
+        const dy = Math.max(Math.abs(y0 - C), Math.abs(y1 - C)); if (dy >= R) continue;
+        const half = Math.sqrt(R * R - dy * dy), xl = Math.max(rx + pad, C - half), xr = Math.min(rx + rw - pad, C + half), w = xr - xl, h = y1 - y0;
+        if (w < 60) continue;
+        const a = w / h, sc = w * h * (a >= 1.4 ? 1 : a / 1.4);
+        if (sc > best) { best = sc; bx = xl; bw = w; y0b = y0; y1b = y1; }
+      }
+      if (best <= 0) return { x: pad, y: pad, w: rw - 2 * pad, h: rh - capBand - pad };
+      return { x: bx - rx, y: y0b - ry, w: bw, h: y1b - y0b };
+    }
+    function barGeom(c, layout, cIdx) {   // where gauge_app.c puts the bar, its readout and its caption
+      const capSize = Number(c.caption_font_size) > 0 ? Number(c.caption_font_size) : 16;
+      const F = fitBox(layout, cIdx, capSize + 18), fx = F.x, fy = F.y, fw = F.w, fh = F.h, vert = Number(c.bar_dir) === 1;
+      let x, y, bw, bh, valX, valY;
+      if (vert) { bw = Math.max(22, Math.min(90, fw * 0.28)); bh = fh; y = fy; x = c.show_value ? fx + fw * 0.3 - bw / 2 : fx + (fw - bw) / 2; valX = x + bw + (fx + fw - x - bw) / 2; valY = fy + fh / 2; }
+      else { bh = Math.min(fh, Math.max(18, Math.min(80, fh * 0.42))); bw = fw; x = fx; y = c.show_value ? fy + fh - bh : fy + (fh - bh) / 2; valX = fx + fw / 2; valY = fy + (fh - bh) / 2; }
+      return { x, y, w: bw, h: bh, vert, valX, valY, capX: x + bw / 2, capY: y + bh + 4 + capSize / 2 };
+    }
     function previewSvg(c, layout, cIdx, bodyOnly, partner) {
       const [w, h] = cellSize(layout, cIdx), cx0 = w / 2, cy0 = h / 2, type = Number(c.gauge_type) || 0;
       const f = v => (+v).toFixed(1), esc = escHtml;
@@ -903,6 +951,12 @@ R"rawliteral(
         if (hm) {   // the text stack at the bottom of the cell, as the screen stacks it: readout, units, caption
           valY = hm.valY; if (!c.caption_on_face) capY = hm.capY; unitsAt = hm.unitsY;
         }
+      } else if (type === 4) {
+        const r = barGeom(c, layout, cIdx), fr = previewFrac(c), zc = barZoneColor(c), fill = zc || needle;
+        out += `<rect x="${f(r.x)}" y="${f(r.y)}" width="${f(r.w)}" height="${f(r.h)}" rx="6" fill="${mixc(c.tick_color, c.bg_color, 40 / 255)}" stroke="${mixc(c.tick_color, c.bg_color, 110 / 255)}" stroke-width="2"/>`;
+        if (r.vert) { const fh = (r.h - 6) * fr; out += `<rect x="${f(r.x + 3)}" y="${f(r.y + 3 + (r.h - 6) - fh)}" width="${f(r.w - 6)}" height="${f(fh)}" rx="5" fill="${fill}"/>`; }
+        else out += `<rect x="${f(r.x + 3)}" y="${f(r.y + 3)}" width="${f((r.w - 6) * fr)}" height="${f(r.h - 6)}" rx="5" fill="${fill}"/>`;
+        valX = r.valX; valY = r.valY; capY = r.capY; capX = r.capX;
       } else if (type === 3) {
         const pts = []; for (let i = 0; i <= 20; i++) pts.push(`${f(w * 0.1 + w * 0.8 * i / 20)},${f(h * 0.55 - Math.sin(i / 3) * h * 0.18)}`);
         out += `<rect x="${f(w * 0.08)}" y="${f(h * 0.2)}" width="${f(w * 0.84)}" height="${f(h * 0.6)}" fill="none" stroke="${tick}" stroke-width="2"/>`;
@@ -915,7 +969,7 @@ R"rawliteral(
       if (showValue) {
         const vs = hm && !c.text_xy ? hm.valSize : valSize;
         out += `<text x="${f(valX)}" y="${f(valY)}" font-size="${vs}" fill="#ffffff" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-weight="600">${sampleValue(c)}</text>`;
-        if (c.units) {
+        if (c.units && type !== 4) {
           const us = hm && !c.text_xy ? hm.unitsSize : Math.max(14, Math.round(valSize * 0.4));
           const uy = hm && !c.text_xy ? unitsAt : valY + valSize * 0.5 + 12;
           out += `<text x="${f(valX)}" y="${f(uy)}" font-size="${us}" fill="#bbbbbb" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(c.units)}</text>`;
@@ -923,7 +977,8 @@ R"rawliteral(
       }
       const ic = (typeof ICONS !== "undefined" && c.icon && ICONS[c.icon]) ? ICONS[c.icon] : null;
       const pos = Number(c.icon_pos) || 0, hideCap = ic && (pos === 2 || !c.caption);
-      if (c.caption && !hideCap) out += `<text x="${f(capX)}" y="${f(capY)}" font-size="${capSize}" fill="${capColor}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(c.caption)}</text>`;
+      const capText = type === 4 && c.units ? (c.caption ? c.caption + " " : "") + c.units : c.caption;   // a bar's units sit with its caption
+      if (capText && !hideCap) out += `<text x="${f(capX)}" y="${f(capY)}" font-size="${capSize}" fill="${capColor}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(capText)}</text>`;
       if (ic) {
         const s = [14, 20, 28, 36, 48].includes(Number(c.icon_size)) ? Number(c.icon_size) : (hideCap ? capSize + 12 : capSize), textW = c.caption && !hideCap ? c.caption.length * capSize * 0.58 : 0;
         let ix = capX - s / 2, iy = capY - s / 2;

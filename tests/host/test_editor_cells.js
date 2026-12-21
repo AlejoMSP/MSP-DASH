@@ -47,7 +47,7 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r =>
     const fw = {}; for (const m of block.matchAll(/X\((SIG_[A-Z0-9_]+),\s*(-?\d+),\s*(-?\d+),\s*(\d),\s*(-?\d+),\s*(\d)\)/g)) fw[ENUM.indexOf(m[1])] = [+m[2], +m[3], +m[4], +m[5], +m[6]];
     const js = probe.run('JSON.stringify(SIGNAL_DEFAULT_RANGES)');
     check(Object.keys(fw).length === 23 && JSON.stringify(Object.fromEntries(Object.entries(fw).sort((a, b) => a[0] - b[0]))) === JSON.stringify(JSON.parse(js)), "the editor's gauge templates are EXACTLY the firmware's list: " + js);
-    check(fw[4].join() === "10,20,0,0,1" && fw[2].join() === "40,300,1,230,1" && fw[10].join() === "8,16,1,12,0" && fw[5].join() === "0,100,1,10,0", "AFR 10-20; coolant 40-300 F warn above 230; battery 8-16 V warn below 12; oil pressure 0-100 psi warn below 10");
+    check(fw[4].join() === "10,20,0,0,1" && fw[2].join() === "50,250,1,230,1" && fw[10].join() === "8,16,1,12,0" && fw[5].join() === "0,100,1,10,0", "AFR 10-20; coolant 50-250 F warn above 230; battery 8-16 V warn below 12; oil pressure 0-100 psi warn below 10");
     check(fw[3].join() === "-15,30,0,0,1", "MAP is boost psi: -15 (vacuum) to 30");
     check(Object.keys(fw).every(k => !(+k >= 11 && +k <= 19)), "the ECU on/off flags have no template"); }
   { const names = [...probe.run('signalOptionsHtml(0)').matchAll(/<option value="(\d+)"[^>]*>([^<(]+)/g)].filter(m => m[1] !== "0").map(m => m[2].trim());
@@ -128,8 +128,8 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r =>
     const warn = () => R('[pages[0].cells[0].has_warning, pages[0].cells[0].warning_threshold, pages[0].cells[0].warning_above].join()');
     R('setCellSignal(0, 0, 4)'); check(scale() === "4,10,20,10", "AFR: 10 to 20, rest at 10 (got " + scale() + ")");
     check(warn().startsWith("false"), "AFR has no template warning, so the warning is off (got " + warn() + ")");
-    R('setCellSignal(0, 0, 2)'); check(scale() === "2,40,300,40" && warn() === "true,230,true", "coolant: 40 to 300, warn above 230 (got " + scale() + " / " + warn() + ")");
-    R('setCellSignal(0, 0, 6)'); check(scale() === "6,40,300,40" && warn() === "true,260,true", "oil temperature: 40 to 300, warn above 260");
+    R('setCellSignal(0, 0, 2)'); check(scale() === "2,50,250,50" && warn() === "true,230,true", "coolant: 50 to 250, warn above 230 (got " + scale() + " / " + warn() + ")");
+    R('setCellSignal(0, 0, 6)'); check(scale() === "6,50,250,50" && warn() === "true,240,true", "oil temperature: 50 to 250, warn above 240");
     R('setCellSignal(0, 0, 5)'); check(scale() === "5,0,100,0" && warn() === "true,10,false", "oil pressure: 0 to 100 psi, warn BELOW 10");
     R('setCellSignal(0, 0, 10)'); check(scale() === "10,8,16,8" && warn() === "true,12,false", "battery: 8 to 16 V, warn below 12");
     R('setCellSignal(0, 0, 1)'); check(scale() === "1,0,8000,0" && warn() === "true,7000,true", "RPM: 0 to 8000, warn above 7000");

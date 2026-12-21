@@ -83,6 +83,7 @@ typedef enum {
   GAUGE_TYPE_NUMBER,       // plain big digital readout, no needle
   GAUGE_TYPE_HALFMOON,     // 180-degree meter (previously only available full-page)
   GAUGE_TYPE_HISTOGRAM,    // scrolling strip-chart/trend line (oscilloscope-style) of recent values
+  GAUGE_TYPE_BAR,          // screens 280: a filled bar, horizontal or vertical (bar_dir), coloured by the warning zones
   GAUGE_TYPE_COUNT
 } GaugeType;
 
@@ -153,6 +154,9 @@ typedef struct {
   int32_t history_sec;     // seconds of history the graph shows (2-600). The graph takes 100 samples across this window, independent of refresh_hz.
   bool ref_enabled;        // draw a flat reference line, e.g. 14.7 on an AFR graph
   float ref_value;         // where that line sits, in the same units as min/max
+  // ---- screens 280 ----
+  int32_t bar_dir;         // GAUGE_TYPE_BAR: 0 = horizontal (fills left to right), 1 = vertical (fills bottom to top)
+  int32_t smooth_ms;       // needle/half-moon/bar/number: low-pass the reading, time constant in ms (0 = off, up to 2000)
 } CellConfig;
 
 // What a page holds: gauge cells in one of the layouts, or a grid of on/off indicator lamps.

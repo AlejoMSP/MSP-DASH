@@ -11,7 +11,13 @@ static bool range(int sig, int32_t a, int32_t b) { int32_t mn = -1, mx = -1; ret
 int main(void) {
   printf("1. gauge templates\n");
   CHECK(range(SIG_AFR, 10, 20), "AFR is 10 to 20");
-  CHECK(range(SIG_CLT, 40, 300) && range(SIG_OILT, 40, 300), "coolant and oil temperature are 40 to 300 F");
+  CHECK(range(SIG_CLT, 50, 250) && range(SIG_OILT, 50, 250), "coolant and oil temperature are 50 to 250 F (screens 280)");
+  // screens 280: bars and smoothing
+  CHECK(gauge_resolve_bar_dir(0) == 0 && gauge_resolve_bar_dir(1) == 1 && gauge_resolve_bar_dir(7) == 0 && gauge_resolve_bar_dir(-1) == 0, "bar direction: horizontal unless exactly vertical");
+  CHECK(gauge_resolve_smooth_ms(0) == 0 && gauge_resolve_smooth_ms(-5) == 0 && gauge_resolve_smooth_ms(250) == 250 && gauge_resolve_smooth_ms(99999) == 2000, "smoothing: off, kept, capped at 2000 ms");
+  CHECK(gauge_bar_zone(50, 0,0, 0,0, 0,0, 0,0) == 0, "no zones: normal colour");
+  CHECK(gauge_bar_zone(7100, 0,0, 0,0, 1,6500, 1,7000) == 2 && gauge_bar_zone(6800, 0,0, 0,0, 1,6500, 1,7000) == 1 && gauge_bar_zone(3000, 0,0, 0,0, 1,6500, 1,7000) == 0, "high zones: red over amber, normal below");
+  CHECK(gauge_bar_zone(5, 1,8, 1,15, 0,0, 0,0) == 2 && gauge_bar_zone(12, 1,8, 1,15, 0,0, 0,0) == 1 && gauge_bar_zone(30, 1,8, 1,15, 0,0, 0,0) == 0, "low zones (oil pressure style)");
   CHECK(range(SIG_OILP, 0, 100) && range(SIG_FUELP, 0, 100), "oil and fuel pressure are 0 to 100 psi");
   CHECK(range(SIG_MAP, -15, 30), "MAP is boost psi, -15 to 30");
   CHECK(range(SIG_BATTV, 8, 16) && range(SIG_RPM, 0, 8000), "battery 8 to 16 V, RPM 0 to 8000");

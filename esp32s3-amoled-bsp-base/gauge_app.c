@@ -256,6 +256,11 @@ typedef struct {
   lv_obj_t *chart;         // used by GAUGE_TYPE_HISTOGRAM only
   lv_obj_t *noDataLabel;   // "NO DATA" over an empty trend graph (histogram only)
   lv_chart_series_t *chartSeries;
+  lv_obj_t *bar;           // used by GAUGE_TYPE_BAR only (screens 280)
+  int8_t barZone;          // the bar's colour now: -1 not set yet, 0 normal, 1 warning, 2 critical (gauge_bar_zone)
+  uint32_t barColor;       // its normal colour (the needle colour)
+  bool lcOn, lwOn, hwOn, hcOn; int32_t lc, lw, hw, hc;   // the warning zones, for the bar's colour
+  float smoothTau;         // screens 280: the cell's low-pass time constant, s (0 = off; GPS speed always 0.4)
   bool enabled;
   GaugeType gauge_type;
   SignalId signal;
@@ -275,7 +280,7 @@ typedef struct {
   int32_t sweep_pos, sweep_step;
   int8_t sweep_dir;
   uint32_t refresh_interval_ms, last_update_ms;
-  float gpsFilt; bool gpsFiltSet; uint32_t gpsFiltMs;   // GPS speed only: a low-pass, since GT-U7 fixes arrive at 10 Hz and jitter between them
+  float gpsFilt; bool gpsFiltSet; uint32_t gpsFiltMs;   // the reading's low-pass (smooth_ms, and always on GPS speed: GT-U7 fixes arrive at 10 Hz and jitter)
 } CellRuntime;
 
 // One indicator lamp on an indicators page. Settings are copied here at build time, so editing the config
@@ -706,6 +711,10 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
   rt->chart = NULL;
   rt->chartSeries = NULL;
   rt->noDataLabel = NULL;
+  rt->bar = NULL; rt->barZone = -1; rt->barColor = cfg->needle_color;
+  rt->lcOn = cfg->low_crit_on; rt->lc = cfg->low_crit; rt->lwOn = cfg->low_warn_on; rt->lw = cfg->low_warn;
+  rt->hwOn = cfg->high_warn_on; rt->hw = cfg->high_warn; rt->hcOn = cfg->high_crit_on; rt->hc = cfg->high_crit;
+  rt->smoothTau = cfg->smooth_ms > 0 ? cfg->smooth_ms / 1000.0f : 0.0f;
   rt->needleShown = false;
   rt->peakShown = false;
   rt->gpsFiltSet = false; rt->gpsFiltMs = 0;
@@ -763,7 +772,7 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
 
     lv_obj_t *capLabel = lv_label_create(container);
     s_capLabel = capLabel;
-    if (!cfg->caption_on_face || cfg->gauge_type == GAUGE_TYPE_NUMBER || cfg->gauge_type == GAUGE_TYPE_HISTOGRAM) lv_obj_add_flag(capLabel, LV_OBJ_FLAG_USER_1);
+    if (!cfg->caption_on_face || cfg->gauge_type == GAUGE_TYPE_NUMBER || cfg->gauge_type == GAUGE_TYPE_HISTOGRAM || cfg->gauge_type == GAUGE_TYPE_BAR) lv_obj_add_flag(capLabel, LV_OBJ_FLAG_USER_1);
     lv_obj_set_style_text_color(capLabel, lv_color_hex(0x4dd0e1), 0);
     if (capFont) lv_obj_set_style_text_font(capLabel, capFont, 0);
     lv_label_set_text(capLabel, cfg->caption);
@@ -846,7 +855,7 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
 
     lv_obj_t *capLabel = lv_label_create(container);
     s_capLabel = capLabel;
-    if (!cfg->caption_on_face || cfg->gauge_type == GAUGE_TYPE_NUMBER || cfg->gauge_type == GAUGE_TYPE_HISTOGRAM) lv_obj_add_flag(capLabel, LV_OBJ_FLAG_USER_1);
+    if (!cfg->caption_on_face || cfg->gauge_type == GAUGE_TYPE_NUMBER || cfg->gauge_type == GAUGE_TYPE_HISTOGRAM || cfg->gauge_type == GAUGE_TYPE_BAR) lv_obj_add_flag(capLabel, LV_OBJ_FLAG_USER_1);
     lv_obj_set_style_text_color(capLabel, lv_color_hex(0x4dd0e1), 0);
     if (capFont) lv_obj_set_style_text_font(capLabel, capFont, 0);
     lv_label_set_text(capLabel, cap);
@@ -854,6 +863,72 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
     // bottom cells that edge is where the round panel is narrowest, and the caption's ends
     // would be cut off by the bezel.
     lv_obj_align_to(capLabel, chart, LV_ALIGN_OUT_BOTTOM_MID, 0, 4);
+  } else if (cfg->gauge_type == GAUGE_TYPE_BAR) {
+    // Screens 280: a filled bar in the biggest box that stays on the round glass (the trend graph's fit), the caption
+    // (with the units) under it. Horizontal: the readout above the bar. Vertical: the bar on the left of the box,
+    // the readout to its right. The bar turns amber / red inside the warning zones.
+    bool vert = cfg->bar_dir == GAUGE_BAR_VERTICAL;
+    char cap[GAUGE_CAPTION_MAXLEN + GAUGE_UNITS_MAXLEN + 2];
+    if (cfg->units[0]) snprintf(cap, sizeof(cap), "%s %s", cfg->caption, cfg->units);
+    else snprintf(cap, sizeof(cap), "%s", cfg->caption);
+    const lv_font_t *capFont = pick_hist_caption_font(rect, cfg->caption_font_size, cap);
+    int16_t fx, fy, fw, fh;
+    fit_chart_rect(rect, font_line_h(capFont) + 18, &fx, &fy, &fw, &fh);
+    lv_coord_t padL = lv_obj_get_style_pad_left(container, LV_PART_MAIN) + lv_obj_get_style_border_width(container, LV_PART_MAIN);
+    lv_coord_t padT = lv_obj_get_style_pad_top(container, LV_PART_MAIN) + lv_obj_get_style_border_width(container, LV_PART_MAIN);
+    int16_t bx, by, bw, bh;
+    if (vert) {
+      bw = (int16_t)(fw * 0.28f); if (bw < 22) bw = 22; if (bw > 90) bw = 90;
+      bh = fh; by = fy;
+      bx = cfg->show_value ? (int16_t)(fx + fw * 0.30f - bw / 2) : (int16_t)(fx + (fw - bw) / 2);
+    } else {
+      bh = (int16_t)(fh * 0.42f); if (bh < 18) bh = 18; if (bh > 80) bh = 80; if (bh > fh) bh = fh;
+      bw = fw; bx = fx;
+      by = cfg->show_value ? (int16_t)(fy + fh - bh) : (int16_t)(fy + (fh - bh) / 2);
+    }
+    lv_obj_t *bar = lv_bar_create(container);
+    lv_obj_set_size(bar, bw, bh);   // taller than wide = LVGL draws it vertical, filling from the bottom
+    lv_obj_set_pos(bar, bx - rect.x - padL, by - rect.y - padT);
+    lv_bar_set_range(bar, cfg->min_val, cfg->max_val);
+    lv_bar_set_value(bar, cfg->min_val, LV_ANIM_OFF);
+    lv_obj_set_style_radius(bar, 6, LV_PART_MAIN);
+    lv_obj_set_style_radius(bar, 6, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(bar, lv_color_mix(tickColor, lv_color_hex(cfg->bg_color), 40), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(bar, 2, LV_PART_MAIN);
+    lv_obj_set_style_border_color(bar, lv_color_mix(tickColor, lv_color_hex(cfg->bg_color), 110), LV_PART_MAIN);
+    lv_obj_set_style_pad_all(bar, 3, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(bar, needleColor, LV_PART_INDICATOR);
+    lv_obj_set_style_anim_time(bar, 0, LV_PART_MAIN);
+    rt->bar = bar;
+
+    if (cfg->show_value) {
+      char sample[24];
+      readout_sample(cfg, sample, sizeof(sample));
+      lv_obj_t *valueLabel = lv_label_create(container);
+      lv_obj_add_flag(valueLabel, LV_OBJ_FLAG_USER_2);
+      lv_obj_set_style_text_color(valueLabel, lv_color_white(), 0);
+      float vcx, vcy, vw, vh;
+      if (vert) { vcx = bx + bw + (fx + fw - (bx + bw)) / 2.0f; vcy = fy + fh / 2.0f; vw = (fx + fw) - (bx + bw) - 8.0f; vh = fh * 0.5f; }
+      else { vcx = fx + fw / 2.0f; vcy = fy + (fh - bh) / 2.0f; vw = fw * 0.94f; vh = (float)(fh - bh) - 4.0f; }
+      if (vw < 20.0f) vw = 20.0f;
+      if (vh < 14.0f) vh = 14.0f;
+      lv_obj_set_style_text_font(valueLabel, pick_value_font(cfg->value_font_size, sample, vcx, vcy, ANCHOR_CENTER, vw, vh), 0);
+      lv_label_set_text(valueLabel, "--");
+      lv_obj_align(valueLabel, LV_ALIGN_TOP_LEFT, 0, 0);
+      lv_obj_update_layout(valueLabel);
+      lv_obj_align(valueLabel, LV_ALIGN_TOP_MID, (lv_coord_t)lroundf(vcx - (rect.x + padL) - (rect.w - 2 * padL) / 2.0f),
+                   (lv_coord_t)lroundf(vcy - (rect.y + padT) - lv_obj_get_height(valueLabel) / 2.0f));
+      rt->numberLabel = valueLabel;
+    }
+
+    lv_obj_t *capLabel = lv_label_create(container);
+    s_capLabel = capLabel;
+    lv_obj_add_flag(capLabel, LV_OBJ_FLAG_USER_1);
+    lv_obj_set_style_text_color(capLabel, lv_color_hex(0x4dd0e1), 0);
+    if (capFont) lv_obj_set_style_text_font(capLabel, capFont, 0);
+    lv_label_set_text(capLabel, cap);
+    lv_obj_align_to(capLabel, bar, LV_ALIGN_OUT_BOTTOM_MID, 0, 4);   // under the bar (a vertical bar's caption too)
   } else {
     // NEEDLE or HALFMOON
     // The dial runs clockwise from start_deg to end_deg, in compass degrees (0 = straight up). LVGL
@@ -1028,7 +1103,7 @@ static void build_cell(lv_obj_t *page, CellRect rect, CellConfig *cfg, CellRunti
 
     lv_obj_t *capLabel = lv_label_create(container);
     s_capLabel = capLabel;
-    if (!cfg->caption_on_face || cfg->gauge_type == GAUGE_TYPE_NUMBER || cfg->gauge_type == GAUGE_TYPE_HISTOGRAM) lv_obj_add_flag(capLabel, LV_OBJ_FLAG_USER_1);
+    if (!cfg->caption_on_face || cfg->gauge_type == GAUGE_TYPE_NUMBER || cfg->gauge_type == GAUGE_TYPE_HISTOGRAM || cfg->gauge_type == GAUGE_TYPE_BAR) lv_obj_add_flag(capLabel, LV_OBJ_FLAG_USER_1);
     lv_obj_set_style_text_color(capLabel, lv_color_white(), 0);
     if (onFace) {
       // The title, printed on the dial face above the hub: the biggest size that fits in the room inside the ticks.
@@ -1297,6 +1372,7 @@ static void recolor_all(int preset) {
         if (rt->glow[0]) { rt->glow[0]->type_data.needle_line.color = lv_color_mix(nc, bc, 60); rt->glow[1]->type_data.needle_line.color = lv_color_mix(nc, bc, 120); }
         lv_obj_invalidate(rt->meter);
       }
+      if (rt->bar) { rt->barColor = cp->needle; rt->barZone = -1; lv_obj_set_style_bg_color(rt->bar, lv_color_mix(tc, bc, 40), LV_PART_MAIN); }
       if (rt->chart) { lv_obj_set_style_bg_color(rt->chart, bc, 0); lv_obj_set_style_border_color(rt->chart, tc, 0); if (rt->chartSeries) lv_chart_set_series_color(rt->chart, rt->chartSeries, nc); }
     }
   }
@@ -1460,7 +1536,9 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
       float value = gauge_config_signal_value(c->signal) / c->value_divisor;
       bool has_data = gauge_config_signal_has_data(c->signal);
 
-      if (c->signal == SIG_GPS_SPD) {   // GT-U7 fixes arrive at 10 Hz (every ~100 ms) and jitter a couple mph between
+      float tau = c->smoothTau > 0.0f ? c->smoothTau : (c->signal == SIG_GPS_SPD ? 0.4f : 0.0f);
+      if (tau > 0.0f && c->gauge_type != GAUGE_TYPE_HISTOGRAM) {   // screens 280: any cell can ask for smoothing (the trend graph keeps raw samples).
+        // GPS speed always: GT-U7 fixes arrive at 10 Hz (every ~100 ms) and jitter a couple mph between
         // them; a 400 ms low-pass (same shape as imu_smooth/aircore_lowpass elsewhere) takes that out without making
         // the needle feel laggy. Runs every tick regardless of this cell's own refresh rate, so it tracks real time.
         if (!has_data) {
@@ -1469,7 +1547,6 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
           c->gpsFilt = value; c->gpsFiltSet = true;
         } else {
           float dt = c->gpsFiltMs ? (now - c->gpsFiltMs) / 1000.0f : 0.0f;
-          float tau = 0.4f;
           float a = dt > 0 ? dt / (tau + dt) : 0.0f;
           c->gpsFilt += a * (value - c->gpsFilt);
         }
@@ -1523,6 +1600,20 @@ static void gauge_update_timer_cb(lv_timer_t *timer) {
       }
 
       if (c->gauge_type == GAUGE_TYPE_NUMBER) {
+        if (c->numberLabel) set_label_if_changed(c->numberLabel, buf);
+      } else if (c->gauge_type == GAUGE_TYPE_BAR) {
+        if (c->bar) {
+          if (!c->needleShown || c->needleShownVal != displayValue) {
+            lv_bar_set_value(c->bar, displayValue, LV_ANIM_OFF);
+            c->needleShownVal = displayValue; c->needleShown = true;
+          }
+          int z = has_data ? gauge_bar_zone(displayValue, c->lcOn, c->lc, c->lwOn, c->lw, c->hwOn, c->hw, c->hcOn, c->hc) : 0;
+          if (z != c->barZone) {
+            c->barZone = (int8_t)z;
+            lv_obj_set_style_bg_color(c->bar, z == 2 ? lv_color_hex(0xFF3030) : z == 1 ? lv_color_hex(0xFFB020) : lv_color_hex(c->barColor), LV_PART_INDICATOR);
+          }
+        }
+        update_warning_flash(c, value, has_data);
         if (c->numberLabel) set_label_if_changed(c->numberLabel, buf);
       } else if (c->gauge_type == GAUGE_TYPE_HISTOGRAM) {
         // Hold the trace while there's no data - don't plot the "waiting" sweep.

@@ -90,6 +90,7 @@ static CellConfig makeCell(bool enabled, SignalId signal, GaugeType type, int32_
   c.history_sec = 30;
   c.ref_enabled = false;
   c.ref_value = 0.0f;
+  c.bar_dir = 0; c.smooth_ms = 0;
   return c;
 }
 
@@ -187,6 +188,8 @@ static void serializeCell(JsonObject o, const CellConfig *c) {
   o["history_sec"] = c->history_sec;
   o["ref_enabled"] = c->ref_enabled;
   o["ref_value"] = c->ref_value;
+  if (c->bar_dir) o["bar_dir"] = c->bar_dir;           // screens 280: written only when set, the config stays small
+  if (c->smooth_ms) o["smooth_ms"] = c->smooth_ms;
 }
 
 static void deserializeCell(JsonObject o, CellConfig *c) {
@@ -268,6 +271,8 @@ static void deserializeCell(JsonObject o, CellConfig *c) {
   c->history_sec = o["history_sec"] | 30;
   c->ref_enabled = o["ref_enabled"] | false;
   c->ref_value = o["ref_value"] | 0.0f;
+  c->bar_dir = gauge_resolve_bar_dir(o["bar_dir"] | 0);
+  c->smooth_ms = gauge_resolve_smooth_ms(o["smooth_ms"] | 0);
 
   // Sanitize. The web editor lets anyone type anything, and a config that is
   // now really saved to flash would otherwise be loaded at EVERY boot: a zero
