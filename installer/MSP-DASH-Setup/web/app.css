@@ -148,3 +148,7 @@ input.num { min-width: 0; width: 80px; }
 .icgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; max-height: 120px; overflow: auto; }
 .icgrid button { padding: 4px; min-width: 0; display: flex; align-items: center; justify-content: center; color: var(--ink); }
 .icgrid button.on { outline: 2px solid var(--cyan); }
+.modal .box.ca { width: min(1200px, 96vw); }
+.box.ca .cawrap { margin-top: 8px; } .box.ca canvas { width: 100%; height: auto; display: block; border-radius: 8px; cursor: pointer; }
+.box.ca .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.box.ca .seg button.on { border-color: var(--cyan); color: var(--cyan); }

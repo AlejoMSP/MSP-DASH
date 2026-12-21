@@ -100,7 +100,7 @@ async function clLoadList(fetch) {
 async function clOpen(id) {
   const l = CLLIST.local.find(x => x.id === id);
   $("clGet").textContent = l ? "Download again" : "Download";
-  $("clDel").disabled = !l; $("clEditWrap").style.display = l ? "" : "none"; $("clExport").disabled = !l;
+  $("clDel").disabled = !l; $("clShare").disabled = !l; $("clGet").disabled = !CLLIST.remote.some(r => r.id === id); $("clEditWrap").style.display = l ? "" : "none"; $("clExport").disabled = !l;
   if (!l) { CL = null; MOCK = designLoad(null); $("clStage").innerHTML = `<p class="empty">${id ? "Click Download to get this cluster." : ""}</p>`; clPalette(); return; }
   try {
     const j = await (await fetch("clusters/" + encodeURIComponent(id) + "/cluster.json")).json();

@@ -83,6 +83,8 @@ namespace MspDashSetup
                     if (S(a, "data").Length == 0) { if (File.Exists(f)) File.Delete(f); } else File.WriteAllText(f, S(a, "data"));
                     return true;
                 }
+                case "cladd": return await ClusterAdd(Id(a), S(a, "json"), S(a, "png"));
+                case "clshare": return ClusterShare(Id(a));
                 case "savepng": return SavePng(S(a, "name"), S(a, "data"));
                 case "ssid": return await Task.Run(() => AppUpdate.CurrentSsid());
                 case "settings":
@@ -471,6 +473,34 @@ namespace MspDashSetup
                 }
             }
             return await Clusters(false);
+        }
+        // Add cluster (Live > Cluster): a bezel picture of yours with the holes the app found; kept on this PC like a download
+        async Task<object> ClusterAdd(string id, string json, string png)
+        {
+            var i = png.IndexOf("base64,"); if (i < 0) throw new Exception("bad picture");
+            var j = _js.DeserializeObject(json) as Dictionary<string, object>;
+            if (j == null || !j.ContainsKey("holes")) throw new Exception("bad cluster");
+            var d = Path.Combine(AppState.ClustersDir, id); Directory.CreateDirectory(d);
+            File.WriteAllBytes(Path.Combine(d, "cluster.png"), Convert.FromBase64String(png.Substring(i + 7)));
+            File.WriteAllText(Path.Combine(d, "cluster.json"), json);
+            foreach (var f in new[] { "holes.json", "mock.json" }) { var p = Path.Combine(d, f); if (File.Exists(p)) File.Delete(p); }
+            return await Clusters(false);
+        }
+        // Share: the cluster as the repo keeps it (clusters/<id>/cluster.png + cluster.json, your hole edits included) in
+        // Documents\MSP-DASH clusters, and that folder opened, to send in or add to the repo's clusters folder
+        object ClusterShare(string id)
+        {
+            var src = Path.Combine(AppState.ClustersDir, id);
+            if (!File.Exists(Path.Combine(src, "cluster.json"))) throw new Exception("That cluster is not on this PC.");
+            var dst = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MSP-DASH clusters", id);
+            Directory.CreateDirectory(dst);
+            File.Copy(Path.Combine(src, "cluster.png"), Path.Combine(dst, "cluster.png"), true);
+            var j = (Dictionary<string, object>)_js.DeserializeObject(File.ReadAllText(Path.Combine(src, "cluster.json")));
+            var edits = Path.Combine(src, "holes.json");
+            if (File.Exists(edits)) j["holes"] = _js.DeserializeObject(File.ReadAllText(edits));
+            File.WriteAllText(Path.Combine(dst, "cluster.json"), _js.Serialize(j));
+            Process.Start(new ProcessStartInfo(dst) { UseShellExecute = true });
+            return dst;
         }
         // Export: a picture of the mock-up (the page draws it into a canvas and hands over the PNG)
         object SavePng(string name, string dataUrl)
