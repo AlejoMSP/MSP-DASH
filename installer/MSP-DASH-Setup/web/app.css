@@ -131,10 +131,10 @@ h2.gap { margin-top: 26px; }
 .form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 /* Hub tab 1c: OLED lamps, stock gauges */
 .lamps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-width: 1100px; margin-top: 10px; }
-.lamp { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; cursor: pointer; }
-.lamp:hover { border-color: var(--cyan); }
-.lamp.off { opacity: .55; } .lamp.off > span { width: 48px; height: 48px; display: grid; place-items: center; color: var(--dim); font-size: 11px; border: 1px dashed var(--line); border-radius: 6px; }
-.lamp svg { border-radius: 4px; flex: none; }
+.lamps .lamp { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; cursor: pointer; }
+.lamps .lamp:hover { border-color: var(--cyan); }
+.lamps .lamp.off { opacity: .55; } .lamps .lamp.off > span { width: 48px; height: 48px; display: grid; place-items: center; color: var(--dim); font-size: 11px; border: 1px dashed var(--line); border-radius: 6px; }
+.lamps .lamp svg { border-radius: 4px; flex: none; }
 .iconpick { display: flex; gap: 12px; align-items: center; } .iconpick label { flex: 1; }
 .form .three { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 10px; }
 input.num { min-width: 0; width: 80px; }
