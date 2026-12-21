@@ -9,6 +9,7 @@ namespace ac {
 }
 #include "link_packets.h"
 #include <stdio.h>
+#include <string.h>
 #include <stddef.h>
 static int pass = 0, fail = 0;
 #define CHECK(c, m) do { if (c) pass++; else { fail++; printf("  FAIL: %s (line %d)\n", m, __LINE__); } } while (0)
@@ -87,6 +88,21 @@ int main() {
   { int onH = 0, onL = 0; for (uint32_t t = 0; t < 2000; t++) { onH += ac_led_on(1, 0, t); onL += ac_led_on(0, 0, t); }
     CHECK(onH == 200 && onL == 1000, "light: hub heard = short blink each second; not heard = 5 blinks a second");
     CHECK(ac_led_on(1, 1, 500) == 1 && ac_led_on(0, 1, 150) == 1, "light on steady during an update"); }
+  printf("10. which board a file is for (aircore 16 / hub 99)\n");
+  { const char img[] = "\xE9\x05junk MSPAC-BOA MSPAC-BOARD=Zero; MSPAC-BOARD=zero;tail MSPAC-BOARD=s3;";
+    for (unsigned step = 1; step <= sizeof img; step++) {   // any piece size: the text can be cut anywhere
+      AcBoardScan s = {}; ac::AcBoardScan s2 = {};
+      for (unsigned i = 0; i < sizeof img - 1; i += step) { unsigned n = sizeof img - 1 - i < step ? sizeof img - 1 - i : step;
+        ac_board_scan(&s, (const uint8_t *)img + i, n); ac::ac_board_scan(&s2, (const uint8_t *)img + i, n); }
+      if (s.found != AC_BRD_ZERO || s2.found != ac::AC_BRD_ZERO) { CHECK(0, "finds the first good board text in pieces"); break; }
+      if (step == sizeof img) CHECK(1, "finds the first good board text, cut into pieces of every size (hub and board copies)"); } }
+  { AcBoardScan s = {}; const char *a = "MSPAC-BOARD=s3;"; ac_board_scan(&s, (const uint8_t *)a, strlen(a)); CHECK(s.found == AC_BRD_S3, "s3 = Super Mini");
+    AcBoardScan d = {}; const char *b = "MSPAC-BOARD=devkitc;"; ac_board_scan(&d, (const uint8_t *)b, strlen(b)); CHECK(d.found == AC_BRD_DEVKITC, "devkitc");
+    AcBoardScan n = {}; const char *c = "MSPAC-BOARD=s3x; MSPAC-BOARD=;"; ac_board_scan(&n, (const uint8_t *)c, strlen(c)); CHECK(n.found == 0, "an unknown name is not a board");
+    AcBoardScan o = {}; const char *e = "aircore 15, no board text"; ac_board_scan(&o, (const uint8_t *)e, strlen(e)); CHECK(o.found == 0, "an older file has none"); }
+  CHECK(!strcmp(ac_board_name(AC_BRD_S3), "s3") && !strcmp(ac_board_name(AC_BRD_ZERO), "zero") && !strcmp(ac_board_name(AC_BRD_DEVKITC), "devkitc"),
+        "names match the MSP-DASH app's Hardware page keys");
+  CHECK(offsetof(ac::AcStatus, board) == offsetof(AcStatus, board) && offsetof(AcStatus, board) == offsetof(AcStatus, smoothMs) + 4, "board byte at the end of the status");
   printf("\n%d passed, %d failed\n", pass, fail);
   return fail ? 1 : 0;
 }

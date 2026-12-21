@@ -62,9 +62,11 @@
 #include "hub_pages.h"     // the web pages (kept out of the .ino on purpose, see the file)
 #include "simulator.h"     // copied in at compile time with simulator.cpp: the bench simulator runs here (build 15 on)
 #include "ota_guard.h"     // copied in at compile time: no OTA while the engine runs or the car moves (build 71 on)
+#include <esp_task_wdt.h>   // hub 99: a stalled loop or data sender restarts the hub instead of freezing it
+#include <esp_system.h>     // esp_reset_reason(): why the hub last restarted, printed at boot
 #include "fw_release.h"    // copied in: the hub's board name (FW_BOARD_HUB). Hub 98: no GitHub checks or downloads on the hub; the PC app does them
 
-#define INPUT_BUILD 98
+#define INPUT_BUILD 99
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -310,8 +312,10 @@ static uint8_t s_acOtaMac[6];
 static AcOta s_acOtaOut;             // the piece being filled
 static uint32_t s_acOtaSent = 0;     // bytes confirmed by the board
 static const char *s_acOtaErr = nullptr;
-static char s_acOtaMsg[48];
+static char s_acOtaMsg[128];
 static bool s_acOtaOn = false;
+static uint8_t s_acOtaBoard = 0;     // AC_BRD_* the board reported (0 = aircore 15 or older: it does not say)
+static AcBoardScan s_acOtaScan;      // which board the file is for (hub 99: refuse a file built for another board)
 // Send one piece and wait for the board's answer (it answers every piece). Returns the answer's ok, -1 if none came.
 static int acOtaSend(AcOta &p, int len, uint32_t waitMs = 150, int tries = 8) {
   p.magic = AC_OTA_MAGIC; memcpy(p.mac, s_acOtaMac, 6);
@@ -325,6 +329,7 @@ static int acOtaSend(AcOta &p, int len, uint32_t waitMs = 150, int tries = 8) {
       }
       delay(1);
     }
+    esp_task_wdt_reset();   // a gauge board update runs for a minute or two inside one web request
   }
   return -1;
 }
@@ -335,7 +340,11 @@ static bool acOtaData(const uint8_t *d, size_t n) {   // add bytes; full pieces 
     if (s_acOtaOut.len == AC_OTA_CHUNK) {
       s_acOtaOut.op = AC_OTA_DATA; s_acOtaOut.offset = s_acOtaSent;
       int r = acOtaSend(s_acOtaOut, sizeof s_acOtaOut);
-      if (r != 1) { s_acOtaErr = r < 0 ? "the gauge board stopped answering" : "the gauge board refused a piece"; break; }
+      if (r != 1) {
+        if (r < 0) s_acOtaErr = "the gauge board stopped answering";
+        else { snprintf(s_acOtaMsg, sizeof s_acOtaMsg, "the gauge board refused it: %s", (const char *)s_acOtaAck.msg); s_acOtaErr = s_acOtaMsg; }
+        break;
+      }
       s_acOtaSent += s_acOtaOut.len; s_acOtaOut.len = 0;
     }
   }
@@ -1532,10 +1541,10 @@ static void setupWeb() {
       const AcStatus &t = c[i].st; char b[460];
       snprintf(b, sizeof b, "%s{\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\",\"g\":%u,\"age\":%lu,\"build\":%u,\"gauges\":%u,\"name\":\"%s\",\"mode\":%u,"
                "\"slow\":%u,\"hub\":%u,\"has\":%u,\"pwm\":%lu,\"needle\":%.1f,\"value\":%.1f,\"shown\":%.1f,\"sweepS\":%.1f,\"strength\":%.2f,"
-               "\"slew\":%.0f,\"min\":%g,\"max\":%g,\"zero\":%.1f,\"span\":%.1f,\"ch\":%u,\"seq\":%u,\"up\":%lu,\"smooth\":%.0f,\"pts\":[",
+               "\"slew\":%.0f,\"min\":%g,\"max\":%g,\"zero\":%.1f,\"span\":%.1f,\"ch\":%u,\"seq\":%u,\"up\":%lu,\"smooth\":%.0f,\"board\":\"%s\",\"pts\":[",
                first ? "" : ",", c[i].mac[0], c[i].mac[1], c[i].mac[2], c[i].mac[3], c[i].mac[4], c[i].mac[5], t.gauge, (unsigned long)(now - c[i].lastMs),
                t.build, t.gauges, t.sig == SIG_RPM ? "tach" : t.sig == SIG_VSS ? "speedo" : "gauge", t.mode, t.slow, t.hubHeard, t.has, (unsigned long)t.pwmHz,
-               t.needle, t.value, t.target, t.sweepS, t.strength, t.slew, t.minV, t.maxV, t.zero, t.span, t.ch, t.lastSeq, (unsigned long)t.upS, t.smoothMs);
+               t.needle, t.value, t.target, t.sweepS, t.strength, t.slew, t.minV, t.maxV, t.zero, t.span, t.ch, t.lastSeq, (unsigned long)t.upS, t.smoothMs, ac_board_name(t.board));
       j += b; first = false;
       for (int k = 0; k < t.npts && k < AC_POINTS; k++) { snprintf(b, sizeof b, "%s[%g,%.1f]", k ? "," : "", t.pv[k], t.pa[k]); j += b; }
       j += "]}";
@@ -1565,6 +1574,8 @@ static void setupWeb() {
         }
       }
       if (!found) { s_acOtaErr = "no gauge board heard (it needs aircore build 13 or later, on the hub's channel)"; return; }
+      s_acOtaBoard = 0; memset(&s_acOtaScan, 0, sizeof s_acOtaScan);
+      for (int i = 0; i < AC_SLOTS; i++) if (s_ac[i].used && !memcmp(s_ac[i].mac, s_acOtaMac, 6)) s_acOtaBoard = s_ac[i].st.board;
       AcOta b; memset(&b, 0, sizeof b); b.op = AC_OTA_BEGIN;
       int r = acOtaSend(b, offsetof(AcOta, data), 800, 4);   // the board erases as it starts: give it time
       if (r != 1) { snprintf(s_acOtaMsg, sizeof s_acOtaMsg, "%s", r < 0 ? "no answer from the gauge board (build 13 or later?)" : (const char *)s_acOtaAck.msg); s_acOtaErr = s_acOtaMsg; return; }
@@ -1572,8 +1583,23 @@ static void setupWeb() {
       Serial.println("Gauge board update: started");
     }
     else if (!s_acOtaOn || s_acOtaErr) return;
-    else if (u.status == UPLOAD_FILE_WRITE) acOtaData(u.buf, u.currentSize);
+    else if (u.status == UPLOAD_FILE_WRITE) {
+      esp_task_wdt_reset();
+      ac_board_scan(&s_acOtaScan, u.buf, u.currentSize);
+      if (s_acOtaBoard && s_acOtaScan.found && s_acOtaScan.found != s_acOtaBoard) {   // the other pin map: stop before it lands
+        snprintf(s_acOtaMsg, sizeof s_acOtaMsg, "wrong file: it is for the %s, this board is the %s", ac_board_name(s_acOtaScan.found), ac_board_name(s_acOtaBoard));
+        s_acOtaErr = s_acOtaMsg;
+        AcOta a; memset(&a, 0, sizeof a); a.op = AC_OTA_ABORT; acOtaSend(a, offsetof(AcOta, data), 150, 2);
+        Serial.printf("Gauge board update refused: file for the %s, board is the %s\n", ac_board_label(s_acOtaScan.found), ac_board_label(s_acOtaBoard));
+        s_acOtaOn = false;
+      } else acOtaData(u.buf, u.currentSize);
+    }
     else if (u.status == UPLOAD_FILE_END) {
+      if (s_acOtaBoard && s_acOtaScan.found != s_acOtaBoard && !s_acOtaErr) {   // no board text: older than aircore 16
+        snprintf(s_acOtaMsg, sizeof s_acOtaMsg, "%s", "the file does not say which board it is for (older than aircore 16): flash it over USB");
+        s_acOtaErr = s_acOtaMsg;
+        AcOta a; memset(&a, 0, sizeof a); a.op = AC_OTA_ABORT; acOtaSend(a, offsetof(AcOta, data), 150, 2);
+      }
       if (s_acOtaOut.len && !s_acOtaErr) {   // the last, short piece
         s_acOtaOut.op = AC_OTA_DATA; s_acOtaOut.offset = s_acOtaSent;
         if (acOtaSend(s_acOtaOut, offsetof(AcOta, data) + s_acOtaOut.len) == 1) { s_acOtaSent += s_acOtaOut.len; s_acOtaOut.len = 0; }
@@ -2139,7 +2165,7 @@ static void setupWeb() {
       else if (!s_otaStarted) Update.printError(Serial);
     }
     else if (!s_otaStarted) return;
-    else if (u.status == UPLOAD_FILE_WRITE) { if (Update.write(u.buf, u.currentSize) != u.currentSize) Update.printError(Serial); }
+    else if (u.status == UPLOAD_FILE_WRITE) { esp_task_wdt_reset(); if (Update.write(u.buf, u.currentSize) != u.currentSize) Update.printError(Serial); }
     else if (u.status == UPLOAD_FILE_END) { if (!Update.end(true)) Update.printError(Serial); }
     else if (u.status == UPLOAD_FILE_ABORTED) Update.abort();
   });
@@ -2153,8 +2179,22 @@ static AsyncUDP s_disc;
 static volatile uint32_t s_liveIp = 0, s_liveUntilMs = 0;
 static volatile uint16_t s_livePort = 0;
 
+// Hub 99: the PC's Live view gets its copy from its own task. A slow WiFi send used to sit inside dataTask and hold up
+// the ESP-NOW sends to the screens and gauges (needles sputtered with the app's Live tab open), or stall it outright.
+static QueueHandle_t s_liveQ = nullptr;   // holds the newest packet only (xQueueOverwrite)
+static void liveTask(void *) {
+  LinkPacket p;
+  for (;;) {
+    if (xQueueReceive(s_liveQ, &p, portMAX_DELAY) != pdTRUE) continue;
+    if (s_liveIp && (int32_t)(s_liveUntilMs - millis()) > 0 && WiFi.status() == WL_CONNECTED)
+      s_disc.writeTo((const uint8_t *)&p, sizeof(p), IPAddress(s_liveIp), s_livePort);
+  }
+}
+#define HUB_WDT_S 30   // longer than any blocking web action between feeds (each upload piece, each gauge board piece)
 static void dataTask(void *) {
   uint16_t seq = 0;
+  esp_task_wdt_add(NULL);   // hub 99: if this stops, the screens and gauges lose the hub: restart rather than hang
+  TickType_t wake = xTaskGetTickCount();
   for (;;) {
     LinkPacket p; p.magic = PKT_MAGIC; p.seq = seq++; p.count = SIG_COUNT | LINK_COUNT_FROM_HUB; p.has_mask = 0;   // "from a hub" flag (factory setup)
     for (int i = 0; i < SIG_COUNT; i++) {
@@ -2167,14 +2207,33 @@ static void dataTask(void *) {
     if (s_lastSendAtMs) { uint32_t gap = sendNow - s_lastSendAtMs; if (gap > s_sendGapMs) s_sendGapMs = gap; }
     s_lastSendAtMs = sendNow;
     if (esp_now_send(BCAST, (const uint8_t *)&p, sizeof(p)) == ESP_OK) s_dataSent++;
-    if (s_liveIp && (int32_t)(s_liveUntilMs - sendNow) > 0 && WiFi.status() == WL_CONNECTED)   // the PC's Live view
-      s_disc.writeTo((const uint8_t *)&p, sizeof(p), IPAddress(s_liveIp), s_livePort);
-    vTaskDelay(pdMS_TO_TICKS(50));
+    if (s_liveQ && s_liveIp && (int32_t)(s_liveUntilMs - sendNow) > 0) xQueueOverwrite(s_liveQ, &p);   // never waits
+    esp_task_wdt_reset();
+    vTaskDelayUntil(&wake, pdMS_TO_TICKS(50));   // an even 50 ms beat (was 50 ms after the work: uneven steps on the needles)
+  }
+}
+static const char *resetReasonText(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON: return "power on";
+    case ESP_RST_EXT: return "reset pin";
+    case ESP_RST_SW: return "restart by the software (update, Push, restore)";
+    case ESP_RST_PANIC: return "CRASH (panic)";
+    case ESP_RST_INT_WDT: return "FROZE (interrupt watchdog)";
+    case ESP_RST_TASK_WDT: return "FROZE (task watchdog: the main loop or the data sender stalled)";
+    case ESP_RST_WDT: return "FROZE (watchdog)";
+    case ESP_RST_BROWNOUT: return "POWER DIP (brownout)";
+    case ESP_RST_DEEPSLEEP: return "deep sleep";
+    default: return "unknown";
   }
 }
 
 void setup() {
   Serial.begin(115200);
+  Serial.printf("\nHub restart reason: %s\n", resetReasonText(esp_reset_reason()));
+  {   // hub 99: watch the main loop and the data sender (the idle-task check on core 0 stays as it was)
+    esp_task_wdt_config_t w = { .timeout_ms = HUB_WDT_S * 1000, .idle_core_mask = 1, .trigger_panic = true };
+    if (esp_task_wdt_reconfigure(&w) != ESP_OK) esp_task_wdt_init(&w);
+  }
   pinsLoad();   // first: every pin below comes from the map
   s_adcLock = xSemaphoreCreateMutex();   // before any task reads the ADC
   analogReadResolution(12);
@@ -2292,7 +2351,10 @@ void setup() {
   xTaskCreatePinnedToCore(canTxTask, "can_tx", 3072, NULL, 2, NULL, 1);
   rfBegin();   // CC1101 on GPIO 13/14/27/33/39; carries on without it if not wired
   xTaskCreatePinnedToCore(oledTask, "oled", 4096, NULL, 1, NULL, 1);   // OLED panel; carries on without it if not wired
+  s_liveQ = xQueueCreate(1, sizeof(LinkPacket));
   xTaskCreatePinnedToCore(dataTask, "espnow_tx", 4096, NULL, 2, NULL, 0);
+  xTaskCreatePinnedToCore(liveTask, "live_udp", 3072, NULL, 1, NULL, 0);   // below dataTask: the PC waits, the car does not
+  esp_task_wdt_add(NULL);   // the main loop (setup and loop share this task); fed at the top of loop()
 
   setupWeb();   // serves on the home network and the hub's own hotspot alike, so the config page works with no home WiFi too
   Serial.println("Web server started.");   // if this never prints, setupWeb() itself hung or crashed
@@ -2347,6 +2409,7 @@ static void canLed() {
 }
 
 void loop() {
+  esp_task_wdt_reset();
   if (s_touchAct >= 0) { int a = s_touchAct, p = s_touchParam; s_touchAct = -1; Serial.printf("Touch from a screen: %s\n", BA_NAMES[a]); runAction(a, p, 0); }
   rateStep();
   canLed();

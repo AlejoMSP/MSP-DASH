@@ -8,7 +8,7 @@
 //   ESP32 DevKitC (WROOM), fqbn esp32:esp32:esp32: BOTH gauges, two DRV8833, on GPIO 16-19 and 21-23, 25
 //     (hardware PWM, steady whatever Wi-Fi does; no boot or flash pins).
 //   ESP32-S3 Super Mini (carrier board rev C), fqbn esp32:esp32:esp32s3: BOTH gauges on GPIO 1-8.
-//   Waveshare ESP32-S3-Zero (build 15 on), the same fqbn plus -DAC_BOARD_ZERO: BOTH gauges on GPIO 3-6 and 7-10,
+//   Waveshare ESP32-S3-Zero (build 15 on; sold as "Waveshare ESP32-S3 Mini" too), the same fqbn plus -DAC_BOARD_ZERO: BOTH gauges on GPIO 3-6 and 7-10,
 //     status on its RGB LED (GPIO 21), factory reset on its BOOT button (GPIO 0). build-aircore.ps1 -Zero.
 // It only listens: it picks up the hub's ESP-NOW data packet (RPM and speed) on whatever channel the hub is on, and
 // needs no Wi-Fi network. Setup and calibration over the USB serial port (115200): type "help", or on the hub's
@@ -17,15 +17,16 @@
 #include "aircore.h"
 #include "aircore_link.h"
 
-#define AIRCORE_BUILD 15
+#define AIRCORE_BUILD 16
 #define PWM_HZ_DEFAULT 20000  // above hearing, so the coils do not whine (the D1 Mini may need lower: "pwm" command)
 static uint32_t s_pwmHz = PWM_HZ_DEFAULT;
 static uint8_t s_slow = 1;    // 1 = slow decay (brake between pulses, the default), 0 = fast decay: "decay" command
 #define PWM_FULL 1023
 #define STEP_MS 5             // needle update
 #define LOST_MS 1500          // no data for this long: needles go to the start of the scale
-#define HUNT_MS 5000          // no data for this long: hunt the channels for the hub (not sooner: a short gap is just a
-                              // missed packet, and while hunting the board misses the hub's commands too)
+#define HUNT_MS 15000         // no data, or a trickle, for this long: hunt the channels for the hub (not sooner: a short
+                              // gap is just WiFi being busy, and while hunting the board misses the hub's data and commands.
+                              // Aircore 16: was 5 s, and a 4 s trickle was enough, so a busy hub sent the needles hunting)
 #define HOP_MS 300            // channel scan: time on each channel
 #define RATE_MIN 8            // the hub sends ~20 packets a second: fewer than this over RATE_MS = wrong channel, scan
 #define RATE_MS 4000
@@ -99,6 +100,28 @@ static Gauge G[GAUGES] = {
 };
 #endif
 
+// Which board this file is built for (aircore 16): sent in the status (AcStatus.board), and kept in the file as the text
+// "MSPAC-BOARD=<name>;" so the hub, and this board, refuse an update built for another board (other coil pins).
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(AC_BOARD_ZERO)
+  #define AC_BOARD_ID AC_BRD_ZERO
+  #define AC_BOARD_TAG_TEXT AC_BOARD_MARK "zero;"
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+  #define AC_BOARD_ID AC_BRD_S3
+  #define AC_BOARD_TAG_TEXT AC_BOARD_MARK "s3;"
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+  #define AC_BOARD_ID AC_BRD_DEVKITC
+  #define AC_BOARD_TAG_TEXT AC_BOARD_MARK "devkitc;"
+#elif defined(ESP8266)
+  #define AC_BOARD_ID AC_BRD_ESP8266
+  #define AC_BOARD_TAG_TEXT AC_BOARD_MARK "esp8266;"
+#else
+  #define AC_BOARD_ID AC_BRD_UNKNOWN
+  #define AC_BOARD_TAG_TEXT AC_BOARD_MARK "unknown;"
+#endif
+extern const char AC_BOARD_TAG[];
+const char AC_BOARD_TAG[] = AC_BOARD_TAG_TEXT;
+static const char *volatile s_boardTag = AC_BOARD_TAG;   // read at run time, so the text always stays in the file
+
 // Status light and factory reset button (build 14). -1 = none on that board.
 #if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(AC_BOARD_ZERO)
   #define AC_LED_PIN -1
@@ -126,6 +149,8 @@ static uint32_t s_hopMs = 0;
 // Stopping at the first channel with any packet was wrong on the bench: right next to the hub, a few of its packets
 // leak onto far-away channels (the board sat on 1 while the hub was on 10, hearing a trickle and missing the rest).
 static uint8_t s_scanCh = 0, s_bestCh = 1;     // s_scanCh 0 = not scanning
+static bool s_scanHold = false;                 // aircore 16: the hub was still heard when this scan began: needles stay put
+static uint32_t s_weakSince = 0;                // aircore 16: when the hub's packets first came in below RATE_MIN (0 = fine)
 static uint32_t s_scanRx0 = 0, s_bestN = 0, s_rateT0 = 0, s_rateRx0 = 0, s_scans = 0;
 static float s_rate = 0;
 
@@ -178,6 +203,7 @@ static volatile bool s_otaPending = false;   // one piece waiting for loop() (th
 static AcOta s_otaRx;
 static bool s_otaOn = false;
 static uint32_t s_otaNext = 0, s_otaLastMs = 0;
+static AcBoardScan s_otaScan;   // which board the incoming file is for (aircore 16)
 #endif
 static void handlePacket(const uint8_t *d, int len) {
 #if AC_HAS_OTA
@@ -299,7 +325,7 @@ static void otaService() {
       const char *no = otaRefusal();
       if (no) { otaAck(p.op, false, no); break; }
       if (s_otaOn) Update.abort();
-      s_otaNext = 0;
+      s_otaNext = 0; memset(&s_otaScan, 0, sizeof s_otaScan);
       s_otaOn = Update.begin(p.total ? p.total : UPDATE_SIZE_UNKNOWN);
       Serial.printf("Update from the hub: %s\n", s_otaOn ? "started" : Update.errorString());
       otaAck(p.op, s_otaOn, s_otaOn ? "started" : Update.errorString());
@@ -310,13 +336,20 @@ static void otaService() {
       if (p.offset == s_otaNext && p.len <= AC_OTA_CHUNK) {
         if (Update.write(p.data, p.len) != p.len) { otaAck(p.op, false, Update.errorString()); Update.abort(); s_otaOn = false; break; }
         s_otaNext += p.len;
+        ac_board_scan(&s_otaScan, p.data, p.len);
+        if (s_otaScan.found && s_otaScan.found != AC_BOARD_ID) {   // built for another board: stop now, keep this firmware
+          static char m[32]; snprintf(m, sizeof m, "file is for %s, not %s", ac_board_name(s_otaScan.found), ac_board_name(AC_BOARD_ID));
+          Serial.printf("Update refused: the file is for the %s, this board is the %s (old firmware kept)\n", ac_board_label(s_otaScan.found), ac_board_label(AC_BOARD_ID));
+          otaAck(p.op, false, m); Update.abort(); s_otaOn = false; break;
+        }
         if ((s_otaNext / AC_OTA_CHUNK) % 500 == 0) Serial.printf("Update: %lu bytes\n", (unsigned long)s_otaNext);
       }
       otaAck(p.op, true, "");   // a repeat or a gap: the answer says where to go on from
       break;
     case AC_OTA_END: {
-      bool ok = s_otaOn && (!p.total || p.total == s_otaNext) && Update.end(true);
-      const char *why = !s_otaOn ? "not started" : (p.total && p.total != s_otaNext) ? "size does not match" : ok ? "restarting" : Update.errorString();
+      bool tagged = s_otaScan.found == AC_BOARD_ID;   // no board text: older than aircore 16, could be for any board
+      bool ok = s_otaOn && tagged && (!p.total || p.total == s_otaNext) && Update.end(true);
+      const char *why = !s_otaOn ? "not started" : !tagged ? "no board tag: flash it over USB" : (p.total && p.total != s_otaNext) ? "size does not match" : ok ? "restarting" : Update.errorString();
       Serial.printf("Update: %s\n", why);
       otaAck(p.op, ok, why);
       if (!ok && s_otaOn) Update.abort();
@@ -341,7 +374,7 @@ static void sendStatus(int g) {
   st.pwmHz = s_pwmHz; st.needle = G[g].needle; st.value = s_val[g]; st.target = G[g].shown; st.sweepS = G[g].sweepS;
   st.strength = G[g].cfg.strength; st.slew = G[g].cfg.slewDegS; st.minV = G[g].cfg.minVal; st.maxV = G[g].cfg.maxVal;
   st.zero = G[g].cfg.zeroDeg; st.span = G[g].cfg.spanDeg; st.npts = G[g].pts.n; st.ch = s_ch;
-  st.lastSeq = s_lastSeq; st.upS = millis() / 1000; st.smoothMs = G[g].smoothMs;
+  st.lastSeq = s_lastSeq; st.upS = millis() / 1000; st.smoothMs = G[g].smoothMs; st.board = AC_BOARD_ID;
   for (int i = 0; i < G[g].pts.n && i < AC_POINTS; i++) { st.pv[i] = G[g].pts.v[i]; st.pa[i] = G[g].pts.a[i]; }
   sendRaw((const uint8_t *)&st, sizeof st);
 }
@@ -406,6 +439,7 @@ static float wantedAngle(int g, uint32_t now, bool heard, float dt) {
 static void show() {
   Serial.printf("status to the hub's page: %lu sent, %lu failed | hub packets %.1f a second on channel %d%s | %lu channel scans\n",
                 (unsigned long)s_stSent, (unsigned long)s_stFail, s_rate, s_ch, s_scanCh ? " (scanning)" : "", (unsigned long)s_scans);
+  Serial.printf("board: %s (%s)\n", ac_board_label(AC_BOARD_ID), s_boardTag);
   Serial.printf("aircore build %d | %s decay | pwm %lu Hz | channel %d | packets %lu | %s\n", AIRCORE_BUILD, s_slow ? "slow" : "fast", (unsigned long)s_pwmHz, s_ch, (unsigned long)s_rx,
                 millis() - s_lastRx < LOST_MS ? (s_sim ? "hub heard (SIMULATED data)" : "hub heard") : "no hub: hunting channels");
   for (int g = 0; g < GAUGES; g++) {
@@ -571,7 +605,7 @@ void setup() {
   WiFi.macAddress(s_myMac);
 #endif
   sweep();
-  Serial.printf("\naircore build %d ready (%s). Type help.\n", AIRCORE_BUILD, GAUGES == 1 ? G[0].name : "tach + speedo");
+  Serial.printf("\naircore build %d ready (%s) for the %s. Type help.\n", AIRCORE_BUILD, GAUGES == 1 ? G[0].name : "tach + speedo", ac_board_label(AC_BOARD_ID));
 }
 
 void loop() {
@@ -582,11 +616,12 @@ void loop() {
 #endif
   uint32_t now = millis();
   bool heard = s_lastRx && now - s_lastRx < LOST_MS;
+  bool hold = heard || (s_scanCh && s_scanHold);   // aircore 16: a scan started on a weak signal does not drop the needles to 0
   buttonAndLed(heard);
   static uint32_t lastSt = 0; static uint8_t stG = 0; bool stNow = false;
   if (s_cmdNew) { AcCmd c; LOCK(); c = s_cmdRx; s_cmdNew = false; UNLOCK(); applyCmd(c); stNow = true; stG = c.gauge < GAUGES ? c.gauge : 0; }
   if (heard && (stNow || now - lastSt >= 500 / GAUGES)) { lastSt = now; sendStatus(stG); stG = (stG + 1) % GAUGES; }   // half a second per gauge
-  bool lost = !s_lastRx || now - s_lastRx >= HUNT_MS;
+  bool lost = !s_lastRx || now - s_lastRx >= HUNT_MS;   // silence: at once after start-up, else after 15 s
   if (s_scanCh) {   // scanning: count the hub's packets on each channel, keep the best
     if (now - s_hopMs >= HOP_MS) {
       uint32_t n = s_rx - s_scanRx0;
@@ -602,19 +637,22 @@ void loop() {
     if (now - s_rateT0 >= RATE_MS) {   // how many of the hub's packets arrive here
       s_rate = (s_rx - s_rateRx0) * 1000.0f / (now - s_rateT0);
       s_rateT0 = now; s_rateRx0 = s_rx;
-      if (s_rate < RATE_MIN) lost = true;   // a trickle: most likely the wrong channel
+      if (s_rate >= RATE_MIN) s_weakSince = 0;
+      else if (!s_weakSince) s_weakSince = now;
+      if (s_weakSince && now - s_weakSince >= HUNT_MS) lost = true;   // a trickle for 15 s: most likely the wrong channel
     }
 #if AC_HAS_OTA
     if (s_otaOn) lost = false;   // never leave the hub's channel in the middle of an update
 #endif
     if (lost && (s_scans == 0 || now - s_hopMs >= HUNT_MS)) {   // start a scan: at once after start-up, then at most every HUNT_MS
       s_scans++; s_scanCh = 1; s_bestN = 0; s_bestCh = s_ch; setChannel(1); s_hopMs = now; s_scanRx0 = s_rx;
+      s_scanHold = heard; s_weakSince = 0;
     }
   }
   if (now - last < STEP_MS) return;
   float dt = (now - last) / 1000.0f; last = now;
   for (int g = 0; g < GAUGES; g++) {
-    float target = wantedAngle(g, now, heard, dt);
+    float target = wantedAngle(g, now, hold, dt);
     G[g].needle = aircore_slew(G[g].needle, target, G[g].cfg.slewDegS, dt);
     drive(g, G[g].needle);
   }

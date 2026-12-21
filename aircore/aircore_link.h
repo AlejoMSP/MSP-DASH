@@ -32,6 +32,7 @@ typedef struct __attribute__((packed)) {
   float pv[AC_POINTS], pa[AC_POINTS];         // calibration marks: value, coil angle
   uint32_t upS;                               // seconds since the board started (a restart shows as a drop)
   float smoothMs;                             // live value smoothing, ms (aircore 12; older boards: 0 via the hub)
+  uint8_t board;                              // AC_BOARD_*: which pin map it runs (aircore 16; older boards: 0)
 } AcStatus;
 typedef struct __attribute__((packed)) {
   uint32_t magic;
@@ -40,6 +41,41 @@ typedef struct __attribute__((packed)) {
   float a, b;
   uint16_t seq, pad;                          // the hub sends each command 3 times; the board applies a seq once
 } AcCmd;
+
+// ---- which gauge board a firmware file is for (aircore 16 / hub 99) ----
+// Each aircore build carries the text "MSPAC-BOARD=<name>;" (name: devkitc, s3, zero) and reports its own board in
+// AcStatus.board. The hub (and the board itself) scan an update file for that text and refuse one for another board:
+// the S3 Super Mini and the S3-Zero take the same chip but drive the coils on different pins.
+enum { AC_BRD_UNKNOWN = 0, AC_BRD_DEVKITC = 1, AC_BRD_S3 = 2, AC_BRD_ZERO = 3, AC_BRD_ESP8266 = 4 };
+#define AC_BOARD_MARK "MSPAC-BOARD="
+static inline const char *ac_board_name(int b) {   // the MSP-DASH app's names (its Hardware page keys)
+  return b == AC_BRD_DEVKITC ? "devkitc" : b == AC_BRD_S3 ? "s3" : b == AC_BRD_ZERO ? "zero" : b == AC_BRD_ESP8266 ? "esp8266" : "";
+}
+static inline const char *ac_board_label(int b) {
+  return b == AC_BRD_DEVKITC ? "ESP32 DevKitC" : b == AC_BRD_S3 ? "ESP32-S3 Super Mini" : b == AC_BRD_ZERO ? "Waveshare ESP32-S3-Zero" : b == AC_BRD_ESP8266 ? "ESP8266" : "unknown";
+}
+// Finds the first "MSPAC-BOARD=<name>;" in a file fed in pieces of any size. found: AC_BOARD_* (0 = not yet).
+typedef struct { uint8_t m, vn, found; char v[12]; } AcBoardScan;
+static inline void ac_board_scan(AcBoardScan *s, const uint8_t *d, unsigned n) {
+  static const char mark[] = AC_BOARD_MARK;
+  const unsigned ml = sizeof mark - 1;
+  for (unsigned i = 0; i < n && !s->found; i++) {
+    char c = (char)d[i];
+    if (s->m < ml) { s->m = c == mark[s->m] ? s->m + 1 : c == mark[0] ? 1 : 0; s->vn = 0; continue; }
+    if (c == ';') {
+      s->v[s->vn] = 0;
+      for (int b = AC_BRD_DEVKITC; b <= AC_BRD_ESP8266; b++) {
+        const char *nm = ac_board_name(b); unsigned k = 0;
+        while (nm[k] && nm[k] == s->v[k]) k++;
+        if (!nm[k] && !s->v[k]) { s->found = (uint8_t)b; break; }
+      }
+      s->m = 0; s->vn = 0;
+    } else if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+      if (s->vn < sizeof s->v - 1) s->v[s->vn++] = c; else { s->m = 0; s->vn = 0; }
+    } else { s->m = c == mark[0] ? 1 : 0; s->vn = 0; }
+  }
+}
+
 
 // ---- gauge board firmware update through the hub (hub 77 / aircore 13) ----
 // The hub takes the .bin over HTTP and passes it on over ESP-NOW in 200-byte pieces, one at a time: each is confirmed

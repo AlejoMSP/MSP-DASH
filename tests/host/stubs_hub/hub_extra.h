@@ -31,3 +31,10 @@ typedef void *SemaphoreHandle_t;
 #define portMAX_DELAY 0xFFFFFFFFu
 #endif
 SemaphoreHandle_t xSemaphoreCreateMutex(); int xSemaphoreTake(SemaphoreHandle_t, uint32_t); int xSemaphoreGive(SemaphoreHandle_t);
+// hub 99: the PC Live stream's queue and the data sender's even beat
+typedef void *QueueHandle_t; typedef uint32_t TickType_t;
+#ifndef pdTRUE
+#define pdTRUE 1
+#endif
+QueueHandle_t xQueueCreate(int, int); int xQueueReceive(QueueHandle_t, void *, uint32_t); int xQueueOverwrite(QueueHandle_t, const void *);
+TickType_t xTaskGetTickCount(); void vTaskDelayUntil(TickType_t *, TickType_t);
