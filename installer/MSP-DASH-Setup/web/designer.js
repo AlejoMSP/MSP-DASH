@@ -3,7 +3,8 @@
 // designer.js - the cluster designer (Live > Cluster): each round hole gets a number (renamable), a physical screen and
 // that screen's pages, built here TunerStudio style and pushed to the screen. Right-click a round hole: its properties
 // window (screen, slot, pages, layout, and per cell: output channel, style, title, units, digits, limits, angles,
-// smoothing). Click a hole: its next page (and the screen's too, when it is online). Also: test-value sliders, colour
+// smoothing, icon, colours, tick marks, copy to another part/page/hole). Gauge angles are a sweep centred on a direction,
+// so the arc stays level as it widens. Click a hole: its next page (and the screen's too, when it is online). Also: test-value sliders, colour
 // themes for every hole, Edit / Preview, and an A to E speed grade from the screen's own fps.
 // Saved per cluster on this PC with the mock-up (mock.json: { __v: 2, fills, design }).
 "use strict";
@@ -16,6 +17,24 @@ const STYLES = [[-1, "Off (empty)"], [0, "Dial"], [2, "Half moon"], [1, "Big num
 const LAYOUT_NAMES = ["1 gauge", "2 stacked", "1 on top + 2 below", "2 x 2"];
 const SLOTS = ["Left", "Center", "Right", "Single"];
 const VSIZES = [14, 28, 36, 48, 64, 80, 96, 120];
+const ISIZES = [[0, "Auto (follows the title)"], [14, "14 px"], [20, "20 px"], [28, "28 px"], [36, "36 px"], [48, "48 px"]];
+const IPOS = [[0, "Left of the title"], [1, "Above the title"], [2, "Instead of the title"]];
+const TSIZES = [[14, "14 small"], [28, "28 medium"], [36, "36 large"]];
+// The icon a channel gets when you pick it (Material Design Icons names, as in gauge_icons.h). RPM, throttle and G: none.
+const CH_ICON = { 2: "coolant-temperature", 3: "car-turbocharger", 4: "smoke", 5: "oil", 6: "oil-temperature", 7: "fuel", 8: "gas-station-outline",
+  10: "car-battery", 20: "thermometer-high", 21: "thermometer", 22: "thermometer", 23: "water-percent", 24: "gas-station", 25: "speedometer",
+  26: "crosshairs-gps", 27: "crosshairs-gps", 48: "steering", 50: "car-shift-pattern" };
+function icons() { try { return BUILTIN.eval("ICONS"); } catch (x) { return [["None", "", ""]]; } }
+function iconOf(sig) { const n = CH_ICON[sig]; return n ? Math.max(0, icons().findIndex(ic => ic[2] === n)) : 0; }
+const iconSvgApp = (i, px) => { const ic = icons()[i]; return ic && ic[1] ? `<svg viewBox="0 0 24 24" width="${px}" height="${px}"><path d="${ic[1]}" fill="currentColor"/></svg>` : `<span style="font-size:${Math.round(px / 2)}px">none</span>`; };
+// Gauge angles: the screens keep start and end; here the arc is a sweep centred on a direction (0 = straight up),
+// so a wider sweep grows both ends evenly and the arc stays level.
+const sweepOf = c => { let s = ((Number(c.end_deg) - Number(c.start_deg)) % 360 + 360) % 360; return s === 0 ? 360 : s; };
+const rotOf = c => { const m = ((Math.round(Number(c.start_deg) + sweepOf(c) / 2) % 360) + 360) % 360; return m > 180 ? m - 360 : m; };
+function setArc(c, rot, sw) {   // compass degrees, as the screens use them: 0 = straight up, clockwise. rot: - left, + right
+  sw = Math.max(30, Math.min(360, Math.round(sw))); rot = Math.max(-180, Math.min(180, Math.round(rot)));
+  c.start_deg = ((Math.round(rot - sw / 2)) % 360 + 360) % 360; c.end_deg = (c.start_deg + sw) % 360;
+}
 
 const dHole = id => DESIGN.holes[id] || (DESIGN.holes[id] = {});
 const dHas = id => { const d = DESIGN.holes[id]; return !!(d && d.screen && Array.isArray(d.pages)); };
@@ -26,7 +45,15 @@ const boardOf = d => scrBoards().find(b => b.name === d.screen);
 // ---- loading and saving with the mock-up (cluster.js clOpen / clSaveMock) ----
 function designLoad(raw) {   // raw: the parsed mock.json; returns the mock-up fills
   DESIGN = { pageCap: 4, theme: -1, holes: {} };
-  if (raw && raw.__v === 2) { if (raw.design) Object.assign(DESIGN, raw.design); return raw.fills || {}; }
+  if (raw && raw.__v === 2) {
+    if (raw.design) Object.assign(DESIGN, raw.design);
+    if (!(DESIGN.fix >= 1)) {   // once: half moons from the first designer (tilted or narrow arcs) go back to the standard 270 to 90
+      for (const d of Object.values(DESIGN.holes)) if (d && d.pages) for (const pg of d.pages) for (const c of (pg.cells || []))
+        if (c && c.enabled && Number(c.gauge_type) === 2 && (Number(c.start_deg) !== 270 || Number(c.end_deg) !== 90)) { c.start_deg = 270; c.end_deg = 90; d.dirty = true; }
+      DESIGN.fix = 1;
+    }
+    return raw.fills || {};
+  }
   return raw || {};
 }
 function designBlob() { return JSON.stringify({ __v: 2, fills: MOCK, design: DESIGN }); }
@@ -141,13 +168,15 @@ function blankPage() { return { enabled: true, layout: 0, cells: [mkCell(1)] }; 
 // ---- a new cell for a channel: the channel's own scale (the templates), caption, digits. RPM reads in thousands ----
 function mkCell(sig) {
   const c = newCell(sig);
+  c.icon = iconOf(sig);   // the channel's own icon (none for RPM, throttle and G); change it in the Icon section
   if (sig === 1) {   // RPM: 0 to 8 (x1000), numbers 1, 2, 3 ... on the dial, red from 7
     Object.assign(c, { value_divisor: 1000, min: 0, max: 8, rest: 0, caption: "RPM x1000", decimals: 1, tick_count: 41, major_nth: 5, high_crit_on: true, high_crit: 7, warning_threshold: 7 });
   }
   return c;
 }
 function applyChannel(c, sig) {
-  const keep = { gauge_type: c.gauge_type, bar_dir: c.bar_dir, needle_color: c.needle_color, tick_color: c.tick_color, bg_color: c.bg_color, show_value: c.show_value, smooth_ms: c.smooth_ms, value_font_size: c.value_font_size };
+  const keep = { gauge_type: c.gauge_type, bar_dir: c.bar_dir, needle_color: c.needle_color, tick_color: c.tick_color, bg_color: c.bg_color, show_value: c.show_value, smooth_ms: c.smooth_ms, value_font_size: c.value_font_size,
+    icon_pos: c.icon_pos, icon_size: c.icon_size, caption_on_face: c.caption_on_face, tick_font_size: c.tick_font_size };
   const n = mkCell(sig);
   Object.assign(c, n, keep);
   const half = Number(c.gauge_type) === 2;
@@ -221,8 +250,19 @@ async function holeProps(h) {
   const mark = () => { W.dirty = true; };
   const sel = (k, opts, v, extra) => `<select data-f="${k}" ${extra || ""}>${opts.map(([val, n]) => `<option value="${esc(val)}"${String(val) === String(v) ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
   const num = (k, v, extra) => `<input data-f="${k}" type="number" step="any" value="${esc(v)}" ${extra || ""}>`;
+  const hexOf = v => "#" + ((Number(v) >>> 0) & 0xFFFFFF).toString(16).padStart(6, "0");
+  const iconGrid = (cur, q) => {
+    q = String(q || "").trim().toLowerCase();
+    return icons().map((ic, i) => [ic, i]).filter(([ic, i]) => !q || i === 0 || (ic[0] + " " + ic[2]).toLowerCase().includes(q))
+      .map(([ic, i]) => `<button data-icon="${i}" class="${i === cur ? "on" : ""}" title="${esc(ic[0])}">${iconSvgApp(i, 22)}</button>`).join("");
+  };
+  // Copy targets: this hole or another hole with a screen; its pages; the parts of that page's layout
+  W.cp = { hole: h.id, page: 0, cell: 0 };
+  const cpPages = () => W.cp.hole === h.id ? W.pages : ((DESIGN.holes[W.cp.hole] || {}).pages || []);
+  const copyHoles = () => [[h.id, "This hole"]].concat(Object.keys(DESIGN.holes).filter(id => id !== h.id && dHas(id)).map(id => [id, "Hole " + (DESIGN.holes[id].label || holeNumbers()[id] || id) + " (" + DESIGN.holes[id].screen + ")"]));
+  const copyPages = () => (cpPages() || []).map((pg, i) => pg.name || "Page " + (i + 1));
+  const copyCells = () => { const pg = (cpPages() || [])[W.cp.page]; if (!pg || Number(pg.kind) === 1) return []; return Array.from({ length: [1, 2, 3, 4][Number(pg.layout) || 0] }, (_, i) => "Part " + (i + 1)); };
   const zone = (k, name, c) => `<label>${name}${num(k, c[k + "_on"] ? c[k] : "", 'placeholder="off"')}</label>`;
-  const sweepOf = c => { let s = ((Number(c.end_deg) - Number(c.start_deg)) % 360 + 360) % 360; return s === 0 ? 360 : s; };
 
   function render() {
     const scr = scrBoards(), p = P(), c = C(), b = scr.find(x => x.name === W.screen);
@@ -269,11 +309,33 @@ async function holeProps(h) {
           <div class="two">${zone("high_warn", "High warning", c)}${zone("high_crit", "High critical", c)}</div>
           <p class="sub">Empty = off. Yellow from a warning, red from a critical value.</p>
         </fieldset>
+        <fieldset><legend>Icon</legend>
+          <div class="two"><label>Find <input data-f="isearch" placeholder="fuel, oil, temp..." value="${esc(W.isearch || "")}"></label>
+          <div class="two"><label>Position ${sel("icon_pos", IPOS, c.icon_pos || 0, c.icon ? "" : "disabled")}</label><label>Size ${sel("icon_size", ISIZES, Number(c.icon_size) || 0, c.icon ? "" : "disabled")}</label></div></div>
+          <div class="icgrid">${iconGrid(c.icon || 0, W.isearch)}</div>
+        </fieldset>
+        <fieldset><legend>Colours</legend>
+          <div class="three"><label>Needle / bar <input type="color" data-f="needle_color" value="${hexOf(c.needle_color)}"></label>
+          <label>Ticks and text <input type="color" data-f="tick_color" value="${hexOf(c.tick_color)}"></label>
+          <label>Background <input type="color" data-f="bg_color" value="${hexOf(c.bg_color)}"></label></div>
+        </fieldset>
         ${dial ? `<fieldset><legend>Gauge angles</legend>
-          <label>Face start <input type="range" data-f="start" min="0" max="359" value="${c.start_deg}"> <b>${c.start_deg}</b></label>
-          <label>Sweep <input type="range" data-f="sweep" min="30" max="360" value="${sweepOf(c)}"> <b>${sweepOf(c)}</b></label>
+          <label>Sweep (how wide the arc is) <input type="range" data-f="sweep" min="30" max="360" value="${sweepOf(c)}"> <b>${sweepOf(c)}</b></label>
+          <label>Rotate (0 = level, centred on top) <input type="range" data-f="rot" min="-180" max="180" value="${rotOf(c)}"> <b>${rotOf(c)}</b></label>
+          <div class="row"><button data-k="arcreset" class="small">Reset to standard (${t === 2 ? "270 to 90" : "225 to 135"})</button>
+          ${t === 2 ? `<label class="chk"><input type="checkbox" data-f="caption_on_face"${c.caption_on_face ? " checked" : ""}> Title on the face (more room, bigger arc)</label>` : ""}</div>
+          ${t === 2 && sweepOf(c) > 180 ? `<p class="sub">Over 180 the ends drop below the centre, so the arc gets smaller to fit. 180 is the widest.</p>` : ""}
           <div class="two"><label>Move X (px) ${num("dial_x", c.dial_x || 0)}</label><label>Move Y (px) ${num("dial_y", c.dial_y || 0)}</label></div>
+        </fieldset>
+        <fieldset><legend>Tick marks</legend>
+          <div class="two"><label>Ticks ${num("tick_count", c.tick_count || 26, 'min="2" max="60" step="1"')}</label><label>Long tick every ${num("major_nth", c.major_nth || 5, 'min="1" max="60" step="1"')}</label></div>
+          <div class="two"><label class="chk"><input type="checkbox" data-f="tick_nums"${Number(c.tick_font_size) === -1 ? "" : " checked"}> Show numbers</label>
+          <label>Number size ${sel("tick_font_size", TSIZES, [14, 28, 36].includes(Number(c.tick_font_size)) ? Number(c.tick_font_size) : 28, Number(c.tick_font_size) === -1 ? "disabled" : "")}</label></div>
         </fieldset>` : ""}
+        <fieldset><legend>Copy this part to</legend>
+          <div class="three"><label>Hole ${sel("cp_hole", copyHoles(), W.cp.hole)}</label><label>Page ${sel("cp_page", copyPages().map((x, i) => [i, x]), W.cp.page)}</label><label>Part ${sel("cp_cell", copyCells().map((x, i) => [i, x]), W.cp.cell)}</label></div>
+          <div class="row"><button data-k="copy" class="small">Copy</button><span class="sub">Overwrites that part. Another hole: push that hole to send it.</span></div>
+        </fieldset>
         ${t === 3 ? "" : `<label>Smoothing <input type="range" data-f="smooth_ms" min="0" max="2000" step="50" value="${c.smooth_ms || 0}"> <b>${c.smooth_ms ? c.smooth_ms + " ms" : "off"}</b></label>`}`}
       </div></div>`;
     body.innerHTML = html;
@@ -291,6 +353,19 @@ async function holeProps(h) {
     const cellEl = t.closest && t.closest("[data-cell]"); if (cellEl) { W.cell = Number(cellEl.dataset.cell); render(); return; }
     if (t.dataset && t.dataset.page !== undefined) { W.page = Number(t.dataset.page); W.cell = 0; render(); return; }
     if (k === "cancel") return close();
+    const ib = t.closest && t.closest("[data-icon]");
+    if (ib && C()) { const c = C(); c.icon = Number(ib.dataset.icon); mark(); render(); return; }
+    if (k === "arcreset" && C()) { const c = C(); if (DEF) [c.start_deg, c.end_deg] = DEF.dial[Number(c.gauge_type) === 2 ? "half" : "full"]; mark(); render(); return; }
+    if (k === "copy" && C()) {
+      const pg = (cpPages() || [])[W.cp.page];
+      if (!pg || Number(pg.kind) === 1) { toast("Pick a page of gauges to copy to.", true); return; }
+      if (W.cp.hole === h.id && W.cp.page === W.page && W.cp.cell === W.cell) { toast("That is this part.", true); return; }
+      pg.cells = pg.cells || []; pg.cells[W.cp.cell] = clone(C());
+      if (W.cp.hole === h.id) mark();
+      else { DESIGN.holes[W.cp.hole].dirty = true; clSaveMock(); clFrame(true); designBadges(); }
+      toast("Copied to " + copyHoles().find(x => x[0] === W.cp.hole)[1] + ", " + copyPages()[W.cp.page] + ", part " + (W.cp.cell + 1) + ".");
+      render(); return;
+    }
     if (k === "addpage") { W.pages.push(blankPage()); W.page = W.pages.length - 1; W.cell = 0; mark(); render(); return; }
     if (k === "delpage") { W.pages.splice(W.page, 1); W.page = Math.max(0, W.page - 1); W.cell = 0; mark(); render(); return; }
     if (k === "clear") {
@@ -312,6 +387,10 @@ async function holeProps(h) {
     const f = e.target.dataset && e.target.dataset.f; if (!f) return;
     const v = e.target.type === "checkbox" ? e.target.checked : e.target.value, p = P(), c = C();
     if (f === "label") { W.label = v; return; }
+    if (f === "isearch") return;
+    if (f === "cp_hole") { W.cp = { hole: v, page: 0, cell: 0 }; render(); return; }
+    if (f === "cp_page") { W.cp.page = Number(v); W.cp.cell = 0; render(); return; }
+    if (f === "cp_cell") { W.cp.cell = Number(v); return; }
     if (f === "screen") { await loadScreen(v); return; }
     if (f === "slot") {
       const b = scrBoards().find(x => x.name === W.screen); if (!b || v === b.name) return;
@@ -346,15 +425,22 @@ async function holeProps(h) {
     else if (f === "show_value") c.show_value = !!v;
     else if (f === "min" || f === "max") { const n = Number(v); if (isFinite(n)) c[f] = n; if (f === "min") c.rest = c.min; }
     else if (/^(low|high)_(warn|crit)$/.test(f)) { const s = String(v).trim(); c[f + "_on"] = s !== ""; c[f] = s === "" ? 0 : Number(s); if (f === "high_crit") { c.has_warning = s !== ""; c.warning_threshold = c[f]; c.warning_above = true; } }
-    else if (f === "start" || f === "sweep") {
-      const sw = f === "sweep" ? Number(v) : sweepOf(c), st = f === "start" ? Number(v) : Number(c.start_deg);
-      c.start_deg = st; c.end_deg = (st + sw) % 360;
-    } else if (f === "smooth_ms") c.smooth_ms = Number(v) || 0;
+    else if (f === "rot" || f === "sweep") setArc(c, f === "rot" ? Number(v) : rotOf(c), f === "sweep" ? Number(v) : sweepOf(c));
+    else if (f === "smooth_ms") c.smooth_ms = Number(v) || 0;
+    else if (f === "icon_pos" || f === "icon_size") c[f] = Number(v) || 0;
+    else if (/_color$/.test(f)) c[f] = parseInt(String(v).slice(1), 16) || 0;
+    else if (f === "caption_on_face") c.caption_on_face = !!v;
+    else if (f === "tick_count") c.tick_count = Math.max(2, Math.min(60, Math.round(Number(v)) || 26));
+    else if (f === "major_nth") c.major_nth = Math.max(1, Math.min(60, Math.round(Number(v)) || 5));
+    else if (f === "tick_nums") c.tick_font_size = v ? 28 : -1;
+    else if (f === "tick_font_size") c.tick_font_size = Number(v) || 28;
     if (c.max <= c.min) toast("Maximum must be above Minimum.", true);
     render();
   });
-  box.addEventListener("input", e => {   // the sliders show their number while dragging
-    const f = e.target.dataset && e.target.dataset.f; if (!(f === "start" || f === "sweep" || f === "smooth_ms")) return;
+  box.addEventListener("input", e => {   // the sliders show their number while dragging; the icon search filters as you type
+    const f = e.target.dataset && e.target.dataset.f;
+    if (f === "isearch") { W.isearch = e.target.value; const g = box.querySelector(".icgrid"), c = C(); if (g && c) g.innerHTML = iconGrid(c.icon || 0, W.isearch); return; }
+    if (!(f === "rot" || f === "sweep" || f === "smooth_ms")) return;
     const lab = e.target.nextElementSibling; if (lab) lab.textContent = f === "smooth_ms" ? (Number(e.target.value) ? e.target.value + " ms" : "off") : e.target.value;
   });
   render();

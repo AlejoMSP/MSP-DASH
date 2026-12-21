@@ -142,3 +142,9 @@ input.num { min-width: 0; width: 80px; }
 .acg h3 { margin: 6px 0 0; font-size: 15px; }
 .sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
 .card.acb { max-width: 1100px; }
+.hpform .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.hpform input[type=color] { height: 30px; padding: 2px; }
+.hpform .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.icgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; max-height: 120px; overflow: auto; }
+.icgrid button { padding: 4px; min-width: 0; display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.icgrid button.on { outline: 2px solid var(--cyan); }
