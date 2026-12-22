@@ -149,7 +149,10 @@ class HubClient(private val ctx: Context, private val prefs: Prefs, private val 
             }
             if (state == State.DEMO) state = State.SEARCHING
         }
-        logger.update(FloatArray(Signals.COUNT) { Float.NaN }, false, now, this)
+        // A gap in the packets: tell the logger (it stops 10 s after the data stops). Keep the last simulated state:
+        // an empty reading marked "real" used to open a log between two simulated packets (t2 flicker, empty files).
+        val sim = synchronized(lock) { simulated }
+        logger.update(FloatArray(Signals.COUNT) { Float.NaN }, sim, now, this)
     }
 
     private fun onPacket(p: LivePacket) {

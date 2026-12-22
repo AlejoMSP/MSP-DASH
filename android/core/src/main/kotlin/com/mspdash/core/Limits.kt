@@ -31,13 +31,17 @@ data class ShiftPoints(val start: Int = 5500, val shift: Int = 7000, val over: I
     fun flash(rpm: Float): Boolean = !rpm.isNaN() && rpm >= shift
 }
 
-/** Logging start and stop (like the center screen's "RPM" start condition). */
+/**
+ * Logging start and stop (like the center screen's "RPM" start condition). Automatic logging never logs simulated
+ * data; a log started by hand (forced) does, for bench tests (tablet t3).
+ */
 class LogTrigger(var startRpm: Float = 300f, var stopAfterMs: Long = 10_000) {
     var logging = false; private set
     private var quietSince = -1L
-    /** Feed every packet. Returns true while a log should be open. Simulated data never logs. */
+    /** Feed every packet. Returns true while a log should be open. */
     fun update(rpm: Float, speed: Float, simulated: Boolean, nowMs: Long, forced: Boolean = false): Boolean {
-        val active = !simulated && (forced || (!rpm.isNaN() && rpm >= startRpm) || (!speed.isNaN() && speed >= 3f))
+        val running = (!rpm.isNaN() && rpm >= startRpm) || (!speed.isNaN() && speed >= 3f)
+        val active = forced || (!simulated && running)
         if (active) { logging = true; quietSince = -1 }
         else if (logging) {
             if (quietSince < 0) quietSince = nowMs

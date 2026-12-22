@@ -36,10 +36,11 @@ class Logger(ctx: Context, private val prefs: Prefs) {
         val rpm = values[Signals.RPM]
         val speed = values[Signals.VSS].takeUnless { it.isNaN() } ?: values[Signals.GPS_SPD]
         val want = (prefs.autoLog || forced) && trigger.update(rpm, speed, simulated, nowMs, forced)
-        if (want && out == null) open(hub, nowMs, values)
+        val noData = values.all { it.isNaN() }
+        if (want && out == null && !noData) open(hub, nowMs, values, simulated)   // never a log that starts empty
         if (!want && out != null) close()
         val w = writer ?: return
-        if (values.all { it.isNaN() }) return   // no data this moment: skip the row (the Time column shows the gap)
+        if (noData) return   // no data this moment: skip the row (the Time column shows the gap)
         if (skip++ % every != 0) return          // log rate below the hub's 20 a second
         try {
             w.write(values, nowMs - startedAt)
@@ -47,8 +48,8 @@ class Logger(ctx: Context, private val prefs: Prefs) {
         } catch (e: Exception) { close() }
     }
 
-    private fun open(hub: HubClient, nowMs: Long, values: FloatArray) {
-        val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date()) + ".mlg"
+    private fun open(hub: HubClient, nowMs: Long, values: FloatArray, simulated: Boolean) {
+        val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date()) + (if (simulated) "_SIM" else "") + ".mlg"
         try {
             val f = File(dir, name)
             val o = BufferedOutputStream(FileOutputStream(f), 64 * 1024)
@@ -60,7 +61,9 @@ class Logger(ctx: Context, private val prefs: Prefs) {
     }
 
     @Synchronized fun close() {
+        val rows = writer?.rows ?: -1
         try { out?.flush(); out?.close() } catch (_: Exception) {}
+        if (rows == 0) File(dir, fileName).delete()   // a log with no rows is only a header: do not keep it
         out = null; writer = null; isOpen = false
     }
 

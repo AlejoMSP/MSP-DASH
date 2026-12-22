@@ -101,6 +101,15 @@ object Mlg {
         return Log(fields, rows)
     }
 
+    /** Rows in a log file, from its header and size, without reading it all (-1 = not an .mlg). */
+    fun rowCount(f: java.io.File): Int = try {
+        val head = ByteArray(HEADER)
+        java.io.FileInputStream(f).use { if (it.read(head) != HEADER) return -1 }
+        val h = ByteBuffer.wrap(head).order(ByteOrder.BIG_ENDIAN)
+        if (String(head, 0, 5, Charsets.US_ASCII) != "MLVLG") -1
+        else ((f.length() - h.getInt(16)) / ((h.getShort(20).toInt() and 0xFFFF) + 5)).toInt()
+    } catch (e: Exception) { -1 }
+
     private fun text(b: ByteArray, off: Int, n: Int): String {
         var end = off; while (end < off + n && b[end] != 0.toByte()) end++
         return String(b, off, end - off, Charsets.US_ASCII)

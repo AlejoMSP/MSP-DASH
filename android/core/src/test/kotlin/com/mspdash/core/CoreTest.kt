@@ -59,7 +59,9 @@ class CoreTest {
         assertTrue(t.update(800f, 0f, false, 1000))
         assertTrue(t.update(0f, 0f, false, 2000), "keeps logging a while after the engine stops")
         assertFalse(t.update(0f, 0f, false, 12_500))
-        assertFalse(t.update(3000f, 0f, true, 13_000), "simulated data never logs")
+        assertFalse(t.update(3000f, 0f, true, 13_000), "simulated data never logs by itself")
+        assertTrue(t.update(3000f, 0f, true, 14_000, forced = true), "a log started by hand records simulated data")
+        assertFalse(t.update(3000f, 0f, true, 14_050), "and stops at once when the hand log ends")
     }
 
     @Test fun trend() {
@@ -85,6 +87,8 @@ class CoreTest {
         assertEquals(listOf("Time", "RPM", "Coolant Temp", "Marker"), log.fields.map { it.name })
         assertEquals("degF", log.fields[2].unit)
         assertEquals(2, log.rows.size)
+        val tmp = java.io.File.createTempFile("mlgtest", ".mlg"); tmp.writeBytes(bytes)
+        assertEquals(2, Mlg.rowCount(tmp)); tmp.delete()
         assertEquals(0.05f, log.rows[1][0], 1e-6f); assertEquals(2600f, log.rows[1][1]); assertEquals(2f, log.rows[1][3])
     }
 

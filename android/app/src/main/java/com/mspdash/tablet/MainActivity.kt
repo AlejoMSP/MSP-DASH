@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import com.mspdash.core.Mlg
 import com.mspdash.core.Signals
 import com.mspdash.core.Warnings
 
@@ -117,11 +118,20 @@ class MainActivity : Activity() {
     private fun refreshLogs() {
         val files = logger.files()
         logFiles = files
-        val items = files.map { f -> "%s    %.1f MB".format(f.name.removeSuffix(".mlg"), f.length() / 1_048_576.0) }
+        val items = files.map { f ->
+            val rows = Mlg.rowCount(f)
+            "%s    %s    %s".format(f.name.removeSuffix(".mlg"), sizeText(f.length()), if (rows < 0) "?" else "$rows rows")
+        }
         logs.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, if (items.isEmpty()) listOf("No logs yet") else items) {
             override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
                 (super.getView(position, convertView, parent) as TextView).apply { setTextColor(Look.TEXT); textSize = 22f; setPadding(32, 24, 32, 24) }
         }
+    }
+
+    private fun sizeText(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes bytes"
+        bytes < 1_048_576 -> "%.0f KB".format(bytes / 1024.0)
+        else -> "%.1f MB".format(bytes / 1_048_576.0)
     }
 
     private fun deleteAll() {
