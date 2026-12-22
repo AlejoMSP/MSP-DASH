@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AlejoMSP
+package com.mspdash.tablet
+
+import android.content.Context
+import com.mspdash.core.LogTrigger
+import com.mspdash.core.Mlg
+import com.mspdash.core.Signals
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Logs to the tablet as .mlg (MegaLogViewer), like the center screen. Starts by itself at the start RPM (or moving),
+ * stops 10 s after the engine stops. Never logs simulated data. Files: Android/data/com.mspdash.tablet/files/logs
+ * (seen over USB on a PC, and by adb).
+ */
+class Logger(ctx: Context, private val prefs: Prefs) {
+    val dir: File = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "logs").apply { mkdirs() }
+    private val trigger = LogTrigger()
+    private var out: BufferedOutputStream? = null
+    private var writer: Mlg.Writer? = null
+    private var startedAt = 0L
+    private var lastFlush = 0L
+    @Volatile var isOpen = false; private set
+    @Volatile var fileName = ""; private set
+    @Volatile var forced = false   // the LOG button on the status bar (the tablet's own log; changes nothing on the hub)
+
+    @Synchronized fun update(values: FloatArray, simulated: Boolean, nowMs: Long, hub: HubClient) {
+        trigger.startRpm = prefs.logStartRpm.toFloat()
+        val rpm = values[Signals.RPM]
+        val speed = values[Signals.VSS].takeUnless { it.isNaN() } ?: values[Signals.GPS_SPD]
+        val want = (prefs.autoLog || forced) && trigger.update(rpm, speed, simulated, nowMs, forced)
+        if (want && out == null) open(hub, nowMs)
+        if (!want && out != null) close()
+        val w = writer ?: return
+        if (values.all { it.isNaN() }) return   // no data this moment: skip the row (the Time column shows the gap)
+        try {
+            w.write(values, nowMs - startedAt)
+            if (nowMs - lastFlush > 1000) { out?.flush(); lastFlush = nowMs }
+        } catch (e: Exception) { close() }
+    }
+
+    private fun open(hub: HubClient, nowMs: Long) {
+        val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date()) + ".mlg"
+        try {
+            val f = File(dir, name)
+            val o = BufferedOutputStream(FileOutputStream(f), 64 * 1024)
+            val channels = IntArray(Signals.COUNT - 1) { it + 1 }
+            writer = Mlg.Writer(o, channels, { hub.displayName(it) }, System.currentTimeMillis() / 1000)
+            out = o; startedAt = nowMs; lastFlush = nowMs; isOpen = true; fileName = name
+        } catch (e: Exception) { out = null; writer = null }
+    }
+
+    @Synchronized fun close() {
+        try { out?.flush(); out?.close() } catch (_: Exception) {}
+        out = null; writer = null; isOpen = false
+    }
+
+    fun files(): List<File> = (dir.listFiles { f -> f.name.endsWith(".mlg") } ?: emptyArray()).sortedByDescending { it.name }
+}

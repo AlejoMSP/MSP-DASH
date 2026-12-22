@@ -41,6 +41,8 @@ echo "== C++ tests (no libraries)"
 ctest test_aircore         "" "${CXX[@]}" -I"$ROOT/aircore" -I"$S" test_aircore.cpp
 ctest test_board_status    "" "${CXX[@]}" -I"$S" test_board_status.cpp
 ctest test_btn_logic       "" "${CXX[@]}" -I"$H" -I"$S" test_btn_logic.cpp
+ctest test_live_listeners "" "${CXX[@]}" -I"$H" test_live_listeners.cpp
+run check_android_signals ./check_android_signals.sh
 ctest test_can_vss         "" "${CXX[@]}" -Istubs -I"$H" -I"$S" test_can_vss.cpp
 ctest test_fw_release      "" "${CXX[@]}" -I"$S" test_fw_release.cpp
 ctest test_board_profiles  "" "${CXX[@]}" -I"$S" test_board_profiles.cpp

@@ -23,6 +23,7 @@
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include <AsyncUDP.h>
+#include "live_listeners.h"
 #include <WebServer.h>
 #include <Update.h>
 #include <esp_now.h>
@@ -66,7 +67,7 @@
 #include <esp_system.h>     // esp_reset_reason(): why the hub last restarted, printed at boot
 #include "fw_release.h"    // copied in: the hub's board name (FW_BOARD_HUB). Hub 98: no GitHub checks or downloads on the hub; the PC app does them
 
-#define INPUT_BUILD 99
+#define INPUT_BUILD 100
 #define BOARD_NAME "Input"
 
 // ---- pins (ESP32-D bench) ----
@@ -2174,10 +2175,16 @@ static void setupWeb() {
 
 
 // Same packet as the screens' espnow_link.cpp ("MSD1"): every signal plus a has-data mask, 20 times a second
-// The Setup app's Live view (hub 95): who asked for the signal stream (LIVE_ASK), and until when.
+// The Setup app's Live view (hub 95) and the Android tablet app (hub 100): who asked for the signal stream (LIVE_ASK),
+// and until when. Hub 100: up to LIVE_MAX_LISTENERS at once (was one: the PC and the tablet kicked each other off),
+// and on the hub's own car network too (was the home network only).
 static AsyncUDP s_disc;
-static volatile uint32_t s_liveIp = 0, s_liveUntilMs = 0;
-static volatile uint16_t s_livePort = 0;
+static LiveListener s_live[LIVE_MAX_LISTENERS];
+static portMUX_TYPE s_liveMux = portMUX_INITIALIZER_UNLOCKED;   // the UDP callback writes, liveTask and dataTask read
+static bool liveAnyone(uint32_t now) {
+  portENTER_CRITICAL(&s_liveMux); bool any = live_count(s_live, now) > 0; portEXIT_CRITICAL(&s_liveMux);
+  return any;
+}
 
 // Hub 99: the PC's Live view gets its copy from its own task. A slow WiFi send used to sit inside dataTask and hold up
 // the ESP-NOW sends to the screens and gauges (needles sputtered with the app's Live tab open), or stall it outright.
@@ -2186,8 +2193,12 @@ static void liveTask(void *) {
   LinkPacket p;
   for (;;) {
     if (xQueueReceive(s_liveQ, &p, portMAX_DELAY) != pdTRUE) continue;
-    if (s_liveIp && (int32_t)(s_liveUntilMs - millis()) > 0 && WiFi.status() == WL_CONNECTED)
-      s_disc.writeTo((const uint8_t *)&p, sizeof(p), IPAddress(s_liveIp), s_livePort);
+    if (WiFi.status() != WL_CONNECTED && !s_apOn) continue;   // no network at all
+    LiveListener t[LIVE_MAX_LISTENERS];
+    portENTER_CRITICAL(&s_liveMux); memcpy(t, s_live, sizeof t); portEXIT_CRITICAL(&s_liveMux);
+    uint32_t now = millis();
+    for (int i = 0; i < LIVE_MAX_LISTENERS; i++)
+      if (live_active(t[i], now)) s_disc.writeTo((const uint8_t *)&p, sizeof(p), IPAddress(t[i].ip), t[i].port);
   }
 }
 #define HUB_WDT_S 30   // longer than any blocking web action between feeds (each upload piece, each gauge board piece)
@@ -2207,7 +2218,7 @@ static void dataTask(void *) {
     if (s_lastSendAtMs) { uint32_t gap = sendNow - s_lastSendAtMs; if (gap > s_sendGapMs) s_sendGapMs = gap; }
     s_lastSendAtMs = sendNow;
     if (esp_now_send(BCAST, (const uint8_t *)&p, sizeof(p)) == ESP_OK) s_dataSent++;
-    if (s_liveQ && s_liveIp && (int32_t)(s_liveUntilMs - sendNow) > 0) xQueueOverwrite(s_liveQ, &p);   // never waits
+    if (s_liveQ && liveAnyone(sendNow)) xQueueOverwrite(s_liveQ, &p);   // never waits
     esp_task_wdt_reset();
     vTaskDelayUntil(&wake, pdMS_TO_TICKS(50));   // an even 50 ms beat (was 50 ms after the work: uneven steps on the needles)
   }
@@ -2293,7 +2304,8 @@ void setup() {
       if (p.length() >= 8 && !memcmp(p.data(), DISCOVER_ASK, 8)) {
         char r[64]; int n = discover_reply("hub", "hub", INPUT_BUILD, r, sizeof r); p.write((const uint8_t *)r, n);
       } else if (p.length() >= 8 && !memcmp(p.data(), LIVE_ASK, 8)) {   // the Setup app's Live view: stream to it for a while
-        s_liveIp = (uint32_t)p.remoteIP(); s_livePort = p.remotePort(); s_liveUntilMs = millis() + LIVE_HOLD_MS;
+        uint32_t ip = (uint32_t)p.remoteIP(); uint16_t port = p.remotePort();
+        portENTER_CRITICAL(&s_liveMux); live_ask(s_live, ip, port, millis(), LIVE_HOLD_MS); portEXIT_CRITICAL(&s_liveMux);
         p.write((const uint8_t *)"MSPLIVE ok", 10);
       }
     });
