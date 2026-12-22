@@ -12,6 +12,8 @@ import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.GridLayout
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -43,7 +45,32 @@ class SettingsActivity : Activity() {
         col.addView(autoLog)
         val logRpm = edit(prefs.logStartRpm.toString(), "300", InputType.TYPE_CLASS_NUMBER)
         col.addView(row("Start RPM", logRpm))
+        val rate = Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, Prefs.LOG_RATES.map { "$it per second" })
+            setSelection(Prefs.LOG_RATES.indexOf(prefs.logRate).coerceAtLeast(0))
+        }
+        col.addView(row("Log rate", rate))
         col.addView(note("Logs: Android/data/com.mspdash.tablet/files/logs (open the tablet on a PC over USB). .mlg opens in MegaLogViewer."))
+
+        col.addView(heading("Signals to log"))
+        col.addView(note("Nothing ticked = every signal that has data when the log starts (the default). Applies from the next log."))
+        val chosen = prefs.logChannels
+        val logBoxes = ArrayList<Pair<Int, CheckBox>>()
+        val grid = GridLayout(this).apply { columnCount = 3 }
+        for (i in 1 until Signals.COUNT) {
+            val cb = CheckBox(this).apply { text = hub.displayName(i); isChecked = Signals.ALL[i].key in chosen }
+            grid.addView(cb, GridLayout.LayoutParams().apply { width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f) })
+            logBoxes += i to cb
+        }
+        col.addView(grid)
+        col.addView(LinearLayout(this).apply {
+            addView(Button(context).apply { text = "Tick all"; setOnClickListener { logBoxes.forEach { it.second.isChecked = true } } })
+            addView(Button(context).apply { text = "Untick all (automatic)"; setOnClickListener { logBoxes.forEach { it.second.isChecked = false } } })
+            addView(Button(context).apply {
+                text = "Tick the ones with data now"
+                setOnClickListener { val v = hub.snapshot().values; logBoxes.forEach { (i, cb) -> cb.isChecked = !v[i].isNaN() } }
+            })
+        })
 
         col.addView(heading("Dash tiles"))
         val choices = (1 until Signals.COUNT).filter { !Signals.ALL[it].flag }
@@ -85,6 +112,8 @@ class SettingsActivity : Activity() {
                 prefs.demo = demo.isChecked
                 prefs.autoLog = autoLog.isChecked
                 prefs.logStartRpm = logRpm.text.toString().toIntOrNull()?.coerceIn(0, 10000) ?: 300
+                prefs.logRate = Prefs.LOG_RATES[rate.selectedItemPosition.coerceIn(0, Prefs.LOG_RATES.size - 1)]
+                prefs.logChannels = logBoxes.filter { it.second.isChecked }.map { Signals.ALL[it.first].key }.toSet()
                 for ((sig, lo, hi) in limitRows) prefs.setLimit(sig, Limit(parse(lo), parse(hi)))
                 finish()
             }

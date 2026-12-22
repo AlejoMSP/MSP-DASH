@@ -3,6 +3,7 @@
 package com.mspdash.tablet
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -18,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
 import com.mspdash.core.Signals
 import com.mspdash.core.Warnings
 
@@ -32,6 +34,8 @@ class MainActivity : Activity() {
     private lateinit var dash: DashView
     private lateinit var live: LiveView
     private lateinit var logs: ListView
+    private lateinit var logsPage: LinearLayout
+    private var logFiles: List<java.io.File> = emptyList()
     private lateinit var banner: TextView
     private lateinit var status: TextView
     private lateinit var logBtn: TextView
@@ -49,14 +53,27 @@ class MainActivity : Activity() {
         hub = App.hub(this, prefs)
         dash = DashView(this, hub, prefs)
         live = LiveView(this, hub)
+        dash.onHold = { slot -> pickSignal(slot) }
         logs = ListView(this).apply { setBackgroundColor(Look.BG) }
         logs.setOnItemClickListener { _, _, pos, _ ->
-            val f = logger.files().getOrNull(pos) ?: return@setOnItemClickListener
+            val f = logFiles.getOrNull(pos) ?: return@setOnItemClickListener
             startActivity(Intent(this, LogViewerActivity::class.java).putExtra("path", f.absolutePath))
         }
+        logs.setOnItemLongClickListener { _, _, pos, _ ->
+            val f = logFiles.getOrNull(pos) ?: return@setOnItemLongClickListener true
+            if (logger.isOpen && f.name == logger.fileName) { toast("That log is recording now: it can be deleted once it stops"); return@setOnItemLongClickListener true }
+            AlertDialog.Builder(this).setTitle("Delete?").setMessage(f.name)
+                .setPositiveButton("Delete") { _, _ -> if (!logger.delete(f)) toast("Could not delete it"); refreshLogs() }
+                .setNegativeButton("Cancel", null).show()
+            true
+        }
+        logsPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Look.BG) }
+        logsPage.addView(barButton("DELETE ALL LOGS") { deleteAll() }.apply { setTextColor(Look.RED); setPadding(0, 24, 0, 24) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        logsPage.addView(logs, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val content = FrameLayout(this)
-        content.addView(dash); content.addView(live); content.addView(logs)
+        content.addView(dash); content.addView(live); content.addView(logsPage)
         banner = TextView(this).apply {
             setBackgroundColor(Look.RED); setTextColor(Color.WHITE); textSize = 26f; typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER; setPadding(16, 10, 16, 10); visibility = View.GONE
@@ -92,19 +109,54 @@ class MainActivity : Activity() {
         page = i
         dash.visibility = if (i == 0) View.VISIBLE else View.GONE
         live.visibility = if (i == 1) View.VISIBLE else View.GONE
-        logs.visibility = if (i == 2) View.VISIBLE else View.GONE
+        logsPage.visibility = if (i == 2) View.VISIBLE else View.GONE
         tabs.forEachIndexed { k, t -> t.setTextColor(if (k == i) Look.ACCENT else Look.TEXT) }
         if (i == 2) refreshLogs()
     }
 
     private fun refreshLogs() {
         val files = logger.files()
+        logFiles = files
         val items = files.map { f -> "%s    %.1f MB".format(f.name.removeSuffix(".mlg"), f.length() / 1_048_576.0) }
         logs.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, if (items.isEmpty()) listOf("No logs yet") else items) {
             override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
                 (super.getView(position, convertView, parent) as TextView).apply { setTextColor(Look.TEXT); textSize = 22f; setPadding(32, 24, 32, 24) }
         }
     }
+
+    private fun deleteAll() {
+        val files = logger.files().filter { !(logger.isOpen && it.name == logger.fileName) }
+        if (files.isEmpty()) { toast("No logs to delete"); return }
+        AlertDialog.Builder(this).setTitle("Delete?")
+            .setMessage("All ${files.size} logs" + if (logger.isOpen) " (not the one recording now)" else "")
+            .setPositiveButton("Delete all") { _, _ -> files.forEach { logger.delete(it) }; refreshLogs() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /** Hold a DASH box: pick what it shows from the signals that have data now (all of them when nothing has data). */
+    private fun pickSignal(slot: Int) {
+        val v = hub.snapshot().values
+        val numbers = (1 until Signals.COUNT).filter { !Signals.ALL[it].flag }
+        val withData = numbers.filter { !v[it].isNaN() }
+        val list = withData.ifEmpty { numbers }
+        val title = when (slot) { DashView.SLOT_SPEED -> "Left box shows"; DashView.SLOT_GEAR -> "Right box shows"; else -> "Tile ${slot + 1} shows" }
+        AlertDialog.Builder(this).setTitle(title + if (withData.isEmpty()) " (no data yet: all signals)" else "")
+            .setItems(list.map { hub.displayName(it) }.toTypedArray()) { _, k ->
+                when (slot) { DashView.SLOT_SPEED -> prefs.speedSig = list[k]; DashView.SLOT_GEAR -> prefs.gearSig = list[k]; else -> prefs.setTile(slot, list[k]) }
+                dash.reloadTiles()
+            }
+            .setNeutralButton("Default") { _, _ ->
+                when (slot) {
+                    DashView.SLOT_SPEED -> prefs.speedSig = Signals.VSS
+                    DashView.SLOT_GEAR -> prefs.gearSig = Signals.GEAR
+                    else -> prefs.setTile(slot, Signals.index(Prefs.DEFAULT_TILES[slot]))
+                }
+                dash.reloadTiles()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 
     private val tick = object : Runnable {
         override fun run() {

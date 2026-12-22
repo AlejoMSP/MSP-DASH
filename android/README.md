@@ -8,16 +8,18 @@ Needs **hub 100** or later (the live stream on the hub's own car Wi-Fi, and to m
 
 ## Pages
 
-- **DASH**: shift light bar (the hub's shift points from its Shift light page), big RPM, speed, gear and 8 tiles
-  (Settings > Dash tiles).
+- **DASH**: shift light bar (the hub's shift points from its Shift light page), big RPM, speed, gear and 8 tiles.
+  Hold a tile, or the SPEED or GEAR box, to pick what it shows (signals with data now; Default puts it back).
 - **LIVE**: every signal the hub has data for, with the last 60 s as a trend line. On/off flags as chips.
 - **LOGS**: the tablet's logs. Tap one to open it: stacked graphs, drag for the cursor, pinch to zoom, FIT, CHANNELS.
+  Hold one to delete it; DELETE ALL LOGS at the top. Both ask first, and the log that is recording is never deleted.
 - **LOG** button: start a log now (tap again to go back to automatic).
 - **SETTINGS**: hub address (blank = found by itself), demo data, logging, dash tiles, warning levels, Home app.
 
 Warnings: anything past its level turns red and shows in a red banner across the top (tap it to hide it for 30 s).
 
-Logs are .mlg (MegaLogViewer), all signals, 20 rows a second. They start at the start RPM (or moving) and stop 10 s
+Logs are .mlg (MegaLogViewer). Settings > Signals to log picks the columns (nothing ticked, the default = every
+signal that has data when the log starts); Settings > Log rate: 20, 10 or 5 rows a second. They start at the start RPM (or moving) and stop 10 s
 after the engine stops. Simulated data (the hub's simulator, demo data) is never logged. Where they are:
 `Android/data/com.mspdash.tablet/files/logs` (plug the tablet into a PC, or `adb pull`).
 

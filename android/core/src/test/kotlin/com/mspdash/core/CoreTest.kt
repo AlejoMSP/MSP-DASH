@@ -95,6 +95,14 @@ class CoreTest {
         assertEquals("Boost \"A\"" to "psi", c[0]); assertEquals("" to "", c[3])
     }
 
+    @Test fun logChannels() {
+        val v = FloatArray(Signals.COUNT) { Float.NaN }
+        v[Signals.index("CLT")] = 190f
+        assertEquals(listOf(Signals.RPM, Signals.index("CLT")), channelsFor(emptySet(), v).toList(), "automatic: with data, RPM always")
+        assertEquals(listOf(Signals.index("AFR"), Signals.GEAR), channelsFor(setOf("GEAR", "AFR"), v).toList(), "chosen, in signal order")
+        assertEquals(listOf(Signals.RPM), channelsFor(setOf("NOPE"), v).toList(), "never an empty log")
+    }
+
     @Test fun format() {
         assertEquals("R", Signals.format(Signals.GEAR, -1f)); assertEquals("N", Signals.format(Signals.GEAR, 0f))
         assertEquals("14:05", Signals.format(Signals.CLOCK, 845f)); assertEquals("--", Signals.format(1, Float.NaN))

@@ -7,6 +7,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import com.mspdash.core.Signals
 import kotlin.math.ceil
@@ -20,13 +23,31 @@ class DashView(ctx: Context, private val hub: HubClient, private val prefs: Pref
     var warnings: Set<Int> = emptySet()
     var flashOn = false
     private var tiles = prefs.tiles
+    private var speedSig = prefs.speedSig
+    private var gearSig = prefs.gearSig
+    /** Hold a box to change what it shows: 0..7 = the tiles, SLOT_SPEED, SLOT_GEAR. */
+    var onHold: ((Int) -> Unit)? = null
+    private val tileRects = Array(Prefs.TILE_COUNT) { RectF() }
+    private val speedRect = RectF(); private val gearRect = RectF()
+    private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent) = true
+        override fun onLongPress(e: MotionEvent) {
+            val slot = when {
+                speedRect.contains(e.x, e.y) -> SLOT_SPEED
+                gearRect.contains(e.x, e.y) -> SLOT_GEAR
+                else -> tileRects.indexOfFirst { it.contains(e.x, e.y) }
+            }
+            if (slot >= 0) { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onHold?.invoke(slot) }
+        }
+    })
+    override fun onTouchEvent(e: MotionEvent): Boolean = gestures.onTouchEvent(e)
     private val r = RectF()
     private val pFill = Look.fill(Look.PANEL)
     private val pText = Look.text(Look.TEXT, 20f)
     private val pNum = Look.text(Look.TEXT, 20f, Look.NUM, Paint.Align.CENTER)
     private val pDim = Look.text(Look.DIM, 20f)
 
-    fun reloadTiles() { tiles = prefs.tiles }
+    fun reloadTiles() { tiles = prefs.tiles; speedSig = prefs.speedSig; gearSig = prefs.gearSig; invalidate() }
 
     override fun onDraw(c: Canvas) {
         val s = snap ?: return
@@ -42,11 +63,13 @@ class DashView(ctx: Context, private val hub: HubClient, private val prefs: Pref
         // middle row: speed | RPM | gear
         val midTop = barH + pad * 2; val midH = h * 0.30f
         val sideW = w * 0.22f
-        r.set(pad, midTop, pad + sideW, midTop + midH)
-        val speed = v[Signals.VSS].takeUnless { it.isNaN() } ?: v[Signals.GPS_SPD]
-        bigBox(c, r, "SPEED", Signals.format(Signals.VSS, speed), "mph", Signals.VSS in warnings, rad)
-        r.set(w - pad - sideW, midTop, w - pad, midTop + midH)
-        bigBox(c, r, "GEAR", Signals.format(Signals.GEAR, v[Signals.GEAR]), "", false, rad)
+        speedRect.set(pad, midTop, pad + sideW, midTop + midH)
+        val speed = if (speedSig == Signals.VSS) v[Signals.VSS].takeUnless { it.isNaN() } ?: v[Signals.GPS_SPD] else v[speedSig]
+        bigBox(c, speedRect, if (speedSig == Signals.VSS) "SPEED" else hub.displayName(speedSig).uppercase(),
+            Signals.format(speedSig, speed), hub.displayUnit(speedSig), speedSig in warnings, rad)
+        gearRect.set(w - pad - sideW, midTop, w - pad, midTop + midH)
+        bigBox(c, gearRect, if (gearSig == Signals.GEAR) "GEAR" else hub.displayName(gearSig).uppercase(),
+            Signals.format(gearSig, v[gearSig]), hub.displayUnit(gearSig), gearSig in warnings, rad)
         // RPM, no box
         val rpmTxt = Signals.format(Signals.RPM, v[Signals.RPM])
         pNum.color = if (Signals.RPM in warnings || hub.shift.flash(v[Signals.RPM])) Look.RED else Look.TEXT
@@ -62,8 +85,8 @@ class DashView(ctx: Context, private val hub: HubClient, private val prefs: Pref
         for (i in 0 until Prefs.TILE_COUNT) {
             val col = i % 4; val row = i / 4
             val x = pad + col * (tw + pad); val y = gridTop + row * (th + pad)
-            r.set(x, y, x + tw, y + th)
-            tile(c, r, tiles[i], v[tiles[i]], rad)
+            tileRects[i].set(x, y, x + tw, y + th)
+            tile(c, tileRects[i], tiles[i], v[tiles[i]], rad)
         }
     }
 
@@ -138,4 +161,6 @@ class DashView(ctx: Context, private val hub: HubClient, private val prefs: Pref
     private fun fmtRange(x: Float) = if (x == x.toInt().toFloat()) x.toInt().toString() else "%.1f".format(x)
 
     init { setBackgroundColor(Color.BLACK) }
+
+    companion object { const val SLOT_SPEED = 100; const val SLOT_GEAR = 101 }
 }

@@ -47,6 +47,14 @@ class LogTrigger(var startRpm: Float = 300f, var stopAfterMs: Long = 10_000) {
     }
 }
 
+/** The columns of a new log: the chosen signals, or with none chosen, every signal that has data now (RPM always). */
+fun channelsFor(chosen: Set<String>, values: FloatArray): IntArray {
+    val list = (1 until Signals.COUNT).filter { i ->
+        if (chosen.isEmpty()) !values[i].isNaN() || i == Signals.RPM else Signals.ALL[i].key in chosen
+    }
+    return (if (list.isEmpty()) listOf(Signals.RPM) else list).toIntArray()
+}
+
 /** The last [size] values of one signal, for trend lines. */
 class Trend(val size: Int) {
     private val v = FloatArray(size) { Float.NaN }

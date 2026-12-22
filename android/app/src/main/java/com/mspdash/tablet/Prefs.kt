@@ -17,6 +17,15 @@ class Prefs(ctx: Context) {
     var autoLog: Boolean get() = p.getBoolean("autolog", true); set(v) = p.edit().putBoolean("autolog", v).apply()
     var logStartRpm: Int get() = p.getInt("logrpm", 300); set(v) = p.edit().putInt("logrpm", v).apply()
 
+    /** Signals to log, by key. Empty = automatic: every signal that has data when the log starts. */
+    var logChannels: Set<String> get() = p.getStringSet("logch", emptySet()) ?: emptySet(); set(v) = p.edit().putStringSet("logch", v).apply()
+    var logRate: Int get() = p.getInt("lograte", 20).let { if (it in LOG_RATES) it else 20 }; set(v) = p.edit().putInt("lograte", v).apply()
+
+    /** The SPEED and GEAR boxes on DASH (hold them to change). */
+    var speedSig: Int get() = sig("speedsig", "VSS"); set(v) = p.edit().putString("speedsig", Signals.ALL[v].key).apply()
+    var gearSig: Int get() = sig("gearsig", "GEAR"); set(v) = p.edit().putString("gearsig", Signals.ALL[v].key).apply()
+    private fun sig(k: String, def: String) = Signals.index(p.getString(k, def) ?: def).takeIf { it > 0 } ?: Signals.index(def)
+
     val tiles: IntArray get() = IntArray(TILE_COUNT) { i ->
         val k = p.getString("tile$i", DEFAULT_TILES[i]) ?: DEFAULT_TILES[i]
         Signals.index(k).takeIf { it > 0 } ?: Signals.index(DEFAULT_TILES[i])
@@ -38,6 +47,7 @@ class Prefs(ctx: Context) {
 
     companion object {
         const val TILE_COUNT = 8
+        val LOG_RATES = intArrayOf(20, 10, 5)
         val DEFAULT_TILES = arrayOf("CLT", "OILP", "AFR", "MAP", "IAT", "BATTV", "OILT", "FUEL")
     }
 }

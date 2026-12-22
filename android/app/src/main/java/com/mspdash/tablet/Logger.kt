@@ -4,6 +4,7 @@ package com.mspdash.tablet
 
 import android.content.Context
 import com.mspdash.core.LogTrigger
+import com.mspdash.core.channelsFor
 import com.mspdash.core.Mlg
 import com.mspdash.core.Signals
 import java.io.BufferedOutputStream
@@ -25,6 +26,7 @@ class Logger(ctx: Context, private val prefs: Prefs) {
     private var writer: Mlg.Writer? = null
     private var startedAt = 0L
     private var lastFlush = 0L
+    private var every = 1; private var skip = 0
     @Volatile var isOpen = false; private set
     @Volatile var fileName = ""; private set
     @Volatile var forced = false   // the LOG button on the status bar (the tablet's own log; changes nothing on the hub)
@@ -34,22 +36,24 @@ class Logger(ctx: Context, private val prefs: Prefs) {
         val rpm = values[Signals.RPM]
         val speed = values[Signals.VSS].takeUnless { it.isNaN() } ?: values[Signals.GPS_SPD]
         val want = (prefs.autoLog || forced) && trigger.update(rpm, speed, simulated, nowMs, forced)
-        if (want && out == null) open(hub, nowMs)
+        if (want && out == null) open(hub, nowMs, values)
         if (!want && out != null) close()
         val w = writer ?: return
         if (values.all { it.isNaN() }) return   // no data this moment: skip the row (the Time column shows the gap)
+        if (skip++ % every != 0) return          // log rate below the hub's 20 a second
         try {
             w.write(values, nowMs - startedAt)
             if (nowMs - lastFlush > 1000) { out?.flush(); lastFlush = nowMs }
         } catch (e: Exception) { close() }
     }
 
-    private fun open(hub: HubClient, nowMs: Long) {
+    private fun open(hub: HubClient, nowMs: Long, values: FloatArray) {
         val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date()) + ".mlg"
         try {
             val f = File(dir, name)
             val o = BufferedOutputStream(FileOutputStream(f), 64 * 1024)
-            val channels = IntArray(Signals.COUNT - 1) { it + 1 }
+            val channels = channelsFor(prefs.logChannels, values)
+            every = 20 / prefs.logRate; skip = 0
             writer = Mlg.Writer(o, channels, { hub.displayName(it) }, System.currentTimeMillis() / 1000)
             out = o; startedAt = nowMs; lastFlush = nowMs; isOpen = true; fileName = name
         } catch (e: Exception) { out = null; writer = null }
@@ -59,6 +63,9 @@ class Logger(ctx: Context, private val prefs: Prefs) {
         try { out?.flush(); out?.close() } catch (_: Exception) {}
         out = null; writer = null; isOpen = false
     }
+
+    /** Deletes a log, unless it is the one being written. Returns false if it was refused or failed. */
+    @Synchronized fun delete(f: File): Boolean = if (isOpen && f.name == fileName) false else f.delete()
 
     fun files(): List<File> = (dir.listFiles { f -> f.name.endsWith(".mlg") } ?: emptyArray()).sortedByDescending { it.name }
 }
