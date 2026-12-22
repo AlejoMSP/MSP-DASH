@@ -56,6 +56,8 @@ data class BoardReply(val kind: String, val name: String, val build: Int) {
         const val PORT = 47474
         const val ASK = "MSPDASH?"
         const val LIVE_ASK = "MSPLIVE?"
+        /** Hub 101: ask for 50 packets a second (older hubs read it as a plain ask and send 20). */
+        const val LIVE_ASK_FAST = "MSPLIVE?50"
         fun parse(text: String): BoardReply? {
             val p = text.trim().split(' ')
             if (p.size < 4 || p[0] != "MSPDASH") return null

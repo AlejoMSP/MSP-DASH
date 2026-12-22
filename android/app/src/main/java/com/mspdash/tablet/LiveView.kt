@@ -20,6 +20,7 @@ class LiveView(ctx: Context, private val hub: HubClient) : View(ctx) {
     var snap: HubClient.Snapshot? = null
     var warnings: Set<Int> = emptySet()
     var flashOn = false
+    var smooth = true   // straight lines between real changes instead of steps (Settings; display only)
     private val r = RectF()
     private val path = Path()
     private val pText = Look.text(Look.DIM, 20f)
@@ -89,14 +90,21 @@ class LiveView(ctx: Context, private val hub: HubClient) : View(ctx) {
         val step = maxOf(1, n / ((rr - l) / 2).toInt().coerceAtLeast(1))   // about one point per 2 px
         var started = false
         var i = 0
+        var last = Float.NaN
         while (i < n) {
             val x = v[i]
+            // smooth: only the samples where the value changed (and the newest one), joined by straight lines, so a
+            // value the ECU sends less often than 20 a second ramps instead of stepping
+            val keep = !smooth || i == 0 || i >= n - step || x != last
             if (!x.isNaN()) {
-                val px = rr - (rr - l) * (n - 1 - i) / (total - 1)
-                val py = b - (b - t) * (x - lo) / (hi - lo)
-                if (started) path.lineTo(px, py) else { path.moveTo(px, py); started = true }
+                if (keep) {
+                    val px = rr - (rr - l) * (n - 1 - i) / (total - 1)
+                    val py = b - (b - t) * (x - lo) / (hi - lo)
+                    if (started) path.lineTo(px, py) else { path.moveTo(px, py); started = true }
+                }
             } else started = false
-            i += step
+            last = x
+            i += if (smooth) 1 else step
         }
         pLine.color = if (warn) Look.RED else Look.ACCENT
         pLine.strokeWidth = (b - t) * 0.04f

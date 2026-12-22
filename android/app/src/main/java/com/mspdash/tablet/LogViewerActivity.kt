@@ -37,6 +37,14 @@ class LogViewerActivity : Activity() {
         val bar = LinearLayout(this).apply { setBackgroundColor(Look.PANEL) }
         bar.addView(title, LinearLayout.LayoutParams(0, -1, 3f))
         bar.addView(button("CHANNELS") { pickChannels() }, LinearLayout.LayoutParams(0, -1, 1f))
+        val prefs = Prefs(this)
+        graph.smooth = prefs.smooth
+        val smoothBtn = button(if (graph.smooth) "SMOOTH ON" else "SMOOTH OFF") {}
+        smoothBtn.setOnClickListener {
+            graph.smooth = !graph.smooth; prefs.smooth = graph.smooth
+            smoothBtn.text = if (graph.smooth) "SMOOTH ON" else "SMOOTH OFF"; graph.invalidate()
+        }
+        bar.addView(smoothBtn, LinearLayout.LayoutParams(0, -1, 1f))
         bar.addView(button("FIT") { graph.fit() }, LinearLayout.LayoutParams(0, -1, 1f))
         bar.addView(button("CLOSE") { finish() }, LinearLayout.LayoutParams(0, -1, 1f))
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Look.BG) }
@@ -81,12 +89,15 @@ class LogViewerActivity : Activity() {
 
 class GraphView(ctx: android.content.Context) : View(ctx) {
     var channels = IntArray(0); private set
+    /** Zoomed in, draw straight lines between the readings where the value changed instead of steps (display only). */
+    var smooth = true
     private var log: Mlg.Log? = null
     private var time = FloatArray(0)
     private var t0 = 0f; private var t1 = 1f
     private var cursor = Float.NaN
     private val colors = intArrayOf(Look.ACCENT, Look.AMBER, android.graphics.Color.rgb(90, 170, 255), android.graphics.Color.rgb(230, 120, 255))
     private val pLine = Look.stroke(Look.ACCENT, 3f)
+    private val path = android.graphics.Path()
     private val pText = Look.text(Look.TEXT, 28f)
     private val pGrid = Look.stroke(Look.EDGE, 1.5f)
     private val pCursor = Look.stroke(Look.TEXT, 2f)
@@ -137,9 +148,10 @@ class GraphView(ctx: android.content.Context) : View(ctx) {
             pText.color = Look.DIM; pText.textSize = minOf(bandH * 0.12f, 22f); pText.textAlign = Paint.Align.RIGHT
             c.drawText("%.1f".format(hi), w - 12, top + pText.textSize * 1.3f, pText)
             c.drawText("%.1f".format(lo), w - 12, bot - 8, pText); pText.textAlign = Paint.Align.LEFT
-            // one min/max pair per pixel column
             pLine.color = colors[k % colors.size]; pLine.strokeWidth = 2.5f
             val pt = top + bandH * 0.18f; val pb = bot - bandH * 0.06f
+            if (smooth && i1 - i0 < w * 2) { drawSmooth(c, l, ch, i0, i1, lo, hi, pt, pb, w); continue }
+            // zoomed out: one min/max pair per pixel column
             var px = -1; var cmin = 0f; var cmax = 0f; var lastY = Float.NaN
             for (i in i0..i1) {
                 val v = l.rows[i][ch]; if (v.isNaN()) continue
@@ -156,6 +168,22 @@ class GraphView(ctx: android.content.Context) : View(ctx) {
         c.drawText("%.1f s".format(t0), 12f, h - 8, pText)
         pText.textAlign = Paint.Align.RIGHT; c.drawText("%.1f s".format(t1), w - 12, h - 8, pText); pText.textAlign = Paint.Align.LEFT
         if (!cursor.isNaN()) { pText.textAlign = Paint.Align.CENTER; c.drawText("%.2f s".format(cursor), w / 2, h - 8, pText); pText.textAlign = Paint.Align.LEFT }
+    }
+
+    private fun drawSmooth(c: Canvas, l: Mlg.Log, ch: Int, i0: Int, i1: Int, lo: Float, hi: Float, t: Float, b: Float, w: Float) {
+        path.reset()
+        var started = false; var prev = Float.NaN
+        val from = maxOf(0, i0 - 1); val to = minOf(time.size - 1, i1 + 1)
+        for (i in from..to) {
+            val v = l.rows[i][ch]
+            if (v.isNaN()) { started = false; prev = v; continue }
+            if (i == from || i == to || v != prev || !started) {
+                val x = (time[i] - t0) / (t1 - t0) * w; val y = b - (b - t) * (v - lo) / (hi - lo)
+                if (started) path.lineTo(x, y) else { path.moveTo(x, y); started = true }
+            }
+            prev = v
+        }
+        c.drawPath(path, pLine)
     }
 
     private fun drawCol(c: Canvas, x: Int, mn: Float, mx: Float, lo: Float, hi: Float, t: Float, b: Float, lastY: Float) {

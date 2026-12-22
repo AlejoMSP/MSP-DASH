@@ -10,8 +10,8 @@ android {
         applicationId = "com.mspdash.tablet"
         minSdk = 28          // Android 9: the Lenovo Tab M10 FHD Plus (TB-X606F) ships with it
         targetSdk = 34
-        versionCode = 3
-        versionName = "t3"
+        versionCode = 4
+        versionName = "t4"
     }
     signingConfigs {
         // A fixed debug key in the repo, so every build (CI or GaragePC) installs over the last one without

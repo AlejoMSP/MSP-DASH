@@ -46,10 +46,12 @@ class SettingsActivity : Activity() {
         val logRpm = edit(prefs.logStartRpm.toString(), "300", InputType.TYPE_CLASS_NUMBER)
         col.addView(row("Start RPM", logRpm))
         val rate = Spinner(this).apply {
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, Prefs.LOG_RATES.map { "$it per second" })
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, Prefs.LOG_RATES.map { "$it Hz" + if (it == 50) " (needs hub 101)" else "" })
             setSelection(Prefs.LOG_RATES.indexOf(prefs.logRate).coerceAtLeast(0))
         }
         col.addView(row("Log rate", rate))
+        val smooth = Switch(this).apply { isChecked = prefs.smooth; text = "Smooth graphs (straight lines between readings; the log file stays as read)" }
+        col.addView(smooth)
         col.addView(note("Logs: Android/data/com.mspdash.tablet/files/logs (open the tablet on a PC over USB). .mlg opens in MegaLogViewer."))
 
         col.addView(heading("Signals to log"))
@@ -112,6 +114,7 @@ class SettingsActivity : Activity() {
                 prefs.demo = demo.isChecked
                 prefs.autoLog = autoLog.isChecked
                 prefs.logStartRpm = logRpm.text.toString().toIntOrNull()?.coerceIn(0, 10000) ?: 300
+                prefs.smooth = smooth.isChecked
                 prefs.logRate = Prefs.LOG_RATES[rate.selectedItemPosition.coerceIn(0, Prefs.LOG_RATES.size - 1)]
                 prefs.logChannels = logBoxes.filter { it.second.isChecked }.map { Signals.ALL[it.first].key }.toSet()
                 for ((sig, lo, hi) in limitRows) prefs.setLimit(sig, Limit(parse(lo), parse(hi)))

@@ -198,6 +198,7 @@ class MainActivity : Activity() {
         super.onResume()
         hideSystemBars()
         limits = prefs.limits()
+        live.smooth = prefs.smooth
         dash.reloadTiles()
         hub.start()
         ui.post(tick)

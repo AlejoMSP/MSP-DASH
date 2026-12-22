@@ -26,7 +26,7 @@ class Logger(ctx: Context, private val prefs: Prefs) {
     private var writer: Mlg.Writer? = null
     private var startedAt = 0L
     private var lastFlush = 0L
-    private var every = 1; private var skip = 0
+    private var periodMs = 20L; private var lastRowAt = 0L
     @Volatile var isOpen = false; private set
     @Volatile var fileName = ""; private set
     @Volatile var forced = false   // the LOG button on the status bar (the tablet's own log; changes nothing on the hub)
@@ -41,7 +41,10 @@ class Logger(ctx: Context, private val prefs: Prefs) {
         if (!want && out != null) close()
         val w = writer ?: return
         if (noData) return   // no data this moment: skip the row (the Time column shows the gap)
-        if (skip++ % every != 0) return          // log rate below the hub's 20 a second
+        // The log rate: a row when its time has come (a quarter period early still counts: packets jitter). The file
+        // holds only what the hub sent; the graphs smooth it, never the log.
+        if (lastRowAt != 0L && nowMs - lastRowAt < periodMs - periodMs / 4) return
+        lastRowAt = nowMs
         try {
             w.write(values, nowMs - startedAt)
             if (nowMs - lastFlush > 1000) { out?.flush(); lastFlush = nowMs }
@@ -54,7 +57,7 @@ class Logger(ctx: Context, private val prefs: Prefs) {
             val f = File(dir, name)
             val o = BufferedOutputStream(FileOutputStream(f), 64 * 1024)
             val channels = channelsFor(prefs.logChannels, values)
-            every = 20 / prefs.logRate; skip = 0
+            periodMs = 1000L / prefs.logRate; lastRowAt = 0L
             writer = Mlg.Writer(o, channels, { hub.displayName(it) }, System.currentTimeMillis() / 1000)
             out = o; startedAt = nowMs; lastFlush = nowMs; isOpen = true; fileName = name
         } catch (e: Exception) { out = null; writer = null }

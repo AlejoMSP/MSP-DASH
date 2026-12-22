@@ -19,7 +19,9 @@ Needs **hub 100** or later (the live stream on the hub's own car Wi-Fi, and to m
 Warnings: anything past its level turns red and shows in a red banner across the top (tap it to hide it for 30 s).
 
 Logs are .mlg (MegaLogViewer). Settings > Signals to log picks the columns (nothing ticked, the default = every
-signal that has data when the log starts); Settings > Log rate: 20, 10 or 5 rows a second. They start at the start RPM (or moving) and stop 10 s
+signal that has data when the log starts); Settings > Log rate: 50, 20, 10, 5 or 1 rows a second (50 needs hub 101; hub 100 sends 20). The graphs draw
+straight lines between readings (Settings > Smooth graphs, and SMOOTH in the log viewer); the file keeps the raw
+readings. They start at the start RPM (or moving) and stop 10 s
 after the engine stops. Automatic logging skips simulated data (the hub's simulator, demo data); a log started with
 the LOG button records it too, with `_SIM` in the file name. A log that ends with no rows is not kept. Where they are:
 `Android/data/com.mspdash.tablet/files/logs` (plug the tablet into a PC, or `adb pull`).

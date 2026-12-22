@@ -23,7 +23,8 @@ import kotlin.math.sin
  * Talks to the hub. Read only: it only ever asks for the live stream and reads two small JSON pages.
  *  - finds the hub: broadcasts "MSPDASH?" on UDP 47474 (and asks the Wi-Fi gateway, which is the hub on its own car
  *    network); the hub answers "MSPDASH hub hub <build>"
- *  - asks "MSPLIVE?" every 2 s; the hub (build 100 on) sends every live packet to this app for 5 s after each ask
+ *  - asks "MSPLIVE?50" every 2 s; the hub sends this app live packets for 5 s after each ask (hub 101: 50 a second;
+ *    hub 100: 20 a second, it reads the ask as a plain "MSPLIVE?")
  *  - reads /custom.json (custom sensor names) and /shift.json (shift light points) every 30 s
  * Everything the screens draw comes from [snapshot]; the UI polls it, so a slow screen never holds up the network.
  */
@@ -46,6 +47,7 @@ class HubClient(private val ctx: Context, private val prefs: Prefs, private val 
     private var hub: InetAddress? = null
     private var hubBuild = 0
     private var lastPacketAt = 0L
+    private var lastTrendAt = 0L
     private var simulated = false
     private var pps = 0; private var ppsCount = 0; private var ppsAt = 0L
     @Volatile private var running = false
@@ -112,7 +114,7 @@ class HubClient(private val ctx: Context, private val prefs: Prefs, private val 
     private fun ask(s: DatagramSocket) {
         val h = synchronized(lock) { hub } ?: fixedHub()
         if (h != null) {
-            send(s, BoardReply.LIVE_ASK, h)
+            send(s, BoardReply.LIVE_ASK_FAST, h)
             if (hubBuild == 0) send(s, BoardReply.ASK, h)
         } else {
             send(s, BoardReply.ASK, InetAddress.getByName("255.255.255.255"))
@@ -163,7 +165,10 @@ class HubClient(private val ctx: Context, private val prefs: Prefs, private val 
             ppsCount++
             if (now - ppsAt >= 1000) { pps = ppsCount; ppsCount = 0; ppsAt = now }
         }
-        synchronized(trendLock) { for (i in 1 until Signals.COUNT) trends[i].add(p.values[i]) }
+        if (now - lastTrendAt >= 45) {   // trends stay at 20 a second (60 s) whatever rate the hub sends
+            lastTrendAt = now
+            synchronized(trendLock) { for (i in 1 until Signals.COUNT) trends[i].add(p.values[i]) }
+        }
         logger.update(p.values, p.simulated, now, this)
     }
 
